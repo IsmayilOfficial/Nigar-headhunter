@@ -1,0 +1,6 @@
+{
+  "name": "NIGAR",
+  "description": "Elite bilingual Azerbaijani & Russian AI headhunter, ATS CV builder, job hunter, and Gmail outreach career agent.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
