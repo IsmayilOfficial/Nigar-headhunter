@@ -1,8 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Copy, Check, Printer, Trash2, FileText, Download } from 'lucide-react';
+import {
+  Copy,
+  Check,
+  Printer,
+  Trash2,
+  FileText,
+  Download,
+  Edit3,
+  RotateCcw,
+  GitBranch,
+  History,
+} from 'lucide-react';
 import type {
   CandidateProfile,
   DocLanguage,
+  DocumentVersion,
   GeneratedDocument,
   UiLanguage,
 } from '../types.ts';
@@ -18,6 +30,7 @@ interface DocumentsViewProps {
   prefillJobDesc?: string;
   onSelectDoc: (id: string | null) => void;
   onDocumentCreated: (doc: GeneratedDocument) => void;
+  onUpdateDocument: (doc: GeneratedDocument) => void;
   onDeleteDocument: (id: string) => void;
 }
 
@@ -30,6 +43,24 @@ function stripOuterCodeFences(markdown: string): string {
       .trim();
   }
   return trimmed;
+}
+
+function getNormalizedVersions(doc: GeneratedDocument): DocumentVersion[] {
+  if (Array.isArray(doc.versions) && doc.versions.length > 0) {
+    return [...doc.versions].sort((a, b) => b.versionNumber - a.versionNumber);
+  }
+  return [
+    {
+      id: `${doc.id}_v1`,
+      versionNumber: 1,
+      label: doc.targetCompany || 'v1',
+      content: doc.content,
+      targetRole: doc.targetRole,
+      targetCompany: doc.targetCompany,
+      language: doc.language,
+      createdAt: doc.createdAt,
+    },
+  ];
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode {
@@ -132,6 +163,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   prefillJobDesc,
   onSelectDoc,
   onDocumentCreated,
+  onUpdateDocument,
   onDeleteDocument,
 }) => {
   const copy = UI_COPY[uiLang].documents;
@@ -151,6 +183,15 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // Version management states
+  const [editMode, setEditMode] = useState<'none' | 'manual' | 'ai'>('none');
+  const [draftContent, setDraftContent] = useState('');
+  const [versionLabel, setVersionLabel] = useState('');
+  const [revisionPrompt, setRevisionPrompt] = useState('');
+  const [revisionCompany, setRevisionCompany] = useState('');
+  const [creatingRevision, setCreatingRevision] = useState(false);
+  const [versionNotice, setVersionNotice] = useState('');
+
   useEffect(() => {
     if (prefillRole) setTargetRole(prefillRole);
     if (prefillCompany) setTargetCompany(prefillCompany);
@@ -159,6 +200,19 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
 
   const activeDoc =
     documents.find((d) => d.id === selectedDocId) || documents[0] || null;
+
+  useEffect(() => {
+    setEditMode('none');
+    setVersionNotice('');
+    setPdfError('');
+  }, [activeDoc?.id]);
+
+  const activeVersions = activeDoc ? getNormalizedVersions(activeDoc) : [];
+  const activeVersionId =
+    activeDoc?.activeVersionId || activeVersions[0]?.id || '';
+  const activeVersionObj =
+    activeVersions.find((v) => v.id === activeVersionId) || activeVersions[0];
+  const activeContent = activeVersionObj?.content || activeDoc?.content || '';
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -194,14 +248,200 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     }
   };
 
+  const openManualEditor = () => {
+    if (!activeDoc) return;
+    setDraftContent(activeContent);
+    setVersionLabel('');
+    setVersionNotice('');
+    setEditMode(editMode === 'manual' ? 'none' : 'manual');
+  };
+
+  const openAiRevision = () => {
+    if (!activeDoc) return;
+    setRevisionPrompt('');
+    setRevisionCompany(activeDoc.targetCompany || '');
+    setVersionNotice('');
+    setEditMode(editMode === 'ai' ? 'none' : 'ai');
+  };
+
+  const handleSaveManualVersion = (asNew: boolean) => {
+    if (!activeDoc || !draftContent.trim()) return;
+    const baseVersions = getNormalizedVersions(activeDoc);
+    const nowIso = new Date().toISOString();
+
+    if (asNew) {
+      const maxNum = baseVersions.reduce(
+        (max, v) => Math.max(max, v.versionNumber),
+        0
+      );
+      const nextNum = maxNum + 1;
+      const newVerId = `${activeDoc.id}_v${nextNum}_${Date.now()}`;
+      const newVersion: DocumentVersion = {
+        id: newVerId,
+        versionNumber: nextNum,
+        label: versionLabel.trim() || `v${nextNum}`,
+        content: draftContent.trim(),
+        targetRole: activeDoc.targetRole,
+        targetCompany: activeDoc.targetCompany,
+        language: activeDoc.language,
+        createdAt: nowIso,
+      };
+      onUpdateDocument({
+        ...activeDoc,
+        content: newVersion.content,
+        activeVersionId: newVerId,
+        versions: [newVersion, ...baseVersions],
+      });
+      setVersionNotice(copy.versions.savedVersionNotice);
+    } else {
+      const updatedVersions = baseVersions.map((v) =>
+        v.id === activeVersionId
+          ? {
+              ...v,
+              content: draftContent.trim(),
+              label: versionLabel.trim() || v.label,
+            }
+          : v
+      );
+      onUpdateDocument({
+        ...activeDoc,
+        content: draftContent.trim(),
+        activeVersionId,
+        versions: updatedVersions,
+      });
+      setVersionNotice(copy.versions.updatedCurrentNotice);
+    }
+    setEditMode('none');
+  };
+
+  const handleCreateAiRevision = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDoc || creatingRevision) return;
+    if (!revisionPrompt.trim() && !revisionCompany.trim()) return;
+    setCreatingRevision(true);
+    setPdfError('');
+    setVersionNotice('');
+    try {
+      const res = await fetch('/api/cv/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          docType: activeDoc.type,
+          language: activeDoc.language,
+          profile,
+          targetRole: activeDoc.targetRole,
+          targetCompany: revisionCompany.trim() || activeDoc.targetCompany,
+          baseContent: activeDoc.content,
+          revisionNote: revisionPrompt.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        document?: GeneratedDocument;
+        error?: string;
+      };
+      if (!res.ok || !data.document) {
+        throw new Error(data.error || 'Failed to create revision');
+      }
+
+      const baseVersions = getNormalizedVersions(activeDoc);
+      const maxNum = baseVersions.reduce(
+        (max, v) => Math.max(max, v.versionNumber),
+        0
+      );
+      const nextNum = maxNum + 1;
+      const newVerId = `${activeDoc.id}_v${nextNum}_${Date.now()}`;
+      const newVersion: DocumentVersion = {
+        id: newVerId,
+        versionNumber: nextNum,
+        label:
+          revisionPrompt.trim().slice(0, 48) ||
+          revisionCompany.trim() ||
+          `v${nextNum}`,
+        content: data.document.content,
+        targetRole: activeDoc.targetRole,
+        targetCompany: revisionCompany.trim() || activeDoc.targetCompany,
+        language: activeDoc.language,
+        createdAt: new Date().toISOString(),
+      };
+
+      onUpdateDocument({
+        ...activeDoc,
+        content: newVersion.content,
+        targetCompany: newVersion.targetCompany,
+        activeVersionId: newVerId,
+        versions: [newVersion, ...baseVersions],
+      });
+      setEditMode('none');
+      setRevisionPrompt('');
+      setVersionNotice(copy.versions.savedVersionNotice);
+    } catch (err) {
+      setPdfError(
+        err instanceof Error ? err.message : 'Failed to create revision'
+      );
+    } finally {
+      setCreatingRevision(false);
+    }
+  };
+
+  const handleRevertToVersion = (ver: DocumentVersion) => {
+    if (!activeDoc) return;
+    let baseVersions = getNormalizedVersions(activeDoc);
+
+    // Ensure current content is never lost if modified outside saved versions
+    const matchesAny = baseVersions.some(
+      (v) => v.content.trim() === activeDoc.content.trim()
+    );
+    if (!matchesAny && activeDoc.content.trim()) {
+      const maxNum = baseVersions.reduce(
+        (max, v) => Math.max(max, v.versionNumber),
+        0
+      );
+      const snapNum = maxNum + 1;
+      baseVersions = [
+        {
+          id: `${activeDoc.id}_v${snapNum}_${Date.now()}`,
+          versionNumber: snapNum,
+          label: `v${snapNum}`,
+          content: activeDoc.content,
+          targetRole: activeDoc.targetRole,
+          targetCompany: activeDoc.targetCompany,
+          language: activeDoc.language,
+          createdAt: new Date().toISOString(),
+        },
+        ...baseVersions,
+      ];
+    }
+
+    onUpdateDocument({
+      ...activeDoc,
+      content: ver.content,
+      targetRole: ver.targetRole,
+      targetCompany: ver.targetCompany,
+      language: ver.language,
+      activeVersionId: ver.id,
+      versions: baseVersions,
+    });
+    setEditMode('none');
+    setVersionNotice(`${copy.versions.revertedNotice} (v${ver.versionNumber})`);
+  };
+
   const handleCopy = async (doc: GeneratedDocument) => {
-    await navigator.clipboard.writeText(doc.content);
+    await navigator.clipboard.writeText(activeContent || doc.content);
     setCopiedId(doc.id);
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleDownloadAtsPdf = async (doc: GeneratedDocument) => {
+  const handleDownloadAtsPdf = async (
+    doc: GeneratedDocument,
+    version?: DocumentVersion
+  ) => {
     if (downloadingPdf) return;
+    const selectedVersion = version || activeVersionObj;
+    const exportContent = selectedVersion?.content || doc.content;
+    const exportRole = selectedVersion?.targetRole || doc.targetRole;
+    const exportCompany = selectedVersion?.targetCompany || doc.targetCompany;
+    const exportVersionNum = selectedVersion?.versionNumber;
+
     setDownloadingPdf(true);
     setPdfError('');
     try {
@@ -209,9 +449,13 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          content: doc.content,
-          title: doc.title,
-          targetRole: doc.targetRole,
+          content: exportContent,
+          title: exportVersionNum
+            ? `${doc.title} (v${exportVersionNum})`
+            : doc.title,
+          targetRole: exportRole,
+          targetCompany: exportCompany,
+          versionNumber: exportVersionNum,
           docType: doc.type,
           fullName: profile.fullName,
         }),
@@ -224,7 +468,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       }
       const blob = await res.blob();
       const headerName = res.headers.get('X-Pdf-Filename');
-      const fallbackName = `${(doc.targetRole || 'ATS_CV').replace(/[^a-zA-Z0-9_-]+/g, '_')}.pdf`;
+      const fallbackVer = exportVersionNum ? `_v${exportVersionNum}` : '';
+      const fallbackName = `${(exportRole || 'ATS_CV').replace(/[^a-zA-Z0-9_-]+/g, '_')}${fallbackVer}.pdf`;
       const filename = headerName || fallbackName;
 
       const url = URL.createObjectURL(blob);
@@ -370,6 +615,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-200">
               {documents.map((doc) => {
                 const isSelected = activeDoc?.id === doc.id;
+                const docVersions = getNormalizedVersions(doc);
                 return (
                   <button
                     key={doc.id}
@@ -388,7 +634,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                         {doc.title}
                       </div>
                       <div className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
-                        {doc.language.toUpperCase()} ·{' '}
+                        {doc.language.toUpperCase()} · {docVersions.length}{' '}
+                        {copy.versions.versionsCountLabel} ·{' '}
                         {new Date(doc.createdAt).toLocaleDateString()}
                       </div>
                     </div>
@@ -399,7 +646,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
           )}
         </div>
 
-        {/* Right Column: Clean ATS-Formatted Preview & PDF Download */}
+        {/* Right Column: Clean ATS-Formatted Preview, Versioning & PDF Download */}
         <div className="lg:col-span-8">
           {activeDoc ? (
             <div className="bg-white border border-slate-200 rounded-lg overflow-hidden print-document">
@@ -410,7 +657,9 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                   </h3>
                   <div className="text-xs text-slate-500 font-mono tabular-nums">
                     {activeDoc.type === 'cv' ? 'ATS CV' : 'Cover Letter'} ·{' '}
-                    {activeDoc.language.toUpperCase()}
+                    {activeDoc.language.toUpperCase()} · v
+                    {activeVersionObj?.versionNumber || 1}
+                    {activeVersionObj?.label ? ` (${activeVersionObj.label})` : ''}
                   </div>
                 </div>
 
@@ -442,15 +691,43 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
 
                   <button
                     type="button"
+                    onClick={openManualEditor}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      editMode === 'manual'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>{copy.versions.editSaveBtn}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={openAiRevision}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      editMode === 'ai'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <GitBranch className="w-3.5 h-3.5" />
+                    <span>{copy.versions.aiReviseBtn}</span>
+                  </button>
+
+                  <button
+                    type="button"
                     disabled={downloadingPdf}
-                    onClick={() => void handleDownloadAtsPdf(activeDoc)}
+                    onClick={() =>
+                      void handleDownloadAtsPdf(activeDoc, activeVersionObj)
+                    }
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>
                       {downloadingPdf
                         ? copy.downloadingPdf
-                        : copy.downloadPdfBtn}
+                        : `${copy.downloadPdfBtn} (v${activeVersionObj?.versionNumber || 1})`}
                     </span>
                   </button>
 
@@ -495,13 +772,191 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 </div>
               )}
 
-              {previewMode === 'formatted' ? (
-                <AtsFormattedDocument content={activeDoc.content} />
+              {versionNotice && (
+                <div className="px-6 py-2.5 bg-teal-50 border-b border-teal-200 text-xs text-teal-900 no-print">
+                  {versionNotice}
+                </div>
+              )}
+
+              {/* Inline AI Revision Panel */}
+              {editMode === 'ai' && (
+                <form
+                  onSubmit={handleCreateAiRevision}
+                  className="px-6 py-4 bg-slate-50 border-b border-slate-200 space-y-3 no-print"
+                >
+                  <div className="text-xs font-semibold text-slate-800">
+                    {copy.versions.revisionPromptLabel}
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="text"
+                      value={revisionPrompt}
+                      onChange={(e) => setRevisionPrompt(e.target.value)}
+                      placeholder={copy.versions.revisionPromptPlaceholder}
+                      className="flex-1 px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                    />
+                    <input
+                      type="text"
+                      value={revisionCompany}
+                      onChange={(e) => setRevisionCompany(e.target.value)}
+                      placeholder={copy.targetCompanyLabel}
+                      className="sm:w-48 px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={
+                        creatingRevision ||
+                        (!revisionPrompt.trim() && !revisionCompany.trim())
+                      }
+                      className="px-4 py-1.5 text-xs font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {creatingRevision
+                        ? copy.versions.creatingAiVersion
+                        : copy.versions.createAiVersionBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditMode('none')}
+                      className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+                    >
+                      {copy.versions.cancelBtn}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Inline Manual Editor / Save as New Version */}
+              {editMode === 'manual' ? (
+                <div className="p-6 space-y-3 no-print">
+                  <input
+                    type="text"
+                    value={versionLabel}
+                    onChange={(e) => setVersionLabel(e.target.value)}
+                    placeholder={copy.versions.versionLabelInput}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                  />
+                  <textarea
+                    rows={15}
+                    value={draftContent}
+                    onChange={(e) => setDraftContent(e.target.value)}
+                    className="w-full px-3 py-2.5 text-sm font-mono leading-relaxed border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!draftContent.trim()}
+                      onClick={() => handleSaveManualVersion(true)}
+                      className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {copy.versions.saveAsNewBtn}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!draftContent.trim()}
+                      onClick={() => handleSaveManualVersion(false)}
+                      className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {copy.versions.updateCurrentBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditMode('none')}
+                      className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap"
+                    >
+                      {copy.versions.cancelBtn}
+                    </button>
+                  </div>
+                </div>
+              ) : previewMode === 'formatted' ? (
+                <AtsFormattedDocument content={activeContent} />
               ) : (
                 <pre className="p-6 sm:p-8 text-sm leading-relaxed text-slate-900 whitespace-pre-wrap font-mono">
-                  {activeDoc.content}
+                  {activeContent}
                 </pre>
               )}
+
+              {/* Version History Section */}
+              <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/50 space-y-3 no-print">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                    <History className="w-3.5 h-3.5 text-slate-500" />
+                    <span>{copy.versions.historyTitle}</span>
+                  </div>
+                  <span className="text-xs text-slate-500 font-mono tabular-nums">
+                    {activeVersions.length} {copy.versions.versionsCountLabel}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-slate-200/80 max-h-56 overflow-y-auto">
+                  {activeVersions.map((ver) => {
+                    const isCurrent = ver.id === activeVersionId;
+                    return (
+                      <div
+                        key={ver.id}
+                        className="py-2.5 flex items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0 flex flex-wrap items-center gap-2 text-slate-600">
+                          <span className="font-mono tabular-nums font-semibold text-slate-900">
+                            v{ver.versionNumber}
+                          </span>
+                          {ver.label && ver.label !== `v${ver.versionNumber}` && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="truncate max-w-[220px] text-slate-800 font-medium">
+                                {ver.label}
+                              </span>
+                            </>
+                          )}
+                          {ver.targetCompany && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{ver.targetCompany}</span>
+                            </>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums text-slate-500">
+                            {new Date(ver.createdAt).toLocaleString([], {
+                              dateStyle: 'short',
+                              timeStyle: 'short',
+                            })}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={downloadingPdf}
+                            onClick={() =>
+                              void handleDownloadAtsPdf(activeDoc, ver)
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>{copy.versions.downloadVersionBtn}</span>
+                          </button>
+
+                          {isCurrent ? (
+                            <span className="text-xs font-semibold text-teal-800 whitespace-nowrap">
+                              {copy.versions.activeLabel}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleRevertToVersion(ver)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 whitespace-nowrap"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>{copy.versions.revertBtn}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
 
               <div className="px-6 py-3 border-t border-slate-100 bg-slate-50/70 text-xs text-slate-500 no-print">
                 {copy.atsReadyNote}

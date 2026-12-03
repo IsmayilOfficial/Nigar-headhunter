@@ -4,19 +4,25 @@ import type {
   CandidateProfile,
   EducationItem,
   ExperienceItem,
+  GeneratedDocument,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
+import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
+import { CareerRoadmap } from './CareerRoadmap.tsx';
+import { CareerAdviceCard } from './CareerAdviceCard.tsx';
 
 interface ProfileViewProps {
   uiLang: UiLanguage;
   profile: CandidateProfile;
+  documents: GeneratedDocument[];
   onSaveProfile: (updated: CandidateProfile) => void;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   uiLang,
   profile,
+  documents,
   onSaveProfile,
 }) => {
   const copy = UI_COPY[uiLang].profile;
@@ -284,8 +290,30 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {parseError && <p className="text-xs text-red-600">{parseError}</p>}
       </section>
 
+      {/* AI Career Advice: Top 3 Skill Gaps & Recommended Courses */}
+      <CareerAdviceCard
+        uiLang={uiLang}
+        profile={form}
+        documents={documents}
+      />
+
+      {/* Skill-to-Market Density Heat Map */}
+      <SkillMarketHeatmap uiLang={uiLang} profile={form} />
+
+      {/* Career Roadmap Vertical Timeline */}
+      <CareerRoadmap
+        uiLang={uiLang}
+        profile={form}
+        onJumpToProfile={() => {
+          const el = document.getElementById('profile-details-form');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }}
+      />
+
       {/* Main Profile Form */}
-      <form onSubmit={handleSave} className="space-y-6">
+      <form id="profile-details-form" onSubmit={handleSave} className="space-y-6">
         <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>

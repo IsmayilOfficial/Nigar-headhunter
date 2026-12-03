@@ -8,16 +8,28 @@ import {
   Mail,
   Briefcase,
   Award,
+  Scale,
+  LineChart,
+  CalendarPlus,
+  FileSignature,
 } from 'lucide-react';
 import type {
   CandidateProfile,
   JobAlertSettings,
   JobListing,
+  SalaryComparisonResult,
+  SalaryNegotiationScriptResult,
+  SalaryTrendsResult,
+  ScheduledJobEvent,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import { MarketSalaryInsightsCard } from './MarketSalaryInsightsCard.tsx';
 import { JobAlertsCard } from './JobAlertsCard.tsx';
+import { JobSalaryComparePanel } from './JobSalaryComparePanel.tsx';
+import { JobNegotiationScriptPanel } from './JobNegotiationScriptPanel.tsx';
+import { SalaryTrendsD3Chart } from './SalaryTrendsD3Chart.tsx';
+import { CalendarSchedulerCard } from './CalendarSchedulerCard.tsx';
 
 interface JobsViewProps {
   uiLang: UiLanguage;
@@ -34,6 +46,9 @@ interface JobsViewProps {
   gmailEmail: string | null;
   onGoogleSignIn: () => void;
   onUpdateJobAlerts: (next: JobAlertSettings) => void;
+  scheduledCalendarEvents: ScheduledJobEvent[];
+  onAddScheduledEvents: (events: ScheduledJobEvent[]) => void;
+  onRemoveScheduledEvent: (id: string) => void;
 }
 
 function extractNumericSalary(raw?: string): string {
@@ -72,6 +87,9 @@ export const JobsView: React.FC<JobsViewProps> = ({
   gmailEmail,
   onGoogleSignIn,
   onUpdateJobAlerts,
+  scheduledCalendarEvents,
+  onAddScheduledEvents,
+  onRemoveScheduledEvent,
 }) => {
   const copy = UI_COPY[uiLang].jobs;
   const [query, setQuery] = useState(profile.targetRole || '');
@@ -87,6 +105,45 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [summaryNote, setSummaryNote] = useState('');
   const [error, setError] = useState('');
   const [viewMode, setViewMode] = useState<'results' | 'saved'>('results');
+  const [compareJobId, setCompareJobId] = useState<string | null>(null);
+  const [comparisonsByJob, setComparisonsByJob] = useState<
+    Record<string, SalaryComparisonResult>
+  >({});
+  const [selectedTrendJob, setSelectedTrendJob] = useState<JobListing | null>(
+    null
+  );
+  const [trendTriggerVersion, setTrendTriggerVersion] = useState(0);
+  const [currentTrendData, setCurrentTrendData] =
+    useState<SalaryTrendsResult | null>(null);
+  const [negotiationJobId, setNegotiationJobId] = useState<string | null>(null);
+  const [scriptsByJob, setScriptsByJob] = useState<
+    Record<string, SalaryNegotiationScriptResult>
+  >({});
+  const [calendarTriggerJob, setCalendarTriggerJob] =
+    useState<JobListing | null>(null);
+  const [calendarTriggerVersion, setCalendarTriggerVersion] = useState(0);
+
+  const combinedAvailableJobs = Array.from(
+    new Map([...jobs, ...savedJobs].map((j) => [j.sourceUrl, j])).values()
+  );
+
+  const handleOpenJobSalaryTrends = (job: JobListing) => {
+    setSelectedTrendJob(job);
+    setTrendTriggerVersion((v) => v + 1);
+    const el = document.getElementById('salary-trends-d3-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
+  const handleScheduleJobInCalendar = (job: JobListing) => {
+    setCalendarTriggerJob(job);
+    setCalendarTriggerVersion((v) => v + 1);
+    const el = document.getElementById('calendar-scheduler-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -300,11 +357,36 @@ export const JobsView: React.FC<JobsViewProps> = ({
         onJobsDiscovered={onJobsFound}
       />
 
+      {/* Google Calendar Follow-ups & Interview Prep Scheduler */}
+      <CalendarSchedulerCard
+        uiLang={uiLang}
+        savedJobs={savedJobs}
+        gmailToken={gmailToken}
+        scheduledEvents={scheduledCalendarEvents}
+        onGoogleSignIn={onGoogleSignIn}
+        onAddScheduledEvents={onAddScheduledEvents}
+        onRemoveScheduledEvent={onRemoveScheduledEvent}
+        quickTriggerJob={calendarTriggerJob}
+        quickTriggerVersion={calendarTriggerVersion}
+      />
+
       {/* Market Salary Insights (Azerbaijani Market Trends) */}
       <MarketSalaryInsightsCard
         uiLang={uiLang}
         defaultRole={query || profile.targetRole}
         defaultIndustry={profile.industry}
+      />
+
+      {/* D3 Salary Trends Chart (Role + Selected Job Industry & Location) */}
+      <SalaryTrendsD3Chart
+        uiLang={uiLang}
+        profile={profile}
+        availableJobs={combinedAvailableJobs}
+        selectedJob={selectedTrendJob}
+        onSelectJob={setSelectedTrendJob}
+        defaultCurrency={salaryCurrency}
+        autoTriggerVersion={trendTriggerVersion}
+        onTrendDataChange={setCurrentTrendData}
       />
 
       {error && (
@@ -452,7 +534,92 @@ export const JobsView: React.FC<JobsViewProps> = ({
                       <span>{copy.prepInterview}</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCompareJobId((prev) => (prev === job.id ? null : job.id))
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap ${
+                      compareJobId === job.id
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Scale className="w-3.5 h-3.5" />
+                    <span>{copy.salaryCompare.btnLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenJobSalaryTrends(job)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap ${
+                      selectedTrendJob?.id === job.id
+                        ? 'bg-teal-700 text-white border-teal-700'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <LineChart className="w-3.5 h-3.5" />
+                    <span>{copy.salaryTrends.btnLabel}</span>
+                  </button>
+                  {isSaved && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleScheduleJobInCalendar(job)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-white border border-teal-300 rounded-md hover:bg-teal-50 transition-colors whitespace-nowrap"
+                      >
+                        <CalendarPlus className="w-3.5 h-3.5" />
+                        <span>{copy.calendarScheduler.scheduleBtn}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNegotiationJobId((prev) =>
+                            prev === job.id ? null : job.id
+                          )
+                        }
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap ${
+                          negotiationJobId === job.id
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-teal-800 border-teal-300 hover:bg-teal-50'
+                        }`}
+                      >
+                        <FileSignature className="w-3.5 h-3.5" />
+                        <span>{copy.negotiationScript.btnLabel}</span>
+                      </button>
+                    </>
+                  )}
                 </div>
+
+                {compareJobId === job.id && (
+                  <JobSalaryComparePanel
+                    uiLang={uiLang}
+                    job={job}
+                    profile={profile}
+                    defaultCurrency={salaryCurrency}
+                    defaultMinSalary={minSalary}
+                    cachedResult={comparisonsByJob[job.id]}
+                    onResultSaved={(id, result) =>
+                      setComparisonsByJob((prev) => ({ ...prev, [id]: result }))
+                    }
+                    onClose={() => setCompareJobId(null)}
+                  />
+                )}
+
+                {isSaved && negotiationJobId === job.id && (
+                  <JobNegotiationScriptPanel
+                    uiLang={uiLang}
+                    job={job}
+                    profile={profile}
+                    marketChartData={currentTrendData}
+                    salaryComparison={comparisonsByJob[job.id]}
+                    defaultCurrency={salaryCurrency}
+                    cachedResult={scriptsByJob[job.id]}
+                    onResultSaved={(id, result) =>
+                      setScriptsByJob((prev) => ({ ...prev, [id]: result }))
+                    }
+                    onClose={() => setNegotiationJobId(null)}
+                  />
+                )}
               </article>
             );
           })}

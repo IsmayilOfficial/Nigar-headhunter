@@ -28,11 +28,19 @@ function cleanInlineMarkdown(text: string): string {
 export function buildSafePdfFilename(
   fullName?: string,
   targetRole?: string,
-  docType: 'cv' | 'cover_letter' = 'cv'
+  docType: 'cv' | 'cover_letter' = 'cv',
+  targetCompany?: string,
+  versionNumber?: number
 ): string {
+  const versionTag =
+    typeof versionNumber === 'number' && Number.isFinite(versionNumber) && versionNumber > 0
+      ? `v${Math.round(versionNumber)}`
+      : '';
   const baseParts = [
     fullName?.trim() || '',
     targetRole?.trim() || '',
+    targetCompany?.trim() || '',
+    versionTag,
     docType === 'cv' ? 'ATS_CV' : 'Cover_Letter',
   ]
     .filter(Boolean)

@@ -11,13 +11,16 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
-export const GMAIL_SCOPES = [
+export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.send',
+  'https://www.googleapis.com/auth/calendar.events',
 ];
 
+export const GMAIL_SCOPES = WORKSPACE_SCOPES;
+
 const provider = new GoogleAuthProvider();
-for (const scope of GMAIL_SCOPES) {
+for (const scope of WORKSPACE_SCOPES) {
   provider.addScope(scope);
 }
 provider.setCustomParameters({

@@ -1,6 +1,7 @@
 import type {
   CandidateProfile,
   ChatMessage,
+  InterviewChecklistItem,
   UiLanguage,
   WorkspaceState,
 } from '../types.ts';
@@ -64,22 +65,137 @@ export function createDefaultJobAlerts(profile?: CandidateProfile): WorkspaceSta
   };
 }
 
+export const BUILTIN_INTERVIEW_CHECKLIST_LABELS: Record<
+  string,
+  Record<UiLanguage, string>
+> = {
+  chk_research_values: {
+    az: 'Şirkətin dəyərlərini, məhsullarını və son xəbərlərini araşdır',
+    ru: 'Изучить ценности компании, продукты и последние новости',
+  },
+  chk_prepare_star: {
+    az: 'Ölçülə bilən nəticələrlə 3–5 STAR hekayəsi hazırla',
+    ru: 'Подготовить 3–5 историй по методу STAR с измеримыми результатами',
+  },
+  chk_draft_questions: {
+    az: 'Müsahibə aparan şəxs üçün 3–4 düşünülmüş sual tərtib et',
+    ru: 'Составить 3–4 продуманных вопроса для интервьюера',
+  },
+  chk_align_jd: {
+    az: 'Təcrübə və əsas bacarıqları vakansiya tələbləri ilə uzlaşdır',
+    ru: 'Сопоставить свой опыт и навыки с требованиями вакансии',
+  },
+  chk_salary_pitch: {
+    az: '60 saniyəlik özünü təqdimatı və maaş gözləntisini məşq et',
+    ru: 'Отрепетировать самопрезентацию (60 сек) и зарплатную позицию',
+  },
+  chk_logistics_check: {
+    az: 'Görüş linkini/məkanı, sənədləri və texniki hazırlığı yoxla',
+    ru: 'Проверить ссылку/локацию, камеру, звук и копии документов',
+  },
+};
+
+export function createDefaultInterviewChecklist(
+  lang: UiLanguage = 'az'
+): InterviewChecklistItem[] {
+  return [
+    {
+      id: 'chk_research_values',
+      title: BUILTIN_INTERVIEW_CHECKLIST_LABELS.chk_research_values[lang],
+      category: 'research',
+      completed: false,
+    },
+    {
+      id: 'chk_prepare_star',
+      title: BUILTIN_INTERVIEW_CHECKLIST_LABELS.chk_prepare_star[lang],
+      category: 'stories',
+      completed: false,
+    },
+    {
+      id: 'chk_draft_questions',
+      title: BUILTIN_INTERVIEW_CHECKLIST_LABELS.chk_draft_questions[lang],
+      category: 'questions',
+      completed: false,
+    },
+    {
+      id: 'chk_align_jd',
+      title: BUILTIN_INTERVIEW_CHECKLIST_LABELS.chk_align_jd[lang],
+      category: 'research',
+      completed: false,
+    },
+    {
+      id: 'chk_salary_pitch',
+      title: BUILTIN_INTERVIEW_CHECKLIST_LABELS.chk_salary_pitch[lang],
+      category: 'stories',
+      completed: false,
+    },
+    {
+      id: 'chk_logistics_check',
+      title: BUILTIN_INTERVIEW_CHECKLIST_LABELS.chk_logistics_check[lang],
+      category: 'logistics',
+      completed: false,
+    },
+  ];
+}
+
+export function ensureDocumentVersions(
+  doc: WorkspaceState['documents'][number]
+): WorkspaceState['documents'][number] {
+  if (Array.isArray(doc.versions) && doc.versions.length > 0) {
+    return {
+      ...doc,
+      activeVersionId: doc.activeVersionId || doc.versions[0].id,
+    };
+  }
+  const initialId = `${doc.id}_v1`;
+  return {
+    ...doc,
+    activeVersionId: initialId,
+    versions: [
+      {
+        id: initialId,
+        versionNumber: 1,
+        label: 'v1',
+        content: doc.content,
+        targetRole: doc.targetRole,
+        targetCompany: doc.targetCompany,
+        language: doc.language,
+        createdAt: doc.createdAt,
+      },
+    ],
+  };
+}
+
 export function loadWorkspace(): WorkspaceState {
   try {
     const raw = localStorage.getItem(WORKSPACE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as WorkspaceState;
       const profile = { ...createEmptyProfile(), ...parsed.profile };
+      const documents = Array.isArray(parsed.documents)
+        ? parsed.documents.map(ensureDocumentVersions)
+        : [];
       return {
         profile,
-        documents: Array.isArray(parsed.documents) ? parsed.documents : [],
+        documents,
         savedJobs: Array.isArray(parsed.savedJobs) ? parsed.savedJobs : [],
         drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
         followUps: Array.isArray(parsed.followUps) ? parsed.followUps : [],
         interviewPrep: parsed.interviewPrep || null,
+        interviewChecklist:
+          Array.isArray(parsed.interviewChecklist) &&
+          parsed.interviewChecklist.length > 0
+            ? parsed.interviewChecklist
+            : createDefaultInterviewChecklist(loadLanguage()),
+        postInterviewDebriefs: Array.isArray(parsed.postInterviewDebriefs)
+          ? parsed.postInterviewDebriefs
+          : [],
         jobAlerts: parsed.jobAlerts
           ? { ...createDefaultJobAlerts(profile), ...parsed.jobAlerts }
           : createDefaultJobAlerts(profile),
+        scheduledCalendarEvents: Array.isArray(parsed.scheduledCalendarEvents)
+          ? parsed.scheduledCalendarEvents
+          : [],
       };
     }
   } catch {
@@ -93,7 +209,10 @@ export function loadWorkspace(): WorkspaceState {
     drafts: [],
     followUps: [],
     interviewPrep: null,
+    interviewChecklist: createDefaultInterviewChecklist(loadLanguage()),
+    postInterviewDebriefs: [],
     jobAlerts: createDefaultJobAlerts(emptyProfile),
+    scheduledCalendarEvents: [],
   };
 }
 

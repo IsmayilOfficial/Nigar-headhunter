@@ -25,6 +25,7 @@ import type {
 } from './types.ts';
 import { NIGAR_FIRST_MESSAGE, UI_COPY } from './lib/i18n.ts';
 import {
+  createDefaultInterviewChecklist,
   createDefaultJobAlerts,
   createInitialChat,
   loadChat,
@@ -638,6 +639,7 @@ export default function App() {
             <ProfileView
               uiLang={uiLang}
               profile={workspace.profile}
+              documents={workspace.documents}
               onSaveProfile={(updated) =>
                 setWorkspace((prev) => ({ ...prev, profile: updated }))
               }
@@ -658,6 +660,14 @@ export default function App() {
                 setWorkspace((prev) => ({
                   ...prev,
                   documents: [doc, ...prev.documents],
+                }))
+              }
+              onUpdateDocument={(updatedDoc) =>
+                setWorkspace((prev) => ({
+                  ...prev,
+                  documents: prev.documents.map((d) =>
+                    d.id === updatedDoc.id ? updatedDoc : d
+                  ),
                 }))
               }
               onDeleteDocument={(id) =>
@@ -690,6 +700,24 @@ export default function App() {
               onUpdateJobAlerts={(nextAlerts) =>
                 setWorkspace((prev) => ({ ...prev, jobAlerts: nextAlerts }))
               }
+              scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
+              onAddScheduledEvents={(events) =>
+                setWorkspace((prev) => ({
+                  ...prev,
+                  scheduledCalendarEvents: [
+                    ...events,
+                    ...(prev.scheduledCalendarEvents || []),
+                  ],
+                }))
+              }
+              onRemoveScheduledEvent={(id) =>
+                setWorkspace((prev) => ({
+                  ...prev,
+                  scheduledCalendarEvents: (
+                    prev.scheduledCalendarEvents || []
+                  ).filter((ev) => ev.id !== id),
+                }))
+              }
             />
           )}
 
@@ -698,10 +726,47 @@ export default function App() {
               uiLang={uiLang}
               profile={workspace.profile}
               interviewPrep={workspace.interviewPrep}
+              checklist={
+                workspace.interviewChecklist ||
+                createDefaultInterviewChecklist(uiLang)
+              }
+              debriefs={workspace.postInterviewDebriefs || []}
               prefillRole={interviewPrefill.role}
               prefillIndustry={interviewPrefill.industry}
+              gmailToken={gmailToken}
+              scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
+              onGoogleSignIn={handleGoogleSignIn}
+              onAddScheduledEvents={(events) =>
+                setWorkspace((prev) => ({
+                  ...prev,
+                  scheduledCalendarEvents: [
+                    ...events,
+                    ...(prev.scheduledCalendarEvents || []),
+                  ],
+                }))
+              }
+              onRemoveScheduledEvent={(id) =>
+                setWorkspace((prev) => ({
+                  ...prev,
+                  scheduledCalendarEvents: (
+                    prev.scheduledCalendarEvents || []
+                  ).filter((ev) => ev.id !== id),
+                }))
+              }
               onSavePrepKit={(kit) =>
                 setWorkspace((prev) => ({ ...prev, interviewPrep: kit }))
+              }
+              onUpdateChecklist={(nextChecklist) =>
+                setWorkspace((prev) => ({
+                  ...prev,
+                  interviewChecklist: nextChecklist,
+                }))
+              }
+              onUpdateDebriefs={(nextDebriefs) =>
+                setWorkspace((prev) => ({
+                  ...prev,
+                  postInterviewDebriefs: nextDebriefs,
+                }))
               }
               onClearPrefill={() => setInterviewPrefill({})}
             />

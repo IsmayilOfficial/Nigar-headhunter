@@ -12,20 +12,35 @@ import type {
   CandidateProfile,
   DocLanguage,
   InterviewAnswerFeedback,
+  InterviewChecklistItem,
   InterviewEmployerType,
   InterviewPrepKit,
   InterviewQuestionCategory,
+  PostInterviewDebriefEntry,
+  ScheduledJobEvent,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
+import { InterviewChecklistCard } from './InterviewChecklistCard.tsx';
+import { MockInterviewCalendarCard } from './MockInterviewCalendarCard.tsx';
+import { PostInterviewDebriefCard } from './PostInterviewDebriefCard.tsx';
 
 interface InterviewPrepViewProps {
   uiLang: UiLanguage;
   profile: CandidateProfile;
   interviewPrep: InterviewPrepKit | null | undefined;
+  checklist: InterviewChecklistItem[];
+  debriefs: PostInterviewDebriefEntry[];
   prefillRole?: string;
   prefillIndustry?: string;
+  gmailToken: string | null;
+  scheduledCalendarEvents: ScheduledJobEvent[];
+  onGoogleSignIn: () => void;
+  onAddScheduledEvents: (events: ScheduledJobEvent[]) => void;
+  onRemoveScheduledEvent: (id: string) => void;
   onSavePrepKit: (kit: InterviewPrepKit) => void;
+  onUpdateChecklist: (next: InterviewChecklistItem[]) => void;
+  onUpdateDebriefs: (next: PostInterviewDebriefEntry[]) => void;
   onClearPrefill?: () => void;
 }
 
@@ -42,9 +57,18 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   uiLang,
   profile,
   interviewPrep,
+  checklist,
+  debriefs,
   prefillRole,
   prefillIndustry,
+  gmailToken,
+  scheduledCalendarEvents,
+  onGoogleSignIn,
+  onAddScheduledEvents,
+  onRemoveScheduledEvent,
   onSavePrepKit,
+  onUpdateChecklist,
+  onUpdateDebriefs,
   onClearPrefill,
 }) => {
   const copy = UI_COPY[uiLang].interview;
@@ -368,6 +392,36 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           {copy.profileNotice}
         </div>
       )}
+
+      {/* Interactive Interview Preparation Checklist */}
+      <InterviewChecklistCard
+        uiLang={uiLang}
+        items={checklist}
+        onUpdateItems={onUpdateChecklist}
+      />
+
+      {/* Mock Interview Practice — Google Calendar Scheduler */}
+      <MockInterviewCalendarCard
+        uiLang={uiLang}
+        role={role}
+        industry={industry}
+        employerType={employerType}
+        interviewPrep={interviewPrep}
+        gmailToken={gmailToken}
+        scheduledEvents={scheduledCalendarEvents}
+        onGoogleSignIn={onGoogleSignIn}
+        onAddScheduledEvents={onAddScheduledEvents}
+        onRemoveScheduledEvent={onRemoveScheduledEvent}
+      />
+
+      {/* Post-Interview Notes & AI Key Lessons Learned */}
+      <PostInterviewDebriefCard
+        uiLang={uiLang}
+        defaultRole={role || profile.targetRole || ''}
+        language={language}
+        debriefs={debriefs}
+        onUpdateDebriefs={onUpdateDebriefs}
+      />
 
       {/* Loading Skeleton */}
       {loading && (
