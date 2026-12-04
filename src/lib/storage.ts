@@ -255,3 +255,36 @@ export function saveChat(messages: ChatMessage[]) {
     // ignore
   }
 }
+
+export function createEmptyWorkspace(lang: UiLanguage = 'az'): WorkspaceState {
+  const emptyProfile = createEmptyProfile();
+  return {
+    profile: emptyProfile,
+    documents: [],
+    savedJobs: [],
+    drafts: [],
+    followUps: [],
+    interviewPrep: null,
+    interviewChecklist: createDefaultInterviewChecklist(lang),
+    postInterviewDebriefs: [],
+    jobAlerts: createDefaultJobAlerts(emptyProfile),
+    scheduledCalendarEvents: [],
+  };
+}
+
+export function clearAllUserData(lang: UiLanguage): {
+  workspace: WorkspaceState;
+  messages: ChatMessage[];
+} {
+  try {
+    localStorage.removeItem(WORKSPACE_KEY);
+    localStorage.removeItem(CHAT_KEY);
+  } catch {
+    // ignore
+  }
+  const freshWorkspace = createEmptyWorkspace(lang);
+  const freshMessages = createInitialChat(lang);
+  saveWorkspace(freshWorkspace);
+  saveChat(freshMessages);
+  return { workspace: freshWorkspace, messages: freshMessages };
+}

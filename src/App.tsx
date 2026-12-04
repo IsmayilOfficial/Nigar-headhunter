@@ -8,6 +8,7 @@ import {
   Mail,
   LogOut,
   Menu,
+  Trash2,
   X,
 } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
@@ -19,12 +20,14 @@ import type {
   FollowUpRecord,
   GeneratedDocument,
   JobListing,
+  SavedJobApplicationStatus,
   UiLanguage,
   WorkspaceState,
   WorkspaceTab,
 } from './types.ts';
 import { NIGAR_FIRST_MESSAGE, UI_COPY } from './lib/i18n.ts';
 import {
+  clearAllUserData,
   createDefaultInterviewChecklist,
   createDefaultJobAlerts,
   createInitialChat,
@@ -43,6 +46,7 @@ import {
 } from './lib/firebaseAuth.ts';
 import { GoogleSignInButton } from './components/GoogleSignInButton.tsx';
 import { EmailConfirmModal } from './components/EmailConfirmModal.tsx';
+import { DeleteUserDataModal } from './components/DeleteUserDataModal.tsx';
 import { ChatView } from './components/ChatView.tsx';
 import { ProfileView } from './components/ProfileView.tsx';
 import { DocumentsView } from './components/DocumentsView.tsx';
@@ -86,6 +90,11 @@ export default function App() {
   // Email Confirmation Modal state
   const [confirmDraft, setConfirmDraft] = useState<EmailDraft | null>(null);
   const [sendingEmail, setSendingEmail] = useState(false);
+
+  // Delete User Data Modal state
+  const [deleteDataModalOpen, setDeleteDataModalOpen] = useState(false);
+  const [deletingUserData, setDeletingUserData] = useState(false);
+  const [deleteDataNotice, setDeleteDataNotice] = useState('');
 
   useEffect(() => {
     const unsubscribe = initAuth(
@@ -148,6 +157,31 @@ export default function App() {
     await logout();
     setFirebaseUser(null);
     setGmailToken(null);
+  };
+
+  const handleConfirmDeleteUserData = async () => {
+    if (deletingUserData) return;
+    setDeletingUserData(true);
+    try {
+      await logout().catch(() => undefined);
+      const fresh = clearAllUserData(uiLang);
+      setWorkspace(fresh.workspace);
+      setMessages(fresh.messages);
+      setSearchedJobs([]);
+      setSelectedDocId(null);
+      setDocPrefill({});
+      setInterviewPrefill({});
+      setConfirmDraft(null);
+      setFirebaseUser(null);
+      setGmailToken(null);
+      setAuthNotice('');
+      setDeleteDataModalOpen(false);
+      setMobileMenuOpen(false);
+      setActiveTab('chat');
+      setDeleteDataNotice(UI_COPY[uiLang].deleteDataModal.successNotice);
+    } finally {
+      setDeletingUserData(false);
+    }
   };
 
   const handleSendChat = async (text: string) => {
@@ -353,9 +387,28 @@ export default function App() {
         ...prev,
         savedJobs: exists
           ? prev.savedJobs.filter((s) => s.sourceUrl !== job.sourceUrl)
-          : [{ ...job, saved: true }, ...prev.savedJobs],
+          : [
+              {
+                ...job,
+                saved: true,
+                applicationStatus: job.applicationStatus || 'saved',
+              },
+              ...prev.savedJobs,
+            ],
       };
     });
+  };
+
+  const handleUpdateSavedJobStatus = (
+    sourceUrl: string,
+    status: SavedJobApplicationStatus
+  ) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      savedJobs: prev.savedJobs.map((j) =>
+        j.sourceUrl === sourceUrl ? { ...j, applicationStatus: status } : j
+      ),
+    }));
   };
 
   const handleTailorCvForJob = (job: JobListing) => {
@@ -462,7 +515,18 @@ export default function App() {
           })}
         </nav>
 
-        {/* Quiet Profile Summary Footer inside Sidebar */}
+        {/* Menu Utility Action + Quiet Profile Summary Footer inside Sidebar */}
+        <div className="px-3 py-3 border-t border-slate-200">
+          <button
+            type="button"
+            onClick={() => setDeleteDataModalOpen(true)}
+            className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap"
+          >
+            <Trash2 className="w-4 h-4 shrink-0" />
+            <span className="truncate">{copy.nav.deleteUserData}</span>
+          </button>
+        </div>
+
         <div className="p-4 border-t border-slate-200 text-xs text-slate-600 space-y-1">
           <div className="font-semibold text-slate-900 truncate">
             {workspace.profile.fullName ||
@@ -499,7 +563,7 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="p-3 space-y-1">
+            <nav className="flex-1 p-3 space-y-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -523,6 +587,19 @@ export default function App() {
                 );
               })}
             </nav>
+            <div className="p-3 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setDeleteDataModalOpen(true);
+                }}
+                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap"
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span>{copy.nav.deleteUserData}</span>
+              </button>
+            </div>
           </aside>
         </div>
       )}
@@ -620,6 +697,19 @@ export default function App() {
           </div>
         )}
 
+        {deleteDataNotice && (
+          <div className="px-6 py-2 bg-teal-50 border-b border-teal-200 text-xs text-teal-900 flex items-center justify-between no-print">
+            <span>{deleteDataNotice}</span>
+            <button
+              type="button"
+              onClick={() => setDeleteDataNotice('')}
+              className="underline font-medium"
+            >
+              OK
+            </button>
+          </div>
+        )}
+
         <main className="flex-1 min-w-0">
           {activeTab === 'chat' && (
             <ChatView
@@ -687,6 +777,7 @@ export default function App() {
               savedJobs={workspace.savedJobs}
               onJobsFound={setSearchedJobs}
               onToggleSaveJob={handleToggleSaveJob}
+              onUpdateSavedJobStatus={handleUpdateSavedJobStatus}
               onTailorCvForJob={handleTailorCvForJob}
               onDraftEmailForJob={handleDraftEmailForJob}
               onPrepInterviewForJob={handlePrepInterviewForJob}
@@ -802,6 +893,15 @@ export default function App() {
         sending={sendingEmail}
         onCancel={() => setConfirmDraft(null)}
         onConfirmSend={handleConfirmSendEmail}
+      />
+
+      {/* Explicit Delete User Data Confirmation Dialog */}
+      <DeleteUserDataModal
+        open={deleteDataModalOpen}
+        uiLang={uiLang}
+        deleting={deletingUserData}
+        onCancel={() => setDeleteDataModalOpen(false)}
+        onConfirm={handleConfirmDeleteUserData}
       />
     </div>
   );

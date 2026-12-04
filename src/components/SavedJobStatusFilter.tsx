@@ -1,0 +1,93 @@
+import React from 'react';
+import { Filter } from 'lucide-react';
+import type {
+  JobListing,
+  SavedJobApplicationStatus,
+  UiLanguage,
+} from '../types.ts';
+import { UI_COPY } from '../lib/i18n.ts';
+
+export type SavedStatusFilterValue = 'all' | 'applied' | 'interviewing' | 'offer';
+
+interface SavedJobStatusFilterProps {
+  uiLang: UiLanguage;
+  savedJobs: JobListing[];
+  activeFilter: SavedStatusFilterValue;
+  isSavedTabActive: boolean;
+  onSelectFilter: (filter: SavedStatusFilterValue) => void;
+}
+
+export const SavedJobStatusFilter: React.FC<SavedJobStatusFilterProps> = ({
+  uiLang,
+  savedJobs,
+  activeFilter,
+  isSavedTabActive,
+  onSelectFilter,
+}) => {
+  const copy = UI_COPY[uiLang].jobs.statusFilter;
+
+  const counts = {
+    all: savedJobs.length,
+    applied: savedJobs.filter((j) => j.applicationStatus === 'applied').length,
+    interviewing: savedJobs.filter((j) => j.applicationStatus === 'interviewing')
+      .length,
+    offer: savedJobs.filter((j) => j.applicationStatus === 'offer').length,
+  };
+
+  const options: Array<{ id: SavedStatusFilterValue; label: string; count: number }> = [
+    { id: 'all', label: copy.all, count: counts.all },
+    { id: 'applied', label: copy.applied, count: counts.applied },
+    { id: 'interviewing', label: copy.interviewing, count: counts.interviewing },
+    { id: 'offer', label: copy.offer, count: counts.offer },
+  ];
+
+  return (
+    <div
+      id="saved-job-status-filter"
+      className="bg-white border border-slate-200 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+    >
+      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+        <Filter className="w-3.5 h-3.5 text-teal-800 shrink-0" />
+        <span>{copy.label}</span>
+      </div>
+
+      <div
+        className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-md self-start sm:self-auto"
+        role="group"
+        aria-label={copy.label}
+      >
+        {options.map((opt) => {
+          const active = isSavedTabActive && activeFilter === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onSelectFilter(opt.id)}
+              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                active
+                  ? 'bg-white text-slate-900 shadow-sm font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>{opt.label}</span>{' '}
+              <span className="font-mono tabular-nums text-slate-400 ml-1">
+                {opt.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export function getSavedJobStatusLabel(
+  status: SavedJobApplicationStatus | undefined,
+  uiLang: UiLanguage
+): string {
+  const copy = UI_COPY[uiLang].jobs.statusFilter;
+  if (status === 'applied') return copy.applied;
+  if (status === 'interviewing') return copy.interviewing;
+  if (status === 'offer') return copy.offer;
+  return copy.saved;
+}

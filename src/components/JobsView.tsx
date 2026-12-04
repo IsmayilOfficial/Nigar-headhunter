@@ -20,6 +20,7 @@ import type {
   SalaryComparisonResult,
   SalaryNegotiationScriptResult,
   SalaryTrendsResult,
+  SavedJobApplicationStatus,
   ScheduledJobEvent,
   UiLanguage,
 } from '../types.ts';
@@ -30,6 +31,11 @@ import { JobSalaryComparePanel } from './JobSalaryComparePanel.tsx';
 import { JobNegotiationScriptPanel } from './JobNegotiationScriptPanel.tsx';
 import { SalaryTrendsD3Chart } from './SalaryTrendsD3Chart.tsx';
 import { CalendarSchedulerCard } from './CalendarSchedulerCard.tsx';
+import {
+  SavedJobStatusFilter,
+  getSavedJobStatusLabel,
+  type SavedStatusFilterValue,
+} from './SavedJobStatusFilter.tsx';
 
 interface JobsViewProps {
   uiLang: UiLanguage;
@@ -38,6 +44,10 @@ interface JobsViewProps {
   savedJobs: JobListing[];
   onJobsFound: (jobs: JobListing[]) => void;
   onToggleSaveJob: (job: JobListing) => void;
+  onUpdateSavedJobStatus: (
+    sourceUrl: string,
+    status: SavedJobApplicationStatus
+  ) => void;
   onTailorCvForJob: (job: JobListing) => void;
   onDraftEmailForJob: (job: JobListing) => void;
   onPrepInterviewForJob?: (job: JobListing) => void;
@@ -79,6 +89,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   savedJobs,
   onJobsFound,
   onToggleSaveJob,
+  onUpdateSavedJobStatus,
   onTailorCvForJob,
   onDraftEmailForJob,
   onPrepInterviewForJob,
@@ -105,6 +116,8 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [summaryNote, setSummaryNote] = useState('');
   const [error, setError] = useState('');
   const [viewMode, setViewMode] = useState<'results' | 'saved'>('results');
+  const [savedStatusFilter, setSavedStatusFilter] =
+    useState<SavedStatusFilterValue>('all');
   const [compareJobId, setCompareJobId] = useState<string | null>(null);
   const [comparisonsByJob, setComparisonsByJob] = useState<
     Record<string, SalaryComparisonResult>
@@ -185,6 +198,11 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const parsedMinFilter = Number(minSalary);
   const baseJobs = viewMode === 'saved' ? savedJobs : jobs;
   const displayedJobs = baseJobs.filter((job) => {
+    if (viewMode === 'saved' && savedStatusFilter !== 'all') {
+      if ((job.applicationStatus || 'saved') !== savedStatusFilter) {
+        return false;
+      }
+    }
     const listedMonthly = extractNumericFromListing(job.salary);
     if (onlyDisclosedSalary && listedMonthly === null) {
       return false;
@@ -401,11 +419,30 @@ export const JobsView: React.FC<JobsViewProps> = ({
         </div>
       )}
 
+      {/* Saved Jobs Status Filter (All Saved, Applied, Interviewing, Offer) */}
+      {(viewMode === 'saved' || savedJobs.length > 0) && (
+        <SavedJobStatusFilter
+          uiLang={uiLang}
+          savedJobs={savedJobs}
+          activeFilter={savedStatusFilter}
+          isSavedTabActive={viewMode === 'saved'}
+          onSelectFilter={(nextFilter) => {
+            setViewMode('saved');
+            setSavedStatusFilter(nextFilter);
+          }}
+        />
+      )}
+
       {/* Results List */}
       {displayedJobs.length > 0 ? (
         <div className="space-y-4">
           {displayedJobs.map((job) => {
-            const isSaved = savedJobs.some((s) => s.sourceUrl === job.sourceUrl);
+            const savedRecord = savedJobs.find(
+              (s) => s.sourceUrl === job.sourceUrl
+            );
+            const isSaved = Boolean(savedRecord);
+            const currentSavedStatus: SavedJobApplicationStatus =
+              savedRecord?.applicationStatus || job.applicationStatus || 'saved';
             const fitText = copy.fitLabels[job.fitLevel];
             const fitColor =
               job.fitLevel === 'strong'
@@ -442,10 +479,38 @@ export const JobsView: React.FC<JobsViewProps> = ({
                       <span>{job.sourceName}</span>
                       <span aria-hidden="true">·</span>
                       <span className={`font-semibold ${fitColor}`}>{fitText}</span>
+                      {isSaved && currentSavedStatus !== 'saved' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-semibold text-teal-800">
+                            {getSavedJobStatusLabel(currentSavedStatus, uiLang)}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {isSaved && (
+                      <select
+                        value={currentSavedStatus}
+                        onChange={(e) =>
+                          onUpdateSavedJobStatus(
+                            job.sourceUrl,
+                            e.target.value as SavedJobApplicationStatus
+                          )
+                        }
+                        aria-label={copy.statusFilter.statusSelectAria}
+                        className="px-2.5 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                      >
+                        <option value="saved">{copy.statusFilter.saved}</option>
+                        <option value="applied">{copy.statusFilter.applied}</option>
+                        <option value="interviewing">
+                          {copy.statusFilter.interviewing}
+                        </option>
+                        <option value="offer">{copy.statusFilter.offer}</option>
+                      </select>
+                    )}
                     <button
                       type="button"
                       onClick={() => onToggleSaveJob(job)}
@@ -623,6 +688,20 @@ export const JobsView: React.FC<JobsViewProps> = ({
               </article>
             );
           })}
+        </div>
+      ) : viewMode === 'saved' && savedJobs.length > 0 && savedStatusFilter !== 'all' ? (
+        <div className="bg-white border border-slate-200 rounded-lg p-10 text-center space-y-3">
+          <Briefcase className="w-8 h-8 text-slate-400 mx-auto" />
+          <p className="text-sm text-slate-600">
+            {copy.statusFilter.emptyFiltered}
+          </p>
+          <button
+            type="button"
+            onClick={() => setSavedStatusFilter('all')}
+            className="px-4 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100"
+          >
+            {copy.statusFilter.showAllBtn}
+          </button>
         </div>
       ) : (
         <div className="bg-white border border-slate-200 rounded-lg p-12 text-center space-y-2">

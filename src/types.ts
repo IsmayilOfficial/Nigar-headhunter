@@ -68,6 +68,12 @@ export interface GeneratedDocument {
   versions?: DocumentVersion[];
 }
 
+export type SavedJobApplicationStatus =
+  | 'saved'
+  | 'applied'
+  | 'interviewing'
+  | 'offer';
+
 export interface JobListing {
   id: string;
   title: string;
@@ -83,6 +89,7 @@ export interface JobListing {
   missingGaps: string[];
   scamWarning?: string;
   saved?: boolean;
+  applicationStatus?: SavedJobApplicationStatus;
 }
 
 export interface EmailDraft {
