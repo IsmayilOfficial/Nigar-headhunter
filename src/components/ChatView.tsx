@@ -71,7 +71,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   return (
     <div className="flex flex-col h-[calc(100vh-4rem)] max-w-5xl mx-auto w-full px-4 sm:px-6 py-4 gap-4">
       {/* Editorial Header Banner with Nigar Portrait & Baku Skyline */}
-      <section className="relative overflow-hidden border border-slate-200 rounded-lg bg-slate-900 text-white shrink-0">
+      <section className="relative overflow-hidden border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-900 text-white shrink-0">
         {!skylineFailed ? (
           <img
             src="/src/assets/images/baku_career_skyline_1796256060710.jpg"
@@ -136,7 +136,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       </section>
 
       {/* Conversation Stream */}
-      <div className="flex-1 overflow-y-auto bg-white border border-slate-200 rounded-lg p-4 sm:p-6 space-y-5">
+      <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 space-y-5">
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -144,8 +144,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
               msg.role === 'user' ? 'items-end' : 'items-start'
             }`}
           >
-            <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-              <span className="font-semibold text-slate-700">
+            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
                 {msg.role === 'user'
                   ? profile.fullName || (uiLang === 'az' ? 'Siz' : 'Вы')
                   : UI_COPY[uiLang].brandTitle}
@@ -162,8 +162,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <div
               className={`max-w-[88%] sm:max-w-[78%] rounded-lg px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
                 msg.role === 'user'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-50 border border-slate-200 text-slate-900'
+                  ? 'bg-slate-900 dark:bg-teal-700 text-white'
+                  : 'bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
               }`}
             >
               {msg.text}
@@ -177,19 +177,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     return (
                       <div
                         key={idx}
-                        className="flex items-center justify-between gap-3 px-3 py-2 bg-white border border-slate-200 rounded-md text-xs"
+                        className="flex items-center justify-between gap-3 px-3 py-2 bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 rounded-md text-xs"
                       >
-                        <div className="flex items-center gap-2 text-slate-700">
-                          <UserCheck className="w-4 h-4 text-teal-700 shrink-0" />
+                        <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                          <UserCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
                           <span>
                             {uiLang === 'az' ? 'Profil yeniləndi:' : 'Профиль обновлён:'}{' '}
-                            <strong className="font-semibold">{ev.summary}</strong>
+                            <strong className="font-semibold text-slate-900 dark:text-slate-100">{ev.summary}</strong>
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => onNavigate('profile')}
-                          className="text-teal-700 font-semibold hover:underline whitespace-nowrap shrink-0"
+                          className="text-teal-700 dark:text-teal-400 font-semibold hover:underline whitespace-nowrap shrink-0"
                         >
                           {UI_COPY[uiLang].nav.profile}
                         </button>
@@ -202,10 +202,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     return (
                       <div
                         key={idx}
-                        className="flex items-center justify-between gap-3 px-3 py-2.5 bg-white border border-slate-200 rounded-md text-xs"
+                        className="flex items-center justify-between gap-3 px-3 py-2.5 bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 rounded-md text-xs"
                       >
-                        <div className="flex items-center gap-2 text-slate-800">
-                          <FileText className="w-4 h-4 text-teal-700 shrink-0" />
+                        <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100">
+                          <FileText className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
                           <span className="font-semibold">{doc.title}</span>
                         </div>
                         <button
@@ -214,7 +214,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                             onSelectDocument(doc.id);
                             onNavigate('documents');
                           }}
-                          className="px-2.5 py-1 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 whitespace-nowrap shrink-0"
+                          className="px-2.5 py-1 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap shrink-0"
                         >
                           {copy.openInStudio}
                         </button>
@@ -227,17 +227,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     return (
                       <div
                         key={idx}
-                        className="p-3 bg-white border border-slate-200 rounded-md space-y-2"
+                        className="p-3 bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-2"
                       >
-                        <div className="flex items-center justify-between text-xs text-slate-600">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
-                            <Briefcase className="w-3.5 h-3.5 text-teal-700" />
+                        <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
+                            <Briefcase className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
                             {ev.summary}
                           </span>
                           <button
                             type="button"
                             onClick={() => onNavigate('jobs')}
-                            className="text-teal-700 font-semibold hover:underline whitespace-nowrap shrink-0"
+                            className="text-teal-700 dark:text-teal-400 font-semibold hover:underline whitespace-nowrap shrink-0"
                           >
                             {UI_COPY[uiLang].nav.jobs}
                           </button>
@@ -245,13 +245,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         {jobs.slice(0, 3).map((job) => (
                           <div
                             key={job.id}
-                            className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs"
+                            className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs"
                           >
                             <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 truncate">
+                              <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                                 {job.title}
                               </div>
-                              <div className="text-slate-500 truncate">
+                              <div className="text-slate-500 dark:text-slate-400 truncate">
                                 {job.company} · {job.location} · {job.sourceName}
                               </div>
                             </div>
@@ -259,7 +259,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                               href={job.sourceUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-teal-700 font-medium hover:underline whitespace-nowrap shrink-0"
+                              className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-400 font-medium hover:underline whitespace-nowrap shrink-0"
                             >
                               <span>{UI_COPY[uiLang].jobs.openSource}</span>
                               <ExternalLink className="w-3 h-3" />
@@ -275,10 +275,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     return (
                       <div
                         key={idx}
-                        className="flex items-center justify-between gap-3 px-3 py-2.5 bg-amber-50 border border-amber-200 rounded-md text-xs"
+                        className="flex items-center justify-between gap-3 px-3 py-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md text-xs"
                       >
-                        <div className="flex items-center gap-2 min-w-0 text-amber-950">
-                          <Mail className="w-4 h-4 text-amber-700 shrink-0" />
+                        <div className="flex items-center gap-2 min-w-0 text-amber-950 dark:text-amber-200">
+                          <Mail className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
                           <span className="truncate">
                             <strong>{draft.to}</strong> — {draft.subject}
                           </span>
@@ -286,7 +286,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenDraftConfirm(draft)}
-                          className="px-2.5 py-1 text-xs font-semibold text-white bg-teal-700 rounded hover:bg-teal-800 whitespace-nowrap shrink-0"
+                          className="px-2.5 py-1 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded hover:bg-teal-800 dark:hover:bg-teal-500 whitespace-nowrap shrink-0"
                         >
                           {copy.reviewDraft}
                         </button>
@@ -302,7 +302,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         ))}
 
         {loading && (
-          <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 py-2">
             <span>{copy.thinking}</span>
           </div>
         )}
@@ -312,7 +312,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* Quick Prompts (shown smoothly when chat is fresh) */}
       {messages.length <= 2 && (
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <span className="text-xs font-medium text-slate-500 mr-1">
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">
             {copy.quickPromptsTitle}:
           </span>
           {copy.quickPrompts.map((prompt) => (
@@ -321,7 +321,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               type="button"
               disabled={loading}
               onClick={() => onSendMessage(prompt)}
-              className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:border-teal-600 hover:text-teal-800 transition-colors whitespace-nowrap"
+              className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:border-teal-600 dark:hover:border-teal-500 hover:text-teal-800 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
             >
               {prompt}
             </button>
@@ -332,7 +332,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* Input Composer */}
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-3 bg-white border border-slate-200 rounded-lg p-2 shrink-0"
+        className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 shrink-0"
       >
         <input
           type="text"
@@ -340,12 +340,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
           onChange={(e) => setInput(e.target.value)}
           placeholder={copy.placeholder}
           disabled={loading}
-          className="flex-1 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none bg-transparent"
+          className="flex-1 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none bg-transparent"
         />
         <button
           type="submit"
           disabled={loading || !input.trim()}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
         >
           <span>{copy.send}</span>
           <Send className="w-4 h-4" />

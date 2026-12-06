@@ -7,7 +7,12 @@ import type {
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 
-export type SavedStatusFilterValue = 'all' | 'applied' | 'interviewing' | 'offer';
+export type SavedStatusFilterValue =
+  | 'all'
+  | 'saved'
+  | 'applied'
+  | 'interviewing'
+  | 'offer';
 
 interface SavedJobStatusFilterProps {
   uiLang: UiLanguage;
@@ -28,6 +33,9 @@ export const SavedJobStatusFilter: React.FC<SavedJobStatusFilterProps> = ({
 
   const counts = {
     all: savedJobs.length,
+    saved: savedJobs.filter(
+      (j) => !j.applicationStatus || j.applicationStatus === 'saved'
+    ).length,
     applied: savedJobs.filter((j) => j.applicationStatus === 'applied').length,
     interviewing: savedJobs.filter((j) => j.applicationStatus === 'interviewing')
       .length,
@@ -36,6 +44,7 @@ export const SavedJobStatusFilter: React.FC<SavedJobStatusFilterProps> = ({
 
   const options: Array<{ id: SavedStatusFilterValue; label: string; count: number }> = [
     { id: 'all', label: copy.all, count: counts.all },
+    { id: 'saved', label: copy.saved, count: counts.saved },
     { id: 'applied', label: copy.applied, count: counts.applied },
     { id: 'interviewing', label: copy.interviewing, count: counts.interviewing },
     { id: 'offer', label: copy.offer, count: counts.offer },
@@ -44,15 +53,15 @@ export const SavedJobStatusFilter: React.FC<SavedJobStatusFilterProps> = ({
   return (
     <div
       id="saved-job-status-filter"
-      className="bg-white border border-slate-200 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
     >
-      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-        <Filter className="w-3.5 h-3.5 text-teal-800 shrink-0" />
+      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+        <Filter className="w-3.5 h-3.5 text-teal-800 dark:text-teal-300 shrink-0" />
         <span>{copy.label}</span>
       </div>
 
       <div
-        className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-md self-start sm:self-auto"
+        className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md self-start sm:self-auto"
         role="group"
         aria-label={copy.label}
       >
@@ -65,12 +74,12 @@ export const SavedJobStatusFilter: React.FC<SavedJobStatusFilterProps> = ({
               onClick={() => onSelectFilter(opt.id)}
               className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                 active
-                  ? 'bg-white text-slate-900 shadow-sm font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               <span>{opt.label}</span>{' '}
-              <span className="font-mono tabular-nums text-slate-400 ml-1">
+              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500 ml-1">
                 {opt.count}
               </span>
             </button>

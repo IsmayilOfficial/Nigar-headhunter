@@ -1,10 +1,16 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
     --font-display: 'Playfair Display', Georgia, serif;
     --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   html,
@@ -14,6 +20,12 @@
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #020617;
+    color: #f1f5f9;
   }
 
   h1,
@@ -64,6 +76,17 @@
   border-color: #94a3b8;
 }
 
+html.dark .gsi-material-button {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+html.dark .gsi-material-button:hover:not(:disabled) {
+  background-color: #1e293b;
+  border-color: #475569;
+}
+
 .gsi-material-button:focus-visible {
   outline: 2px solid #0f766e;
   outline-offset: 2px;
@@ -94,15 +117,23 @@
   .no-print {
     display: none !important;
   }
+  html,
   body {
     background: #ffffff !important;
+    color: #0f172a !important;
   }
   .print-document {
+    background: #ffffff !important;
+    color: #0f172a !important;
     border: none !important;
     box-shadow: none !important;
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
     max-width: none !important;
+  }
+  .print-document * {
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
   }
 }

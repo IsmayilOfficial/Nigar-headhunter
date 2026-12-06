@@ -72,6 +72,22 @@ export const getAccessToken = (): string | null => {
   return cachedAccessToken;
 };
 
+export const getCurrentFirebaseUser = (): User | null => {
+  return auth.currentUser;
+};
+
+export const getFirebaseIdToken = async (
+  forceRefresh = false
+): Promise<string | null> => {
+  const user = auth.currentUser;
+  if (!user) return null;
+  try {
+    return await user.getIdToken(forceRefresh);
+  } catch {
+    return null;
+  }
+};
+
 export const logout = async () => {
   await auth.signOut();
   cachedAccessToken = null;

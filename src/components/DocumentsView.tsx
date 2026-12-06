@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Copy,
   Check,
@@ -7,9 +7,8 @@ import {
   FileText,
   Download,
   Edit3,
-  RotateCcw,
   GitBranch,
-  History,
+  RotateCcw,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -19,6 +18,13 @@ import type {
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
+import { apiFetch, apiJson } from '../lib/apiClient.ts';
+import { computeLineDiff } from '../lib/textDiff.ts';
+import { recordDailyActivity } from '../lib/activityStreak.ts';
+import {
+  CvVersionDiffViewer,
+  CvVersionHistoryPanel,
+} from './CvVersionHistoryPanel.tsx';
 
 interface DocumentsViewProps {
   uiLang: UiLanguage;
@@ -71,7 +77,7 @@ function renderInlineMarkdown(text: string): React.ReactNode {
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
-        <strong key={idx} className="font-semibold text-slate-900">
+        <strong key={idx} className="font-semibold text-slate-900 dark:text-slate-100">
           {part.slice(2, -2)}
         </strong>
       );
@@ -84,7 +90,7 @@ function AtsFormattedDocument({ content }: { content: string }) {
   const lines = stripOuterCodeFences(content).split(/\r?\n/);
 
   return (
-    <div className="p-6 sm:p-10 space-y-1.5 text-slate-800 max-w-3xl mx-auto">
+    <div className="p-6 sm:p-10 space-y-1.5 text-slate-800 dark:text-slate-200 max-w-3xl mx-auto">
       {lines.map((rawLine, idx) => {
         const line = rawLine.trim();
 
@@ -93,14 +99,14 @@ function AtsFormattedDocument({ content }: { content: string }) {
         }
 
         if (/^---+$/.test(line) || /^\*\*\*+$/.test(line)) {
-          return <hr key={idx} className="my-3 border-slate-200" />;
+          return <hr key={idx} className="my-3 border-slate-200 dark:border-slate-700" />;
         }
 
         if (line.startsWith('# ')) {
           return (
             <h1
               key={idx}
-              className="text-2xl font-bold tracking-tight text-slate-950 pb-1"
+              className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white pb-1"
             >
               {renderInlineMarkdown(line.slice(2))}
             </h1>
@@ -111,7 +117,7 @@ function AtsFormattedDocument({ content }: { content: string }) {
           return (
             <h2
               key={idx}
-              className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 pt-4 mb-2"
+              className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100 border-b border-slate-300 dark:border-slate-700 pb-1 pt-4 mb-2"
             >
               {renderInlineMarkdown(line.slice(3))}
             </h2>
@@ -122,7 +128,7 @@ function AtsFormattedDocument({ content }: { content: string }) {
           return (
             <h3
               key={idx}
-              className="text-sm font-semibold text-slate-900 pt-2"
+              className="text-sm font-semibold text-slate-900 dark:text-slate-100 pt-2"
             >
               {renderInlineMarkdown(line.replace(/^#{3,4}\s+/, ''))}
             </h3>
@@ -133,9 +139,9 @@ function AtsFormattedDocument({ content }: { content: string }) {
           return (
             <div
               key={idx}
-              className="flex items-start gap-2.5 pl-2 text-sm leading-relaxed text-slate-800"
+              className="flex items-start gap-2.5 pl-2 text-sm leading-relaxed text-slate-800 dark:text-slate-200"
             >
-              <span aria-hidden="true" className="text-slate-500 mt-0.5">
+              <span aria-hidden="true" className="text-slate-500 dark:text-slate-400 mt-0.5">
                 •
               </span>
               <span>{renderInlineMarkdown(line.replace(/^[-*•]\s+/, ''))}</span>
@@ -144,7 +150,7 @@ function AtsFormattedDocument({ content }: { content: string }) {
         }
 
         return (
-          <p key={idx} className="text-sm leading-relaxed text-slate-800">
+          <p key={idx} className="text-sm leading-relaxed text-slate-800 dark:text-slate-200">
             {renderInlineMarkdown(line)}
           </p>
         );
@@ -176,14 +182,16 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const [jobDescription, setJobDescription] = useState(prefillJobDesc || '');
   const [generating, setGenerating] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState('');
-  const [previewMode, setPreviewMode] = useState<'formatted' | 'raw'>(
+  const [pdfSuccessNotice, setPdfSuccessNotice] = useState('');
+  const [previewMode, setPreviewMode] = useState<'formatted' | 'raw' | 'diff'>(
     'formatted'
   );
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Version management states
+  // Version management & history comparison states
   const [editMode, setEditMode] = useState<'none' | 'manual' | 'ai'>('none');
   const [draftContent, setDraftContent] = useState('');
   const [versionLabel, setVersionLabel] = useState('');
@@ -191,6 +199,10 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const [revisionCompany, setRevisionCompany] = useState('');
   const [creatingRevision, setCreatingRevision] = useState(false);
   const [versionNotice, setVersionNotice] = useState('');
+  const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
+  const [diffFromVersionId, setDiffFromVersionId] = useState<string>('');
+  const [diffToVersionId, setDiffToVersionId] = useState<string>('');
+  const previewCardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (prefillRole) setTargetRole(prefillRole);
@@ -201,18 +213,54 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const activeDoc =
     documents.find((d) => d.id === selectedDocId) || documents[0] || null;
 
-  useEffect(() => {
-    setEditMode('none');
-    setVersionNotice('');
-    setPdfError('');
-  }, [activeDoc?.id]);
-
-  const activeVersions = activeDoc ? getNormalizedVersions(activeDoc) : [];
+  const activeVersions = useMemo(
+    () => (activeDoc ? getNormalizedVersions(activeDoc) : []),
+    [activeDoc]
+  );
   const activeVersionId =
     activeDoc?.activeVersionId || activeVersions[0]?.id || '';
   const activeVersionObj =
     activeVersions.find((v) => v.id === activeVersionId) || activeVersions[0];
   const activeContent = activeVersionObj?.content || activeDoc?.content || '';
+
+  const previewVersionObj = useMemo(() => {
+    if (!previewVersionId) return null;
+    return activeVersions.find((v) => v.id === previewVersionId) || null;
+  }, [activeVersions, previewVersionId]);
+
+  const displayedVersionObj = previewVersionObj || activeVersionObj;
+  const displayedContent = displayedVersionObj?.content || activeContent;
+  const isViewingSnapshot = Boolean(
+    previewVersionObj &&
+      activeVersionObj &&
+      previewVersionObj.id !== activeVersionObj.id
+  );
+
+  useEffect(() => {
+    setEditMode('none');
+    setVersionNotice('');
+    setPdfError('');
+    setPdfSuccessNotice('');
+    setPreviewVersionId(null);
+    setPreviewMode((prev) => (prev === 'diff' ? 'formatted' : prev));
+  }, [activeDoc?.id]);
+
+  // Keep default diff endpoints valid when document or version list changes
+  useEffect(() => {
+    if (activeVersions.length === 0) {
+      setDiffFromVersionId('');
+      setDiffToVersionId('');
+      return;
+    }
+    const hasFrom = activeVersions.some((v) => v.id === diffFromVersionId);
+    const hasTo = activeVersions.some((v) => v.id === diffToVersionId);
+    if (!hasFrom || !hasTo) {
+      const latest = activeVersions[0];
+      const prev = activeVersions[1] || activeVersions[0];
+      setDiffFromVersionId(prev.id);
+      setDiffToVersionId(latest.id);
+    }
+  }, [activeVersions, diffFromVersionId, diffToVersionId]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,23 +268,22 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     setGenerating(true);
     setError('');
     try {
-      const res = await fetch('/api/cv/generate', {
+      const data = await apiJson<{
+        document?: GeneratedDocument;
+        error?: string;
+      }>('/api/cv/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        uiLang,
+        body: {
           docType,
           language,
           profile,
           targetRole: targetRole.trim(),
           targetCompany: targetCompany.trim() || undefined,
           jobDescription: jobDescription.trim() || undefined,
-        }),
+        },
       });
-      const data = (await res.json()) as {
-        document?: GeneratedDocument;
-        error?: string;
-      };
-      if (!res.ok || !data.document) {
+      if (!data.document) {
         throw new Error(data.error || 'Failed to generate document');
       }
       onDocumentCreated(data.document);
@@ -253,6 +300,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     setDraftContent(activeContent);
     setVersionLabel('');
     setVersionNotice('');
+    setPreviewVersionId(null);
+    if (previewMode === 'diff') setPreviewMode('formatted');
     setEditMode(editMode === 'manual' ? 'none' : 'manual');
   };
 
@@ -261,6 +310,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     setRevisionPrompt('');
     setRevisionCompany(activeDoc.targetCompany || '');
     setVersionNotice('');
+    setPreviewVersionId(null);
+    if (previewMode === 'diff') setPreviewMode('formatted');
     setEditMode(editMode === 'ai' ? 'none' : 'ai');
   };
 
@@ -268,6 +319,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     if (!activeDoc || !draftContent.trim()) return;
     const baseVersions = getNormalizedVersions(activeDoc);
     const nowIso = new Date().toISOString();
+    const cleanedDraft = draftContent.trim();
 
     if (asNew) {
       const maxNum = baseVersions.reduce(
@@ -276,15 +328,20 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       );
       const nextNum = maxNum + 1;
       const newVerId = `${activeDoc.id}_v${nextNum}_${Date.now()}`;
+      const diff = computeLineDiff(activeContent, cleanedDraft);
       const newVersion: DocumentVersion = {
         id: newVerId,
         versionNumber: nextNum,
         label: versionLabel.trim() || `v${nextNum}`,
-        content: draftContent.trim(),
+        content: cleanedDraft,
         targetRole: activeDoc.targetRole,
         targetCompany: activeDoc.targetCompany,
         language: activeDoc.language,
         createdAt: nowIso,
+        source: 'manual',
+        linesAdded: diff.linesAdded,
+        linesRemoved: diff.linesRemoved,
+        changedSections: diff.changedSections,
       };
       onUpdateDocument({
         ...activeDoc,
@@ -292,20 +349,37 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         activeVersionId: newVerId,
         versions: [newVersion, ...baseVersions],
       });
+      setDiffFromVersionId(activeVersionId);
+      setDiffToVersionId(newVerId);
       setVersionNotice(copy.versions.savedVersionNotice);
     } else {
+      const currentIdx = baseVersions.findIndex((v) => v.id === activeVersionId);
+      const predecessor =
+        currentIdx >= 0 ? baseVersions[currentIdx + 1] : undefined;
+      const diff = predecessor
+        ? computeLineDiff(predecessor.content, cleanedDraft)
+        : null;
+
       const updatedVersions = baseVersions.map((v) =>
         v.id === activeVersionId
           ? {
               ...v,
-              content: draftContent.trim(),
+              content: cleanedDraft,
               label: versionLabel.trim() || v.label,
+              updatedAt: nowIso,
+              ...(diff
+                ? {
+                    linesAdded: diff.linesAdded,
+                    linesRemoved: diff.linesRemoved,
+                    changedSections: diff.changedSections,
+                  }
+                : {}),
             }
           : v
       );
       onUpdateDocument({
         ...activeDoc,
-        content: draftContent.trim(),
+        content: cleanedDraft,
         activeVersionId,
         versions: updatedVersions,
       });
@@ -322,24 +396,23 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     setPdfError('');
     setVersionNotice('');
     try {
-      const res = await fetch('/api/cv/generate', {
+      const data = await apiJson<{
+        document?: GeneratedDocument;
+        error?: string;
+      }>('/api/cv/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        uiLang,
+        body: {
           docType: activeDoc.type,
           language: activeDoc.language,
           profile,
           targetRole: activeDoc.targetRole,
           targetCompany: revisionCompany.trim() || activeDoc.targetCompany,
-          baseContent: activeDoc.content,
+          baseContent: activeContent,
           revisionNote: revisionPrompt.trim() || undefined,
-        }),
+        },
       });
-      const data = (await res.json()) as {
-        document?: GeneratedDocument;
-        error?: string;
-      };
-      if (!res.ok || !data.document) {
+      if (!data.document) {
         throw new Error(data.error || 'Failed to create revision');
       }
 
@@ -350,6 +423,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       );
       const nextNum = maxNum + 1;
       const newVerId = `${activeDoc.id}_v${nextNum}_${Date.now()}`;
+      const diff = computeLineDiff(activeContent, data.document.content);
       const newVersion: DocumentVersion = {
         id: newVerId,
         versionNumber: nextNum,
@@ -362,6 +436,10 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         targetCompany: revisionCompany.trim() || activeDoc.targetCompany,
         language: activeDoc.language,
         createdAt: new Date().toISOString(),
+        source: 'ai_revision',
+        linesAdded: diff.linesAdded,
+        linesRemoved: diff.linesRemoved,
+        changedSections: diff.changedSections,
       };
 
       onUpdateDocument({
@@ -371,6 +449,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         activeVersionId: newVerId,
         versions: [newVersion, ...baseVersions],
       });
+      setDiffFromVersionId(activeVersionId);
+      setDiffToVersionId(newVerId);
       setEditMode('none');
       setRevisionPrompt('');
       setVersionNotice(copy.versions.savedVersionNotice);
@@ -383,34 +463,53 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     }
   };
 
-  const handleRevertToVersion = (ver: DocumentVersion) => {
+  const handleRestoreVersion = (ver: DocumentVersion) => {
     if (!activeDoc) return;
     let baseVersions = getNormalizedVersions(activeDoc);
 
-    // Ensure current content is never lost if modified outside saved versions
+    // Preserve unsaved active text if it differs from all tracked versions
     const matchesAny = baseVersions.some(
-      (v) => v.content.trim() === activeDoc.content.trim()
+      (v) => v.content.trim() === activeContent.trim()
     );
-    if (!matchesAny && activeDoc.content.trim()) {
-      const maxNum = baseVersions.reduce(
-        (max, v) => Math.max(max, v.versionNumber),
-        0
-      );
-      const snapNum = maxNum + 1;
+    if (!matchesAny && activeContent.trim()) {
+      const snapNum =
+        baseVersions.reduce((max, v) => Math.max(max, v.versionNumber), 0) + 1;
       baseVersions = [
         {
           id: `${activeDoc.id}_v${snapNum}_${Date.now()}`,
           versionNumber: snapNum,
           label: `v${snapNum}`,
-          content: activeDoc.content,
+          content: activeContent,
           targetRole: activeDoc.targetRole,
           targetCompany: activeDoc.targetCompany,
           language: activeDoc.language,
           createdAt: new Date().toISOString(),
+          source: 'manual',
         },
         ...baseVersions,
       ];
     }
+
+    const nextNum =
+      baseVersions.reduce((max, v) => Math.max(max, v.versionNumber), 0) + 1;
+    const restoredId = `${activeDoc.id}_v${nextNum}_${Date.now()}`;
+    const diff = computeLineDiff(activeContent, ver.content);
+
+    const restoredVersion: DocumentVersion = {
+      id: restoredId,
+      versionNumber: nextNum,
+      label: ver.label && ver.label !== `v${ver.versionNumber}` ? ver.label : undefined,
+      content: ver.content,
+      targetRole: ver.targetRole,
+      targetCompany: ver.targetCompany,
+      language: ver.language,
+      createdAt: new Date().toISOString(),
+      source: 'restore',
+      restoredFromVersion: ver.versionNumber,
+      linesAdded: diff.linesAdded,
+      linesRemoved: diff.linesRemoved,
+      changedSections: diff.changedSections,
+    };
 
     onUpdateDocument({
       ...activeDoc,
@@ -418,15 +517,62 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       targetRole: ver.targetRole,
       targetCompany: ver.targetCompany,
       language: ver.language,
-      activeVersionId: ver.id,
-      versions: baseVersions,
+      activeVersionId: restoredId,
+      versions: [restoredVersion, ...baseVersions],
     });
+    setPreviewVersionId(null);
     setEditMode('none');
-    setVersionNotice(`${copy.versions.revertedNotice} (v${ver.versionNumber})`);
+    if (previewMode === 'diff') setPreviewMode('formatted');
+    setDiffFromVersionId(activeVersionId);
+    setDiffToVersionId(restoredId);
+    setVersionNotice(
+      `${copy.versions.revertedNotice} (v${ver.versionNumber} → v${nextNum})`
+    );
+  };
+
+  const handlePreviewVersion = (ver: DocumentVersion) => {
+    setEditMode('none');
+    if (previewMode === 'diff') {
+      setPreviewMode('formatted');
+    }
+    if (ver.id === activeVersionId || previewVersionId === ver.id) {
+      setPreviewVersionId(null);
+    } else {
+      setPreviewVersionId(ver.id);
+    }
+    previewCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  const handleCompareVersion = (
+    ver: DocumentVersion,
+    previousVer?: DocumentVersion
+  ) => {
+    setEditMode('none');
+    setPreviewVersionId(null);
+    if (previousVer) {
+      setDiffFromVersionId(previousVer.id);
+      setDiffToVersionId(ver.id);
+    } else {
+      setDiffFromVersionId(ver.id);
+      setDiffToVersionId(activeVersionId || activeVersions[0]?.id || ver.id);
+    }
+    setPreviewMode('diff');
+    previewCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  const handleCompareLatest = () => {
+    if (activeVersions.length < 2) return;
+    setEditMode('none');
+    setPreviewVersionId(null);
+    setDiffFromVersionId(activeVersions[1].id);
+    setDiffToVersionId(activeVersions[0].id);
+    setPreviewMode('diff');
+    previewCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
   const handleCopy = async (doc: GeneratedDocument) => {
-    await navigator.clipboard.writeText(activeContent || doc.content);
+    await navigator.clipboard.writeText(displayedContent || doc.content);
+    recordDailyActivity('document');
     setCopiedId(doc.id);
     setTimeout(() => setCopiedId(null), 2000);
   };
@@ -436,19 +582,25 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     version?: DocumentVersion
   ) => {
     if (downloadingPdf) return;
-    const selectedVersion = version || activeVersionObj;
+    const docVersions = getNormalizedVersions(doc);
+    const resolvedActiveId = doc.activeVersionId || docVersions[0]?.id;
+    const resolvedDocActiveVer =
+      docVersions.find((v) => v.id === resolvedActiveId) || docVersions[0];
+    const selectedVersion = version || resolvedDocActiveVer;
     const exportContent = selectedVersion?.content || doc.content;
     const exportRole = selectedVersion?.targetRole || doc.targetRole;
     const exportCompany = selectedVersion?.targetCompany || doc.targetCompany;
     const exportVersionNum = selectedVersion?.versionNumber;
 
     setDownloadingPdf(true);
+    setDownloadingDocId(doc.id);
     setPdfError('');
+    setPdfSuccessNotice('');
     try {
-      const res = await fetch('/api/cv/pdf', {
+      const res = await apiFetch('/api/cv/pdf', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        uiLang,
+        body: {
           content: exportContent,
           title: exportVersionNum
             ? `${doc.title} (v${exportVersionNum})`
@@ -458,18 +610,13 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
           versionNumber: exportVersionNum,
           docType: doc.type,
           fullName: profile.fullName,
-        }),
+        },
       });
-      if (!res.ok) {
-        const errJson = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        throw new Error(errJson.error || 'Failed to generate ATS PDF');
-      }
       const blob = await res.blob();
       const headerName = res.headers.get('X-Pdf-Filename');
       const fallbackVer = exportVersionNum ? `_v${exportVersionNum}` : '';
-      const fallbackName = `${(exportRole || 'ATS_CV').replace(/[^a-zA-Z0-9_-]+/g, '_')}${fallbackVer}.pdf`;
+      const fallbackPrefix = doc.type === 'cover_letter' ? 'Cover_Letter' : 'ATS_CV';
+      const fallbackName = `${(exportRole || fallbackPrefix).replace(/[^a-zA-Z0-9_-]+/g, '_')}${fallbackVer}.pdf`;
       const filename = headerName || fallbackName;
 
       const url = URL.createObjectURL(blob);
@@ -479,23 +626,26 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setPdfSuccessNotice(`${copy.pdfExportedNotice}: ${filename}`);
+      recordDailyActivity('document');
     } catch (err) {
       setPdfError(
         err instanceof Error ? err.message : 'Failed to download PDF'
       );
     } finally {
       setDownloadingPdf(false);
+      setDownloadingDocId(null);
     }
   };
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div className="pb-4 border-b border-slate-200 no-print">
-        <h1 className="font-display text-2xl font-bold text-slate-900">
+      <div className="pb-4 border-b border-slate-200 dark:border-slate-800 no-print">
+        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
           {copy.pageTitle}
         </h1>
-        <p className="text-sm text-slate-600 mt-1">{copy.pageSubtitle}</p>
+        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{copy.pageSubtitle}</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -503,24 +653,24 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         <div className="lg:col-span-4 space-y-5 no-print">
           <form
             onSubmit={handleGenerate}
-            className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4"
           >
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {copy.createTitle}
             </h2>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.docType}
               </label>
-              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-md">
+              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
                 <button
                   type="button"
                   onClick={() => setDocType('cv')}
                   className={`py-1.5 px-2 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                     docType === 'cv'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {copy.cvOption}
@@ -530,8 +680,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                   onClick={() => setDocType('cover_letter')}
                   className={`py-1.5 px-2 text-xs font-medium rounded transition-colors whitespace-nowrap truncate ${
                     docType === 'cover_letter'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {docType === 'cover_letter' ? copy.coverLetterOption : 'Cover Letter'}
@@ -540,10 +690,10 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.languageLabel}
               </label>
-              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-md">
+              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
                 {(['az', 'ru', 'en'] as DocLanguage[]).map((lang) => (
                   <button
                     key={lang}
@@ -551,8 +701,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                     onClick={() => setLanguage(lang)}
                     className={`py-1.5 text-xs font-semibold rounded uppercase transition-colors ${
                       language === lang
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
                     {lang}
@@ -562,7 +712,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.targetRoleLabel}
               </label>
               <input
@@ -571,12 +721,12 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 value={targetRole}
                 onChange={(e) => setTargetRole(e.target.value)}
                 placeholder="Product Manager"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.targetCompanyLabel}
               </label>
               <input
@@ -584,62 +734,76 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 value={targetCompany}
                 onChange={(e) => setTargetCompany(e.target.value)}
                 placeholder="PASHA Bank / ABB / Kapital Bank"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.jobDescLabel}
               </label>
               <textarea
                 rows={4}
                 value={jobDescription}
                 onChange={(e) => setJobDescription(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
-            {error && <p className="text-xs text-red-600">{error}</p>}
+            {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
 
             <button
               type="submit"
               disabled={generating || !targetRole.trim()}
-              className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 transition-colors"
+              className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 transition-colors"
             >
               {generating ? copy.generating : copy.generateBtn}
             </button>
           </form>
 
           {documents.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-200">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-200 dark:divide-slate-800">
               {documents.map((doc) => {
                 const isSelected = activeDoc?.id === doc.id;
                 const docVersions = getNormalizedVersions(doc);
+                const isExportingThis = downloadingPdf && downloadingDocId === doc.id;
                 return (
-                  <button
+                  <div
                     key={doc.id}
-                    type="button"
-                    onClick={() => onSelectDoc(doc.id)}
-                    className={`w-full text-left px-4 py-3 transition-colors flex items-start justify-between gap-2 ${
-                      isSelected ? 'bg-slate-50' : 'hover:bg-slate-50'
+                    className={`flex items-center justify-between gap-2 px-4 py-3 transition-colors ${
+                      isSelected ? 'bg-slate-50 dark:bg-slate-800/70' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                     }`}
                   >
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => onSelectDoc(doc.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
                       <div
                         className={`text-sm font-semibold truncate ${
-                          isSelected ? 'text-teal-800' : 'text-slate-900'
+                          isSelected ? 'text-teal-800 dark:text-teal-300' : 'text-slate-900 dark:text-slate-100'
                         }`}
                       >
                         {doc.title}
                       </div>
-                      <div className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
-                        {doc.language.toUpperCase()} · {docVersions.length}{' '}
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
+                        {copy.docTypeShort[doc.type]} · {doc.language.toUpperCase()} · {docVersions.length}{' '}
                         {copy.versions.versionsCountLabel} ·{' '}
                         {new Date(doc.createdAt).toLocaleDateString()}
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={downloadingPdf}
+                      onClick={() => void handleDownloadAtsPdf(doc)}
+                      aria-label={`${copy.quickExportPdfAria}: ${doc.title}`}
+                      title={copy.downloadPdfBtn}
+                      className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-teal-700 dark:text-teal-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded hover:bg-teal-50 dark:hover:bg-teal-950/40 disabled:opacity-50 shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{isExportingThis ? '...' : 'PDF'}</span>
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -649,43 +813,71 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         {/* Right Column: Clean ATS-Formatted Preview, Versioning & PDF Download */}
         <div className="lg:col-span-8">
           {activeDoc ? (
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden print-document">
-              <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-200 bg-slate-50 no-print">
+            <div
+              ref={previewCardRef}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden print-document"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 no-print">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-slate-900 truncate">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                     {activeDoc.title}
                   </h3>
-                  <div className="text-xs text-slate-500 font-mono tabular-nums">
+                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                     {activeDoc.type === 'cv' ? 'ATS CV' : 'Cover Letter'} ·{' '}
                     {activeDoc.language.toUpperCase()} · v
-                    {activeVersionObj?.versionNumber || 1}
-                    {activeVersionObj?.label ? ` (${activeVersionObj.label})` : ''}
+                    {displayedVersionObj?.versionNumber || 1}
+                    {displayedVersionObj?.label &&
+                    displayedVersionObj.label !==
+                      `v${displayedVersionObj.versionNumber}`
+                      ? ` (${displayedVersionObj.label})`
+                      : ''}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center p-0.5 bg-slate-200/70 rounded-md">
+                  <div className="flex items-center p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-md">
                     <button
                       type="button"
-                      onClick={() => setPreviewMode('formatted')}
+                      onClick={() => {
+                        setEditMode('none');
+                        setPreviewMode('formatted');
+                      }}
                       className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                         previewMode === 'formatted'
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
                       {copy.previewFormatted}
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPreviewMode('raw')}
+                      onClick={() => {
+                        setEditMode('none');
+                        setPreviewMode('raw');
+                      }}
                       className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                         previewMode === 'raw'
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
                       {copy.previewRaw}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditMode('none');
+                        setPreviewVersionId(null);
+                        setPreviewMode('diff');
+                      }}
+                      className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                        previewMode === 'diff'
+                          ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {copy.versions.diffTabLabel}
                     </button>
                   </div>
 
@@ -694,8 +886,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                     onClick={openManualEditor}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 ${
                       editMode === 'manual'
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     <Edit3 className="w-3.5 h-3.5" />
@@ -707,8 +899,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                     onClick={openAiRevision}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 ${
                       editMode === 'ai'
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     <GitBranch className="w-3.5 h-3.5" />
@@ -719,25 +911,25 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                     type="button"
                     disabled={downloadingPdf}
                     onClick={() =>
-                      void handleDownloadAtsPdf(activeDoc, activeVersionObj)
+                      void handleDownloadAtsPdf(activeDoc, displayedVersionObj)
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>
                       {downloadingPdf
                         ? copy.downloadingPdf
-                        : `${copy.downloadPdfBtn} (v${activeVersionObj?.versionNumber || 1})`}
+                        : `${copy.downloadPdfBtn} (v${displayedVersionObj?.versionNumber || 1})`}
                     </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleCopy(activeDoc)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
                   >
                     {copiedId === activeDoc.id ? (
-                      <Check className="w-3.5 h-3.5 text-teal-700" />
+                      <Check className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
@@ -748,8 +940,11 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => window.print()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    onClick={() => {
+                      recordDailyActivity('document');
+                      window.print();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
                   >
                     <Printer className="w-3.5 h-3.5" />
                     <span>{copy.printBtn}</span>
@@ -758,7 +953,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onDeleteDocument(activeDoc.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white border border-slate-300 rounded-md hover:bg-red-50 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-red-50 dark:hover:bg-red-950/50 whitespace-nowrap shrink-0"
                     aria-label={copy.deleteBtn}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -767,14 +962,56 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
               </div>
 
               {pdfError && (
-                <div className="px-6 py-2.5 bg-red-50 border-b border-red-200 text-xs text-red-800 no-print">
+                <div className="px-6 py-2.5 bg-red-50 dark:bg-red-950/40 border-b border-red-200 dark:border-red-900 text-xs text-red-800 dark:text-red-300 no-print">
                   {pdfError}
                 </div>
               )}
 
+              {pdfSuccessNotice && (
+                <div className="px-6 py-2.5 bg-teal-50 dark:bg-teal-950/50 border-b border-teal-200 dark:border-teal-800 text-xs text-teal-900 dark:text-teal-200 font-mono no-print">
+                  {pdfSuccessNotice}
+                </div>
+              )}
+
               {versionNotice && (
-                <div className="px-6 py-2.5 bg-teal-50 border-b border-teal-200 text-xs text-teal-900 no-print">
+                <div className="px-6 py-2.5 bg-teal-50 dark:bg-teal-950/50 border-b border-teal-200 dark:border-teal-800 text-xs text-teal-900 dark:text-teal-200 no-print">
                   {versionNotice}
+                </div>
+              )}
+
+              {isViewingSnapshot && previewVersionObj && editMode === 'none' && previewMode !== 'diff' && (
+                <div className="px-6 py-2.5 bg-amber-50/80 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 dark:text-amber-200 no-print">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">
+                      {copy.versions.snapshotBannerPrefix}{' '}
+                      <span className="font-mono tabular-nums">
+                        v{previewVersionObj.versionNumber}
+                      </span>
+                    </span>
+                    <span aria-hidden="true" className="text-amber-400 dark:text-amber-500">
+                      ·
+                    </span>
+                    <span className="text-amber-800 dark:text-amber-300">
+                      {copy.versions.snapshotReadonlyHint}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRestoreVersion(previewVersionObj)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded hover:bg-teal-800 dark:hover:bg-teal-500 whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{copy.versions.restoreAsNewBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewVersionId(null)}
+                      className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                    >
+                      {copy.versions.backToActiveBtn}
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -782,9 +1019,9 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
               {editMode === 'ai' && (
                 <form
                   onSubmit={handleCreateAiRevision}
-                  className="px-6 py-4 bg-slate-50 border-b border-slate-200 space-y-3 no-print"
+                  className="px-6 py-4 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 space-y-3 no-print"
                 >
-                  <div className="text-xs font-semibold text-slate-800">
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                     {copy.versions.revisionPromptLabel}
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2.5">
@@ -793,14 +1030,14 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                       value={revisionPrompt}
                       onChange={(e) => setRevisionPrompt(e.target.value)}
                       placeholder={copy.versions.revisionPromptPlaceholder}
-                      className="flex-1 px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                      className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                     />
                     <input
                       type="text"
                       value={revisionCompany}
                       onChange={(e) => setRevisionCompany(e.target.value)}
                       placeholder={copy.targetCompanyLabel}
-                      className="sm:w-48 px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                      className="sm:w-48 px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -810,7 +1047,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                         creatingRevision ||
                         (!revisionPrompt.trim() && !revisionCompany.trim())
                       }
-                      className="px-4 py-1.5 text-xs font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
+                      className="px-4 py-1.5 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap"
                     >
                       {creatingRevision
                         ? copy.versions.creatingAiVersion
@@ -819,7 +1056,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setEditMode('none')}
-                      className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+                      className="px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                     >
                       {copy.versions.cancelBtn}
                     </button>
@@ -835,20 +1072,20 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                     value={versionLabel}
                     onChange={(e) => setVersionLabel(e.target.value)}
                     placeholder={copy.versions.versionLabelInput}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                   />
                   <textarea
                     rows={15}
                     value={draftContent}
                     onChange={(e) => setDraftContent(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm font-mono leading-relaxed border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                    className="w-full px-3 py-2.5 text-sm font-mono leading-relaxed bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       disabled={!draftContent.trim()}
                       onClick={() => handleSaveManualVersion(true)}
-                      className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
+                      className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap"
                     >
                       {copy.versions.saveAsNewBtn}
                     </button>
@@ -856,119 +1093,66 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                       type="button"
                       disabled={!draftContent.trim()}
                       onClick={() => handleSaveManualVersion(false)}
-                      className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                      className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
                     >
                       {copy.versions.updateCurrentBtn}
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditMode('none')}
-                      className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap"
+                      className="px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap"
                     >
                       {copy.versions.cancelBtn}
                     </button>
                   </div>
                 </div>
+              ) : previewMode === 'diff' ? (
+                <CvVersionDiffViewer
+                  uiLang={uiLang}
+                  versions={activeVersions}
+                  fromVersionId={diffFromVersionId}
+                  toVersionId={diffToVersionId}
+                  onChangeFromVersionId={setDiffFromVersionId}
+                  onChangeToVersionId={setDiffToVersionId}
+                />
               ) : previewMode === 'formatted' ? (
-                <AtsFormattedDocument content={activeContent} />
+                <AtsFormattedDocument content={displayedContent} />
               ) : (
-                <pre className="p-6 sm:p-8 text-sm leading-relaxed text-slate-900 whitespace-pre-wrap font-mono">
-                  {activeContent}
+                <pre className="p-6 sm:p-8 text-sm leading-relaxed text-slate-900 dark:text-slate-100 whitespace-pre-wrap font-mono">
+                  {displayedContent}
                 </pre>
               )}
 
-              {/* Version History Section */}
-              <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/50 space-y-3 no-print">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                    <History className="w-3.5 h-3.5 text-slate-500" />
-                    <span>{copy.versions.historyTitle}</span>
-                  </div>
-                  <span className="text-xs text-slate-500 font-mono tabular-nums">
-                    {activeVersions.length} {copy.versions.versionsCountLabel}
-                  </span>
-                </div>
+              {/* Version History Timeline */}
+              <CvVersionHistoryPanel
+                uiLang={uiLang}
+                versions={activeVersions}
+                activeVersionId={activeVersionId}
+                previewVersionId={previewVersionId}
+                compareTargetVersionId={
+                  previewMode === 'diff' ? diffToVersionId : null
+                }
+                downloadingPdf={downloadingPdf}
+                onPreviewVersion={handlePreviewVersion}
+                onCompareVersion={handleCompareVersion}
+                onCompareLatest={handleCompareLatest}
+                onDownloadVersionPdf={(ver) =>
+                  void handleDownloadAtsPdf(activeDoc, ver)
+                }
+                onRestoreVersion={handleRestoreVersion}
+              />
 
-                <div className="divide-y divide-slate-200/80 max-h-56 overflow-y-auto">
-                  {activeVersions.map((ver) => {
-                    const isCurrent = ver.id === activeVersionId;
-                    return (
-                      <div
-                        key={ver.id}
-                        className="py-2.5 flex items-center justify-between gap-3 text-xs"
-                      >
-                        <div className="min-w-0 flex flex-wrap items-center gap-2 text-slate-600">
-                          <span className="font-mono tabular-nums font-semibold text-slate-900">
-                            v{ver.versionNumber}
-                          </span>
-                          {ver.label && ver.label !== `v${ver.versionNumber}` && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="truncate max-w-[220px] text-slate-800 font-medium">
-                                {ver.label}
-                              </span>
-                            </>
-                          )}
-                          {ver.targetCompany && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span>{ver.targetCompany}</span>
-                            </>
-                          )}
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums text-slate-500">
-                            {new Date(ver.createdAt).toLocaleString([], {
-                              dateStyle: 'short',
-                              timeStyle: 'short',
-                            })}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            disabled={downloadingPdf}
-                            onClick={() =>
-                              void handleDownloadAtsPdf(activeDoc, ver)
-                            }
-                            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 disabled:opacity-50 whitespace-nowrap"
-                          >
-                            <Download className="w-3 h-3" />
-                            <span>{copy.versions.downloadVersionBtn}</span>
-                          </button>
-
-                          {isCurrent ? (
-                            <span className="text-xs font-semibold text-teal-800 whitespace-nowrap">
-                              {copy.versions.activeLabel}
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleRevertToVersion(ver)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 whitespace-nowrap"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              <span>{copy.versions.revertBtn}</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="px-6 py-3 border-t border-slate-100 bg-slate-50/70 text-xs text-slate-500 no-print">
+              <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-xs text-slate-500 dark:text-slate-400 no-print">
                 {copy.atsReadyNote}
               </div>
             </div>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-lg p-12 text-center space-y-2">
-              <FileText className="w-8 h-8 text-slate-400 mx-auto" />
-              <h3 className="text-base font-semibold text-slate-900">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-12 text-center space-y-2">
+              <FileText className="w-8 h-8 text-slate-400 dark:text-slate-500 mx-auto" />
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {copy.emptyTitle}
               </h3>
-              <p className="text-sm text-slate-500 max-w-md mx-auto">
+              <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                 {copy.emptyDesc}
               </p>
             </div>

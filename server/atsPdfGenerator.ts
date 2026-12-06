@@ -25,6 +25,19 @@ function cleanInlineMarkdown(text: string): string {
     .trim();
 }
 
+const CYRILLIC_TO_LATIN: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh',
+  з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o',
+  п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts',
+  ч: 'ch', ш: 'sh', щ: 'shch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu',
+  я: 'ya',
+  А: 'A', Б: 'B', В: 'V', Г: 'G', Д: 'D', Е: 'E', Ё: 'Yo', Ж: 'Zh',
+  З: 'Z', И: 'I', Й: 'Y', К: 'K', Л: 'L', М: 'M', Н: 'N', О: 'O',
+  П: 'P', Р: 'R', С: 'S', Т: 'T', У: 'U', Ф: 'F', Х: 'Kh', Ц: 'Ts',
+  Ч: 'Ch', Ш: 'Sh', Щ: 'Shch', Ъ: '', Ы: 'Y', Ь: '', Э: 'E', Ю: 'Yu',
+  Я: 'Ya',
+};
+
 export function buildSafePdfFilename(
   fullName?: string,
   targetRole?: string,
@@ -46,7 +59,12 @@ export function buildSafePdfFilename(
     .filter(Boolean)
     .join('_');
 
-  const ascii = baseParts
+  const transliterated = baseParts
+    .split('')
+    .map((ch) => CYRILLIC_TO_LATIN[ch] ?? ch)
+    .join('');
+
+  const ascii = transliterated
     .replace(/ə/g, 'e')
     .replace(/Ə/g, 'E')
     .replace(/ı/g, 'i')
@@ -71,17 +89,24 @@ export async function generateAtsPdfBuffer(options: {
   content: string;
   title?: string;
   authorName?: string;
+  docType?: 'cv' | 'cover_letter';
 }): Promise<Buffer> {
   const content = stripCodeFences(options.content || '');
+  const isCoverLetter = options.docType === 'cover_letter';
+  const bodyFontSize = isCoverLetter ? 10.2 : 9.5;
+  const bodyLineGap = isCoverLetter ? 3.4 : 2.2;
+  const paragraphGap = isCoverLetter ? 0.35 : 0.15;
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
-      margins: { top: 42, bottom: 42, left: 48, right: 48 },
+      margins: isCoverLetter
+        ? { top: 54, bottom: 54, left: 56, right: 56 }
+        : { top: 42, bottom: 42, left: 48, right: 48 },
       info: {
-        Title: options.title || 'ATS Resume',
+        Title: options.title || (isCoverLetter ? 'Cover Letter' : 'ATS Resume'),
         Author: options.authorName || 'Candidate',
-        Subject: 'ATS-Optimized Resume',
+        Subject: isCoverLetter ? 'Cover Letter' : 'ATS-Optimized Resume',
         Creator: 'NIGAR Career Platform',
       },
     });
@@ -255,8 +280,8 @@ export async function generateAtsPdfBuffer(options: {
 
       // Regular paragraph / contact line
       ensureSpace(18);
-      drawInlineBoldLine(raw, 9.5, '#1E293B', { lineGap: 2.2 });
-      doc.moveDown(0.15);
+      drawInlineBoldLine(raw, bodyFontSize, '#1E293B', { lineGap: bodyLineGap });
+      doc.moveDown(paragraphGap);
     }
 
     doc.end();

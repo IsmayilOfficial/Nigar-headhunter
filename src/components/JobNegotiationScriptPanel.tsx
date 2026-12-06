@@ -16,6 +16,7 @@ import type {
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
+import { apiJson } from '../lib/apiClient.ts';
 
 interface JobNegotiationScriptPanelProps {
   uiLang: UiLanguage;
@@ -59,24 +60,20 @@ export const JobNegotiationScriptPanel: React.FC<
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/jobs/negotiation-script', {
+      const data = await apiJson<
+        SalaryNegotiationScriptResult & { error?: string }
+      >('/api/jobs/negotiation-script', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        uiLang,
+        body: {
           job,
           profile,
           marketChartData,
           salaryComparison: salaryComparison || null,
           currency: marketChartData?.currency || defaultCurrency,
           uiLang,
-        }),
+        },
       });
-      const data = (await res.json()) as SalaryNegotiationScriptResult & {
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to generate negotiation script');
-      }
       setResult(data);
       onResultSaved(job.id, data);
     } catch (err) {
@@ -115,11 +112,11 @@ export const JobNegotiationScriptPanel: React.FC<
       : result?.emailScript || '';
 
   return (
-    <div className="pt-4 border-t border-slate-200 space-y-4">
+    <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <FileSignature className="w-4 h-4 text-teal-800 shrink-0" />
-          <h3 className="text-sm font-semibold text-slate-900">
+          <FileSignature className="w-4 h-4 text-teal-800 dark:text-teal-300 shrink-0" />
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             {copy.panelTitle}
           </h3>
         </div>
@@ -129,7 +126,7 @@ export const JobNegotiationScriptPanel: React.FC<
             type="button"
             disabled={loading}
             onClick={() => void generateScript()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <RefreshCw
               className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`}
@@ -140,7 +137,7 @@ export const JobNegotiationScriptPanel: React.FC<
             type="button"
             onClick={onClose}
             aria-label={copy.closeBtn}
-            className="p-1 text-slate-500 hover:text-slate-900 rounded"
+            className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded"
           >
             <X className="w-4 h-4" />
           </button>
@@ -150,24 +147,24 @@ export const JobNegotiationScriptPanel: React.FC<
       {loading && !result && (
         <div className="space-y-3 animate-pulse">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="h-14 bg-slate-100 rounded-md" />
-            <div className="h-14 bg-slate-100 rounded-md" />
-            <div className="h-14 bg-slate-100 rounded-md" />
+            <div className="h-14 bg-slate-100 dark:bg-slate-800 rounded-md" />
+            <div className="h-14 bg-slate-100 dark:bg-slate-800 rounded-md" />
+            <div className="h-14 bg-slate-100 dark:bg-slate-800 rounded-md" />
           </div>
-          <div className="h-28 bg-slate-100 rounded-md" />
+          <div className="h-28 bg-slate-100 dark:bg-slate-800 rounded-md" />
         </div>
       )}
 
       {error && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-900">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-md text-xs text-red-900 dark:text-red-200">
           <div className="flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
           <button
             type="button"
             onClick={() => void generateScript()}
-            className="px-3 py-1 text-xs font-semibold text-red-900 bg-white border border-red-300 rounded hover:bg-red-100 whitespace-nowrap shrink-0 self-start sm:self-center"
+            className="px-3 py-1 text-xs font-semibold text-red-900 dark:text-red-200 bg-white dark:bg-slate-950 border border-red-300 dark:border-red-800 rounded hover:bg-red-100 dark:hover:bg-red-950/60 whitespace-nowrap shrink-0 self-start sm:self-center"
           >
             {copy.retryBtn}
           </button>
@@ -176,35 +173,35 @@ export const JobNegotiationScriptPanel: React.FC<
 
       {result && (
         <div className="space-y-4">
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {result.usedMarketChart ? copy.chartSyncedNote : copy.liveMarketNote}
           </p>
 
           {/* 3-metric calibration strip */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            <div className="p-3 bg-slate-50 rounded-md space-y-1">
-              <div className="font-semibold text-slate-500">
+            <div className="p-3 bg-slate-50 dark:bg-slate-950/60 rounded-md space-y-1">
+              <div className="font-semibold text-slate-500 dark:text-slate-400">
                 {copy.experienceLabel}
               </div>
-              <div className="font-semibold text-slate-900">
+              <div className="font-semibold text-slate-900 dark:text-slate-100">
                 {result.experienceLevelLabel}
               </div>
             </div>
 
-            <div className="p-3 bg-teal-50 rounded-md space-y-1">
-              <div className="font-semibold text-teal-800">
+            <div className="p-3 bg-teal-50 dark:bg-teal-950/50 rounded-md space-y-1">
+              <div className="font-semibold text-teal-800 dark:text-teal-300">
                 {copy.targetAskLabel}
               </div>
-              <div className="font-semibold text-teal-950 font-mono tabular-nums">
+              <div className="font-semibold text-teal-950 dark:text-teal-100 font-mono tabular-nums">
                 {result.targetAskSummary}
               </div>
             </div>
 
-            <div className="p-3 bg-slate-50 rounded-md space-y-1">
-              <div className="font-semibold text-slate-500">
+            <div className="p-3 bg-slate-50 dark:bg-slate-950/60 rounded-md space-y-1">
+              <div className="font-semibold text-slate-500 dark:text-slate-400">
                 {copy.marketAnchorLabel}
               </div>
-              <div className="text-slate-800 font-mono tabular-nums">
+              <div className="text-slate-800 dark:text-slate-200 font-mono tabular-nums">
                 {result.marketAnchorUsed}
               </div>
             </div>
@@ -212,10 +209,10 @@ export const JobNegotiationScriptPanel: React.FC<
 
           {/* Opening positioning */}
           <div className="text-xs space-y-1">
-            <div className="font-semibold text-slate-700">
+            <div className="font-semibold text-slate-700 dark:text-slate-300">
               {copy.openingLabel}
             </div>
-            <p className="text-sm text-slate-800 leading-relaxed">
+            <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
               {result.openingStatement}
             </p>
           </div>
@@ -223,14 +220,14 @@ export const JobNegotiationScriptPanel: React.FC<
           {/* Tabbed Call / Email Script with Copy button */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
                 <button
                   type="button"
                   onClick={() => setActiveScriptTab('call')}
                   className={`px-3 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                     activeScriptTab === 'call'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {copy.liveCallTab}
@@ -240,8 +237,8 @@ export const JobNegotiationScriptPanel: React.FC<
                   onClick={() => setActiveScriptTab('email')}
                   className={`px-3 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                     activeScriptTab === 'email'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {copy.emailTab}
@@ -251,10 +248,10 @@ export const JobNegotiationScriptPanel: React.FC<
               <button
                 type="button"
                 onClick={() => void handleCopy(activeText, activeScriptTab)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
               >
                 {copiedTab === activeScriptTab ? (
-                  <Check className="w-3.5 h-3.5 text-teal-700" />
+                  <Check className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
@@ -266,24 +263,24 @@ export const JobNegotiationScriptPanel: React.FC<
               </button>
             </div>
 
-            <div className="p-3.5 bg-slate-50 rounded-md text-xs text-slate-800 whitespace-pre-wrap leading-relaxed font-sans">
+            <div className="p-3.5 bg-slate-50 dark:bg-slate-950/60 rounded-md text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed font-sans">
               {activeText}
             </div>
           </div>
 
           {/* Value Talking Points & Objection Handlers */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
             <div className="space-y-2">
-              <div className="font-semibold text-slate-900">
+              <div className="font-semibold text-slate-900 dark:text-slate-100">
                 {copy.talkingPointsTitle}
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {result.talkingPoints.map((tp, idx) => (
                   <div key={idx} className="py-2 first:pt-0 last:pb-0 space-y-0.5">
-                    <div className="font-semibold text-teal-800">
+                    <div className="font-semibold text-teal-800 dark:text-teal-300">
                       {tp.anchorPoint}
                     </div>
-                    <p className="text-slate-600 leading-relaxed">
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                       {tp.evidenceFromProfile}
                     </p>
                   </div>
@@ -292,16 +289,16 @@ export const JobNegotiationScriptPanel: React.FC<
             </div>
 
             <div className="space-y-2">
-              <div className="font-semibold text-slate-900">
+              <div className="font-semibold text-slate-900 dark:text-slate-100">
                 {copy.objectionsTitle}
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {result.objectionHandlers.map((obj, idx) => (
                   <div key={idx} className="py-2 first:pt-0 last:pb-0 space-y-0.5">
-                    <div className="font-semibold text-slate-800">
+                    <div className="font-semibold text-slate-800 dark:text-slate-200">
                       “{obj.employerPushback}”
                     </div>
-                    <p className="text-slate-600 leading-relaxed">
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                       {obj.recommendedResponse}
                     </p>
                   </div>
@@ -311,7 +308,7 @@ export const JobNegotiationScriptPanel: React.FC<
           </div>
 
           {result.walkAwayTip && (
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-950">
+            <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-950 dark:text-amber-200">
               <strong className="font-semibold">{copy.walkAwayLabel}: </strong>
               <span>{result.walkAwayTip}</span>
             </div>

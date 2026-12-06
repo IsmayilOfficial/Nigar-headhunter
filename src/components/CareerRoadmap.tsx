@@ -261,38 +261,38 @@ export const CareerRoadmap: React.FC<CareerRoadmapProps> = ({
       return 'bg-teal-700 text-white border-teal-700';
     }
     if (kind === 'role') {
-      return 'bg-slate-900 text-white border-slate-900';
+      return 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100';
     }
-    return 'bg-white text-slate-700 border-slate-300';
+    return 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700';
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
+    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="p-2 rounded-md bg-teal-50 text-teal-800 shrink-0 mt-0.5">
+          <div className="p-2 rounded-md bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 shrink-0 mt-0.5">
             <Compass className="w-4 h-4" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {copy.title}
               </h2>
-              <span aria-hidden="true" className="text-slate-300">
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                 ·
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-500">
+              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 {allMilestones.length} {copy.statsLabel}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">{copy.subtitle}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{copy.subtitle}</p>
           </div>
         </div>
 
         {allMilestones.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
             <div
-              className="flex items-center gap-1 p-1 bg-slate-100 rounded-md overflow-x-auto"
+              className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md overflow-x-auto"
               role="group"
               aria-label="Roadmap milestone filter"
             >
@@ -307,12 +307,12 @@ export const CareerRoadmap: React.FC<CareerRoadmapProps> = ({
                     onClick={() => setFilter(key)}
                     className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
                     {copy.filters[key]}{' '}
-                    <span className="font-mono tabular-nums text-slate-400">
+                    <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
                       ({counts[key]})
                     </span>
                   </button>
@@ -327,9 +327,9 @@ export const CareerRoadmap: React.FC<CareerRoadmapProps> = ({
                   prev === 'latest' ? 'earliest' : 'latest'
                 )
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
             >
-              <ArrowDownUp className="w-3.5 h-3.5 text-slate-500" />
+              <ArrowDownUp className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span>
                 {sortOrder === 'latest' ? copy.sortLatest : copy.sortEarliest}
               </span>
@@ -339,25 +339,25 @@ export const CareerRoadmap: React.FC<CareerRoadmapProps> = ({
       </div>
 
       {allMilestones.length === 0 ? (
-        <div className="p-6 bg-slate-50 rounded-md text-center space-y-2.5">
-          <h3 className="text-sm font-semibold text-slate-900">
+        <div className="p-6 bg-slate-50 dark:bg-slate-950/60 rounded-md text-center space-y-2.5">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             {copy.emptyTitle}
           </h3>
-          <p className="text-xs text-slate-600 max-w-lg mx-auto">
+          <p className="text-xs text-slate-600 dark:text-slate-400 max-w-lg mx-auto">
             {copy.emptyDesc}
           </p>
           {onJumpToProfile && (
             <button
               type="button"
               onClick={onJumpToProfile}
-              className="inline-flex items-center px-3.5 py-1.5 text-xs font-semibold text-teal-800 bg-white border border-teal-300 rounded-md hover:bg-teal-50 whitespace-nowrap"
+              className="inline-flex items-center px-3.5 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 rounded-md hover:bg-teal-50 dark:hover:bg-teal-950/60 whitespace-nowrap"
             >
               {copy.emptyActionBtn}
             </button>
           )}
         </div>
       ) : sortedAndFiltered.length === 0 ? (
-        <div className="p-4 bg-slate-50 rounded-md text-xs text-slate-600">
+        <div className="p-4 bg-slate-50 dark:bg-slate-950/60 rounded-md text-xs text-slate-600 dark:text-slate-400">
           {copy.filteredEmpty}
         </div>
       ) : (
@@ -379,7 +379,7 @@ export const CareerRoadmap: React.FC<CareerRoadmapProps> = ({
                   </div>
                   {!isLast && (
                     <div
-                      className="w-px flex-1 bg-slate-200 my-1"
+                      className="w-px flex-1 bg-slate-200 dark:bg-slate-800 my-1"
                       aria-hidden="true"
                     />
                   )}
@@ -388,23 +388,23 @@ export const CareerRoadmap: React.FC<CareerRoadmapProps> = ({
                 {/* Milestone Content (unboxed clean typography + hairline divider) */}
                 <div
                   className={`flex-1 min-w-0 ${
-                    !isLast ? 'pb-5 mb-1 border-b border-slate-100' : 'pb-1'
+                    !isLast ? 'pb-5 mb-1 border-b border-slate-100 dark:border-slate-800' : 'pb-1'
                   }`}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
                     <div className="min-w-0">
-                      <h3 className="text-sm font-semibold text-slate-900">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {item.title}
                       </h3>
                       {(item.subtitle || item.location) && (
-                        <div className="text-xs text-slate-600 mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
                           {item.subtitle && (
-                            <span className="font-medium text-slate-700">
+                            <span className="font-medium text-slate-700 dark:text-slate-300">
                               {item.subtitle}
                             </span>
                           )}
                           {item.subtitle && item.location && (
-                            <span aria-hidden="true" className="text-slate-300">
+                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                               ·
                             </span>
                           )}
@@ -413,27 +413,27 @@ export const CareerRoadmap: React.FC<CareerRoadmapProps> = ({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-slate-500 shrink-0">
+                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 shrink-0">
                       <span
                         className={
                           item.kind === 'goal' || item.isCurrent
-                            ? 'text-teal-800 font-semibold'
-                            : 'text-slate-600 font-medium'
+                            ? 'text-teal-800 dark:text-teal-300 font-semibold'
+                            : 'text-slate-600 dark:text-slate-400 font-medium'
                         }
                       >
                         {copy.kindLabels[item.kind]}
                       </span>
-                      <span aria-hidden="true" className="text-slate-300">
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                         ·
                       </span>
-                      <span className="font-mono tabular-nums text-slate-600">
+                      <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
                         {item.periodLabel}
                       </span>
                     </div>
                   </div>
 
                   {item.details.length > 0 && (
-                    <ul className="mt-2 space-y-1 text-xs text-slate-700 list-disc list-inside leading-relaxed">
+                    <ul className="mt-2 space-y-1 text-xs text-slate-700 dark:text-slate-300 list-disc list-inside leading-relaxed">
                       {item.details.map((line, lineIdx) => (
                         <li key={lineIdx}>{line}</li>
                       ))}
@@ -441,9 +441,9 @@ export const CareerRoadmap: React.FC<CareerRoadmapProps> = ({
                   )}
 
                   {item.inlineSkills && item.inlineSkills.length > 0 && (
-                    <div className="mt-2 text-xs text-slate-600 leading-relaxed">
+                    <div className="mt-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                       {item.kind === 'role' && (
-                        <span className="font-semibold text-slate-700 mr-1.5">
+                        <span className="font-semibold text-slate-700 dark:text-slate-300 mr-1.5">
                           {copy.appliedSkillsPrefix}:
                         </span>
                       )}

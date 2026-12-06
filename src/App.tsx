@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   MessageSquare,
   User,
@@ -6,8 +6,11 @@ import {
   Briefcase,
   Award,
   Mail,
+  Compass,
   LogOut,
   Menu,
+  Moon,
+  Sun,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,41 +24,76 @@ import type {
   GeneratedDocument,
   JobListing,
   SavedJobApplicationStatus,
+  ThemeMode,
   UiLanguage,
   WorkspaceState,
   WorkspaceTab,
 } from './types.ts';
 import { NIGAR_FIRST_MESSAGE, UI_COPY } from './lib/i18n.ts';
 import {
+  applyThemeClass,
   clearAllUserData,
   createDefaultInterviewChecklist,
   createDefaultJobAlerts,
   createInitialChat,
+  ensureDocumentVersions,
   loadChat,
   loadLanguage,
+  loadTheme,
   loadWorkspace,
   saveChat,
   saveLanguage,
+  saveTheme,
   saveWorkspace,
 } from './lib/storage.ts';
+import {
+  dismissBannerItemsForToday,
+  dispatchFollowUpDesktopNotifications,
+  getDesktopNotificationPermission,
+  getDueFollowUps,
+  getLocalDateKey,
+  getSnoozedFollowUpDate,
+  isItemDismissedForToday,
+  loadDesktopNotificationsEnabled,
+  loadDismissedBannerKeys,
+  requestDesktopNotificationPermission,
+  saveDesktopNotificationsEnabled,
+  type DesktopNotificationPermission,
+} from './lib/followUpNotifications.ts';
+import {
+  dispatchJobMatchDesktopNotifications,
+  filterRelevantNewJobs,
+} from './lib/jobMatchMonitor.ts';
 import {
   getAccessToken,
   googleSignIn,
   initAuth,
   logout,
 } from './lib/firebaseAuth.ts';
+import { apiJson, setGlobalApiErrorListener } from './lib/apiClient.ts';
+import {
+  getStreakSummary,
+  loadActivityStreak,
+  recordDailyActivity,
+  subscribeActivityStreak,
+  type ActivityStreakState,
+} from './lib/activityStreak.ts';
 import { GoogleSignInButton } from './components/GoogleSignInButton.tsx';
 import { EmailConfirmModal } from './components/EmailConfirmModal.tsx';
 import { DeleteUserDataModal } from './components/DeleteUserDataModal.tsx';
+import { FollowUpAlertBanner } from './components/FollowUpAlertBanner.tsx';
+import { SidebarStreakCard } from './components/SidebarStreakCard.tsx';
 import { ChatView } from './components/ChatView.tsx';
 import { ProfileView } from './components/ProfileView.tsx';
 import { DocumentsView } from './components/DocumentsView.tsx';
 import { JobsView } from './components/JobsView.tsx';
 import { InterviewPrepView } from './components/InterviewPrepView.tsx';
 import { OutreachView } from './components/OutreachView.tsx';
+import { InsightsView } from './components/InsightsView.tsx';
 
 export default function App() {
   const [uiLang, setUiLang] = useState<UiLanguage>(() => loadLanguage());
+  const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('chat');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -96,6 +134,37 @@ export default function App() {
   const [deletingUserData, setDeletingUserData] = useState(false);
   const [deleteDataNotice, setDeleteDataNotice] = useState('');
 
+  // Follow-up Arrival Alerts & Desktop Notifications state
+  const [clockTick, setClockTick] = useState<number>(() => Date.now());
+  const [dismissedBannerKeys, setDismissedBannerKeys] = useState<
+    Record<string, boolean>
+  >(() => loadDismissedBannerKeys());
+  const [notificationPermission, setNotificationPermission] =
+    useState<DesktopNotificationPermission>(() =>
+      getDesktopNotificationPermission()
+    );
+  const [desktopNotificationsEnabled, setDesktopNotificationsEnabled] =
+    useState<boolean>(() => loadDesktopNotificationsEnabled());
+
+  // Daily Activity Streak state
+  const [streakState, setStreakState] = useState<ActivityStreakState>(() =>
+    loadActivityStreak()
+  );
+
+  // Automated Job Match Alerts Monitor state
+  const [monitorChecking, setMonitorChecking] = useState(false);
+  const [monitorStatusMessage, setMonitorStatusMessage] = useState('');
+  const [monitorStatusKind, setMonitorStatusKind] = useState<
+    'success' | 'info' | 'error'
+  >('info');
+  const monitorRunningRef = useRef(false);
+  const monitorLatestStateRef = useRef({
+    workspace,
+    firebaseUser,
+    uiLang,
+  });
+  monitorLatestStateRef.current = { workspace, firebaseUser, uiLang };
+
   useEffect(() => {
     const unsubscribe = initAuth(
       (user, token) => {
@@ -111,12 +180,280 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    setGlobalApiErrorListener((event) => {
+      if (event.status === 401 || event.status === 429) {
+        setAuthNotice(event.message);
+      }
+    });
+    return () => setGlobalApiErrorListener(null);
+  }, []);
+
+  useEffect(() => {
+    applyThemeClass(theme);
+  }, [theme]);
+
+  useEffect(() => {
     saveWorkspace(workspace);
   }, [workspace]);
 
   useEffect(() => {
     saveChat(messages);
   }, [messages]);
+
+  // Periodically check current date/time (every 60s + on tab visibility change)
+  // so arrived follow-up dates trigger banners and notifications immediately.
+  useEffect(() => {
+    const refreshClock = () => {
+      setClockTick(Date.now());
+      setNotificationPermission(getDesktopNotificationPermission());
+    };
+    const interval = window.setInterval(refreshClock, 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshClock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  useEffect(() => subscribeActivityStreak(setStreakState), []);
+
+  const streakSummary = useMemo(
+    () => getStreakSummary(streakState, new Date(clockTick)),
+    [streakState, clockTick]
+  );
+
+  const dueFollowUps = useMemo(
+    () => getDueFollowUps(workspace.followUps, new Date(clockTick)),
+    [workspace.followUps, clockTick]
+  );
+
+  const todayDateKey = getLocalDateKey(new Date(clockTick));
+  const visibleDueFollowUps = useMemo(
+    () =>
+      dueFollowUps.filter(
+        (item) =>
+          !isItemDismissedForToday(item, dismissedBannerKeys, todayDateKey)
+      ),
+    [dueFollowUps, dismissedBannerKeys, todayDateKey]
+  );
+
+  useEffect(() => {
+    if (
+      dueFollowUps.length > 0 &&
+      notificationPermission === 'granted' &&
+      desktopNotificationsEnabled
+    ) {
+      dispatchFollowUpDesktopNotifications(dueFollowUps, uiLang, {
+        onSelectRecord: () => setActiveTab('outreach'),
+      });
+    }
+  }, [dueFollowUps, notificationPermission, desktopNotificationsEnabled, uiLang]);
+
+  const runJobMatchCheck = async (source: 'auto' | 'manual') => {
+    if (monitorRunningRef.current) return;
+    const {
+      workspace: currentWs,
+      firebaseUser: currentUser,
+      uiLang: currentLang,
+    } = monitorLatestStateRef.current;
+
+    const currentAlerts =
+      currentWs.jobAlerts || createDefaultJobAlerts(currentWs.profile)!;
+    const effectiveRole = (
+      currentAlerts.targetRole ||
+      currentWs.profile.targetRole ||
+      ''
+    ).trim();
+    const effectiveLocation = (
+      currentAlerts.location ||
+      currentWs.profile.location ||
+      'Bakı, Azərbaycan'
+    ).trim();
+
+    if (!effectiveRole) {
+      if (source === 'manual') {
+        setMonitorStatusKind('error');
+        setMonitorStatusMessage(
+          UI_COPY[currentLang].jobs.jobMatchMonitor.missingCriteriaNotice
+        );
+      }
+      return;
+    }
+
+    if (source === 'auto' && !currentUser) {
+      return;
+    }
+
+    const monitorCopy = UI_COPY[currentLang].jobs.jobMatchMonitor;
+    monitorRunningRef.current = true;
+    setMonitorChecking(true);
+    if (source === 'manual') {
+      setMonitorStatusMessage('');
+    }
+
+    try {
+      const seenUrls = Array.from(
+        new Set([
+          ...(currentAlerts.desktopNotifiedUrls || []),
+          ...(currentAlerts.notifiedUrls || []),
+          ...currentWs.savedJobs.map((j) => j.sourceUrl),
+        ])
+      ).slice(-400);
+
+      const data = await apiJson<{
+        checkedAt?: string;
+        newJobs?: JobListing[];
+        allMatchedJobs?: JobListing[];
+        error?: string;
+      }>('/api/jobs/check-alerts', {
+        method: 'POST',
+        uiLang: currentLang,
+        body: {
+          targetRole: effectiveRole,
+          location: effectiveLocation,
+          minSalary: currentAlerts.minSalary,
+          salaryCurrency: currentAlerts.salaryCurrency,
+          notifiedUrls: seenUrls,
+          sendEmail: false,
+          profile: currentWs.profile,
+          uiLang: currentLang,
+        },
+      });
+
+      const onlyRelevant = currentAlerts.onlyStrongOrGoodFit !== false;
+      const relevantNewJobs = filterRelevantNewJobs(
+        data.newJobs || [],
+        seenUrls,
+        onlyRelevant
+      );
+      const checkedAt = data.checkedAt || new Date().toISOString();
+
+      let desktopSentCount = 0;
+      if (relevantNewJobs.length > 0) {
+        desktopSentCount = dispatchJobMatchDesktopNotifications(
+          relevantNewJobs,
+          currentLang,
+          { onSelectJobTab: () => setActiveTab('jobs') }
+        );
+      }
+
+      if (data.allMatchedJobs && data.allMatchedJobs.length > 0) {
+        setSearchedJobs((prev) => {
+          const map = new Map<string, JobListing>();
+          for (const item of [...data.allMatchedJobs!, ...prev]) {
+            if (item.sourceUrl && !map.has(item.sourceUrl)) {
+              map.set(item.sourceUrl, item);
+            }
+          }
+          return Array.from(map.values());
+        });
+      }
+
+      setWorkspace((prev) => {
+        const prevAlerts =
+          prev.jobAlerts || createDefaultJobAlerts(prev.profile)!;
+        const nextNotifiedUrls = Array.from(
+          new Set([
+            ...(prevAlerts.desktopNotifiedUrls || []),
+            ...relevantNewJobs.map((j) => j.sourceUrl),
+          ])
+        ).slice(-150);
+
+        const nextRecentMap = new Map<string, JobListing>();
+        for (const item of [
+          ...relevantNewJobs,
+          ...(prevAlerts.recentMatchedJobs || []),
+        ]) {
+          if (item.sourceUrl && !nextRecentMap.has(item.sourceUrl)) {
+            nextRecentMap.set(item.sourceUrl, item);
+          }
+        }
+
+        return {
+          ...prev,
+          jobAlerts: {
+            ...prevAlerts,
+            lastCheckedAt: checkedAt,
+            lastNewCount: relevantNewJobs.length,
+            desktopNotifiedUrls: nextNotifiedUrls,
+            recentMatchedJobs: Array.from(nextRecentMap.values()).slice(0, 8),
+          },
+        };
+      });
+
+      if (relevantNewJobs.length > 0) {
+        setMonitorStatusKind('success');
+        setMonitorStatusMessage(
+          desktopSentCount > 0
+            ? `${relevantNewJobs.length} ${monitorCopy.newMatchesFound} · ${monitorCopy.desktopSentSuffix}.`
+            : `${relevantNewJobs.length} ${monitorCopy.newMatchesFound}.`
+        );
+      } else {
+        setMonitorStatusKind('info');
+        setMonitorStatusMessage(monitorCopy.noNewMatches);
+      }
+    } catch (err) {
+      if (source === 'manual') {
+        setMonitorStatusKind('error');
+        setMonitorStatusMessage(
+          err instanceof Error ? err.message : 'Job match monitor check failed'
+        );
+      }
+    } finally {
+      monitorRunningRef.current = false;
+      setMonitorChecking(false);
+    }
+  };
+
+  const activeJobAlerts = workspace.jobAlerts;
+  const monitorRoleReady = Boolean(
+    (activeJobAlerts?.targetRole || workspace.profile.targetRole || '').trim()
+  );
+  const monitorEnabled = Boolean(activeJobAlerts?.desktopMonitorEnabled);
+  const monitorIntervalMinutes = activeJobAlerts?.pollIntervalMinutes || 30;
+  const isUserAuthenticated = Boolean(firebaseUser);
+
+  useEffect(() => {
+    if (!monitorEnabled || !isUserAuthenticated || !monitorRoleReady) return;
+
+    const intervalMs = monitorIntervalMinutes * 60_000;
+    const lastCheckedIso = monitorLatestStateRef.current.workspace.jobAlerts?.lastCheckedAt;
+    const lastCheckedMs = lastCheckedIso ? new Date(lastCheckedIso).getTime() : 0;
+    const elapsedMs =
+      lastCheckedMs && !Number.isNaN(lastCheckedMs)
+        ? Date.now() - lastCheckedMs
+        : intervalMs;
+    const initialDelayMs =
+      elapsedMs >= intervalMs
+        ? 5_000
+        : Math.max(5_000, intervalMs - elapsedMs);
+
+    let repeatTimer: number | undefined;
+    const initialTimer = window.setTimeout(() => {
+      void runJobMatchCheck('auto');
+      repeatTimer = window.setInterval(() => {
+        void runJobMatchCheck('auto');
+      }, intervalMs);
+    }, initialDelayMs);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      if (repeatTimer !== undefined) {
+        window.clearInterval(repeatTimer);
+      }
+    };
+  }, [monitorEnabled, monitorIntervalMinutes, isUserAuthenticated, monitorRoleReady]);
+
+  const handleToggleTheme = () => {
+    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    saveTheme(next);
+  };
 
   const handleLanguageChange = (lang: UiLanguage) => {
     setUiLang(lang);
@@ -174,6 +511,8 @@ export default function App() {
       setConfirmDraft(null);
       setFirebaseUser(null);
       setGmailToken(null);
+      setDismissedBannerKeys({});
+      setDesktopNotificationsEnabled(true);
       setAuthNotice('');
       setDeleteDataModalOpen(false);
       setMobileMenuOpen(false);
@@ -184,7 +523,67 @@ export default function App() {
     }
   };
 
+  const handleEnableDesktopNotifications = async () => {
+    const perm = await requestDesktopNotificationPermission();
+    setNotificationPermission(perm);
+    if (perm === 'granted') {
+      saveDesktopNotificationsEnabled(true);
+      setDesktopNotificationsEnabled(true);
+    }
+  };
+
+  const handleToggleDesktopNotifications = (enabled: boolean) => {
+    setDesktopNotificationsEnabled(enabled);
+    saveDesktopNotificationsEnabled(enabled);
+  };
+
+  const handleTestDesktopNotifications = () => {
+    if (notificationPermission === 'granted' && dueFollowUps.length > 0) {
+      dispatchFollowUpDesktopNotifications(dueFollowUps, uiLang, {
+        forceAll: true,
+        onSelectRecord: () => setActiveTab('outreach'),
+      });
+    }
+  };
+
+  const handleSnoozeFollowUp = (record: FollowUpRecord) => {
+    recordDailyActivity('outreach');
+    const snoozedDate = getSnoozedFollowUpDate(3, new Date());
+    setWorkspace((prev) => ({
+      ...prev,
+      followUps: prev.followUps.map((f) =>
+        f.id === record.id
+          ? { ...f, nextFollowUpDate: snoozedDate, status: 'waiting' }
+          : f
+      ),
+    }));
+  };
+
+  const handleMarkFollowUpReplied = (record: FollowUpRecord) => {
+    recordDailyActivity('outreach');
+    setWorkspace((prev) => ({
+      ...prev,
+      followUps: prev.followUps.map((f) =>
+        f.id === record.id ? { ...f, status: 'replied' } : f
+      ),
+    }));
+  };
+
+  const handleAddFollowUp = (record: FollowUpRecord) => {
+    recordDailyActivity('outreach');
+    setWorkspace((prev) => ({
+      ...prev,
+      followUps: [record, ...prev.followUps],
+    }));
+  };
+
+  const handleDismissFollowUpBannerToday = () => {
+    const next = dismissBannerItemsForToday(visibleDueFollowUps, todayDateKey);
+    setDismissedBannerKeys(next);
+  };
+
   const handleSendChat = async (text: string) => {
+    recordDailyActivity('chat');
     const userMsg: ChatMessage = {
       id: `msg_${Date.now()}_u`,
       role: 'user',
@@ -196,27 +595,7 @@ export default function App() {
     setChatLoading(true);
 
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (gmailToken) {
-        headers.Authorization = `Bearer ${gmailToken}`;
-      }
-
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          messages: nextMessages.map((m) => ({ role: m.role, text: m.text })),
-          uiLang,
-          profile: workspace.profile,
-          drafts: workspace.drafts,
-          followUps: workspace.followUps,
-          userEmail: firebaseUser?.email || workspace.profile.email,
-        }),
-      });
-
-      const data = (await res.json()) as {
+      const data = await apiJson<{
         reply?: string;
         toolEvents?: ChatToolEvent[];
         updatedProfile?: CandidateProfile;
@@ -226,15 +605,23 @@ export default function App() {
         sentDraftIds?: string[];
         createdFollowUps?: FollowUpRecord[];
         error?: string;
-      };
-
-      if (!res.ok) {
-        throw new Error(data.error || 'NIGAR request failed');
-      }
+      }>('/api/chat', {
+        method: 'POST',
+        uiLang,
+        googleAccessToken: gmailToken,
+        body: {
+          messages: nextMessages.map((m) => ({ role: m.role, text: m.text })),
+          uiLang,
+          profile: workspace.profile,
+          drafts: workspace.drafts,
+          followUps: workspace.followUps,
+          userEmail: firebaseUser?.email || workspace.profile.email || undefined,
+        },
+      });
 
       setWorkspace((prev) => {
         const nextDocs = [
-          ...(data.createdDocuments || []),
+          ...(data.createdDocuments || []).map(ensureDocumentVersions),
           ...prev.documents,
         ];
         const nextDrafts = [
@@ -303,24 +690,25 @@ export default function App() {
       setAuthNotice(UI_COPY[uiLang].topbar.gmailNeedsReconnect);
       return;
     }
+    recordDailyActivity('outreach');
     setSendingEmail(true);
     try {
-      const res = await fetch('/api/gmail/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${gmailToken}`,
-        },
-        body: JSON.stringify({
-          to: editedDraft.to,
-          subject: editedDraft.subject,
-          body: editedDraft.body,
-          threadId: editedDraft.threadId,
-          confirmed: true,
-        }),
-      });
-      const data = (await res.json()) as { sent?: boolean; error?: string };
-      if (!res.ok || !data.sent) {
+      const data = await apiJson<{ sent?: boolean; error?: string }>(
+        '/api/gmail/send',
+        {
+          method: 'POST',
+          uiLang,
+          googleAccessToken: gmailToken,
+          body: {
+            to: editedDraft.to,
+            subject: editedDraft.subject,
+            body: editedDraft.body,
+            threadId: editedDraft.threadId,
+            confirmed: true,
+          },
+        }
+      );
+      if (!data.sent) {
         throw new Error(data.error || 'Failed to send');
       }
 
@@ -381,6 +769,8 @@ export default function App() {
   };
 
   const handleToggleSaveJob = (job: JobListing) => {
+    recordDailyActivity('job');
+    const nowIso = new Date().toISOString();
     setWorkspace((prev) => {
       const exists = prev.savedJobs.some((s) => s.sourceUrl === job.sourceUrl);
       return {
@@ -392,6 +782,8 @@ export default function App() {
                 ...job,
                 saved: true,
                 applicationStatus: job.applicationStatus || 'saved',
+                savedAt: job.savedAt || nowIso,
+                statusUpdatedAt: job.statusUpdatedAt || nowIso,
               },
               ...prev.savedJobs,
             ],
@@ -403,15 +795,51 @@ export default function App() {
     sourceUrl: string,
     status: SavedJobApplicationStatus
   ) => {
+    recordDailyActivity('job');
+    const nowIso = new Date().toISOString();
     setWorkspace((prev) => ({
       ...prev,
       savedJobs: prev.savedJobs.map((j) =>
-        j.sourceUrl === sourceUrl ? { ...j, applicationStatus: status } : j
+        j.sourceUrl === sourceUrl
+          ? {
+              ...j,
+              applicationStatus: status,
+              savedAt: j.savedAt || nowIso,
+              statusUpdatedAt: nowIso,
+            }
+          : j
       ),
     }));
   };
 
+  const handleAddSavedJob = (job: JobListing) => {
+    recordDailyActivity('job');
+    const nowIso = new Date().toISOString();
+    const enriched: JobListing = {
+      ...job,
+      saved: true,
+      applicationStatus: job.applicationStatus || 'saved',
+      savedAt: job.savedAt || nowIso,
+      statusUpdatedAt: job.statusUpdatedAt || nowIso,
+    };
+    setWorkspace((prev) => {
+      const existingIndex = prev.savedJobs.findIndex(
+        (s) => s.sourceUrl === enriched.sourceUrl
+      );
+      if (existingIndex >= 0) {
+        const updated = [...prev.savedJobs];
+        updated[existingIndex] = { ...updated[existingIndex], ...enriched };
+        return { ...prev, savedJobs: updated };
+      }
+      return {
+        ...prev,
+        savedJobs: [enriched, ...prev.savedJobs],
+      };
+    });
+  };
+
   const handleTailorCvForJob = (job: JobListing) => {
+    recordDailyActivity('job');
     setDocPrefill({
       role: job.title,
       company: job.company,
@@ -421,6 +849,7 @@ export default function App() {
   };
 
   const handlePrepInterviewForJob = (job: JobListing) => {
+    recordDailyActivity('job');
     setInterviewPrefill({
       role: job.title,
       industry: workspace.profile.industry || '',
@@ -429,6 +858,7 @@ export default function App() {
   };
 
   const handleDraftEmailForJob = (job: JobListing) => {
+    recordDailyActivity('outreach');
     const draft: EmailDraft = {
       id: `draft_${Date.now()}`,
       to: '',
@@ -448,6 +878,7 @@ export default function App() {
 
   const handlePrepareFollowUpDraft = (record: FollowUpRecord) => {
     if (record.followUpsSent >= 2) return;
+    recordDailyActivity('outreach');
     const draft: EmailDraft = {
       id: `draft_${Date.now()}`,
       to: record.recipientEmail,
@@ -478,18 +909,21 @@ export default function App() {
     { id: 'jobs', label: copy.nav.jobs, icon: Briefcase },
     { id: 'interview', label: copy.nav.interview, icon: Award },
     { id: 'outreach', label: copy.nav.outreach, icon: Mail },
+    { id: 'insights', label: copy.nav.insights, icon: Compass },
   ];
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 no-print">
-        <div className="h-16 px-5 flex items-center border-b border-slate-200">
+      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 dark:bg-slate-900 dark:border-slate-800 no-print">
+        <div className="h-16 px-5 flex items-center border-b border-slate-200 dark:border-slate-800">
           <div>
-            <div className="font-display text-xl font-bold tracking-tight text-slate-900">
+            <div className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               {copy.brandTitle}
             </div>
-            <div className="text-xs text-slate-500">{copy.brandSubtitle}</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              {copy.brandSubtitle}
+            </div>
           </div>
         </div>
 
@@ -504,8 +938,8 @@ export default function App() {
                 onClick={() => setActiveTab(item.id)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-slate-900 text-white dark:bg-teal-700 dark:text-white'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -515,28 +949,33 @@ export default function App() {
           })}
         </nav>
 
+        {/* Daily Activity Streak Counter */}
+        <div className="px-3 pb-3">
+          <SidebarStreakCard uiLang={uiLang} summary={streakSummary} />
+        </div>
+
         {/* Menu Utility Action + Quiet Profile Summary Footer inside Sidebar */}
-        <div className="px-3 py-3 border-t border-slate-200">
+        <div className="px-3 py-3 border-t border-slate-200 dark:border-slate-800">
           <button
             type="button"
             onClick={() => setDeleteDataModalOpen(true)}
-            className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap"
+            className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
           >
             <Trash2 className="w-4 h-4 shrink-0" />
             <span className="truncate">{copy.nav.deleteUserData}</span>
           </button>
         </div>
 
-        <div className="p-4 border-t border-slate-200 text-xs text-slate-600 space-y-1">
-          <div className="font-semibold text-slate-900 truncate">
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 space-y-1">
+          <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
             {workspace.profile.fullName ||
               (uiLang === 'az' ? 'Yeni Namizəd' : 'Новый кандидат')}
           </div>
-          <div className="truncate text-slate-500">
+          <div className="truncate text-slate-500 dark:text-slate-400">
             {workspace.profile.targetRole ||
               (uiLang === 'az' ? 'Hədəf seçilməyib' : 'Роль не задана')}
           </div>
-          <div className="font-mono tabular-nums text-slate-500 pt-1">
+          <div className="font-mono tabular-nums text-slate-500 dark:text-slate-400 pt-1">
             {workspace.documents.length} CV/Letter · {workspace.savedJobs.length}{' '}
             Jobs
           </div>
@@ -547,18 +986,18 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-40 md:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-slate-900/40 dark:bg-black/60"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-50 w-64 bg-white h-full border-r border-slate-200 flex flex-col">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200">
-              <span className="font-display text-xl font-bold text-slate-900">
+          <aside className="relative z-50 w-64 bg-white dark:bg-slate-900 h-full border-r border-slate-200 dark:border-slate-800 flex flex-col">
+            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
+              <span className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
                 {copy.brandTitle}
               </span>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-2 text-slate-500"
+                className="p-2 text-slate-500 dark:text-slate-400"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -577,8 +1016,8 @@ export default function App() {
                     }}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-md ${
                       active
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-700 hover:bg-slate-100'
+                        ? 'bg-slate-900 text-white dark:bg-teal-700 dark:text-white'
+                        : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -587,14 +1026,17 @@ export default function App() {
                 );
               })}
             </nav>
-            <div className="p-3 border-t border-slate-200">
+            <div className="px-3 pb-3">
+              <SidebarStreakCard uiLang={uiLang} summary={streakSummary} />
+            </div>
+            <div className="p-3 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
                   setDeleteDataModalOpen(true);
                 }}
-                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap"
+                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
               >
                 <Trash2 className="w-4 h-4 shrink-0" />
                 <span>{copy.nav.deleteUserData}</span>
@@ -607,31 +1049,56 @@ export default function App() {
       {/* Main Content Shell */}
       <div className="flex-1 md:pl-64 flex flex-col min-w-0">
         {/* Top Bar (3 clean zones per SaaS Dashboard contract) */}
-        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-20 no-print">
+        <header className="h-16 bg-white border-b border-slate-200 dark:bg-slate-900 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-20 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900"
+              className="md:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="text-sm font-medium text-slate-500 truncate">
+            <div className="text-sm font-medium text-slate-500 dark:text-slate-400 truncate">
               <span>{copy.brandTitle}</span>
               <span className="mx-2" aria-hidden="true">
                 /
               </span>
-              <span className="text-slate-900 font-semibold">
+              <span className="text-slate-900 dark:text-slate-100 font-semibold">
                 {copy.nav[activeTab]}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Dark / Light Theme Toggle */}
+            <button
+              id="theme-toggle-button"
+              type="button"
+              onClick={handleToggleTheme}
+              aria-label={
+                theme === 'dark'
+                  ? copy.topbar.switchToLight
+                  : copy.topbar.switchToDark
+              }
+              aria-pressed={theme === 'dark'}
+              title={
+                theme === 'dark'
+                  ? copy.topbar.switchToLight
+                  : copy.topbar.switchToDark
+              }
+              className="p-2 rounded-md border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 shrink-0"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </button>
+
             {/* Bilingual Switcher AZ | RU */}
             <div
-              className="flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-md"
+              className="flex items-center p-0.5 bg-slate-100 border border-slate-200 dark:bg-slate-800 dark:border-slate-700 rounded-md"
               role="group"
               aria-label="Language switch"
             >
@@ -640,8 +1107,8 @@ export default function App() {
                 onClick={() => handleLanguageChange('az')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors ${
                   uiLang === 'az'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
                 AZ
@@ -651,8 +1118,8 @@ export default function App() {
                 onClick={() => handleLanguageChange('ru')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors ${
                   uiLang === 'ru'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
                 RU
@@ -660,15 +1127,22 @@ export default function App() {
             </div>
 
             {/* Gmail / Google Auth Control */}
-            {gmailToken && firebaseUser ? (
+            {firebaseUser ? (
               <div className="flex items-center gap-2">
-                <span className="hidden sm:inline text-xs text-slate-600 truncate max-w-[180px]">
+                <span className="hidden sm:inline text-xs text-slate-600 dark:text-slate-300 truncate max-w-[160px]">
                   {firebaseUser.email}
                 </span>
+                {!gmailToken && (
+                  <GoogleSignInButton
+                    label={copy.topbar.signInGoogle}
+                    onClick={handleGoogleSignIn}
+                    disabled={isLoggingIn}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>{copy.topbar.signOut}</span>
@@ -685,7 +1159,7 @@ export default function App() {
         </header>
 
         {authNotice && (
-          <div className="px-6 py-2 bg-red-50 border-b border-red-200 text-xs text-red-800 flex items-center justify-between no-print">
+          <div className="px-6 py-2 bg-red-50 border-b border-red-200 text-xs text-red-800 dark:bg-red-950/50 dark:border-red-900 dark:text-red-200 flex items-center justify-between no-print">
             <span>{authNotice}</span>
             <button
               type="button"
@@ -698,7 +1172,7 @@ export default function App() {
         )}
 
         {deleteDataNotice && (
-          <div className="px-6 py-2 bg-teal-50 border-b border-teal-200 text-xs text-teal-900 flex items-center justify-between no-print">
+          <div className="px-6 py-2 bg-teal-50 border-b border-teal-200 text-xs text-teal-900 dark:bg-teal-950/50 dark:border-teal-900 dark:text-teal-200 flex items-center justify-between no-print">
             <span>{deleteDataNotice}</span>
             <button
               type="button"
@@ -709,6 +1183,21 @@ export default function App() {
             </button>
           </div>
         )}
+
+        <FollowUpAlertBanner
+          uiLang={uiLang}
+          dueItems={visibleDueFollowUps}
+          showOpenTrackerAction={activeTab !== 'outreach'}
+          notificationPermission={notificationPermission}
+          onEnableDesktopNotifications={() =>
+            void handleEnableDesktopNotifications()
+          }
+          onPrepareFollowUpDraft={handlePrepareFollowUpDraft}
+          onSnoozeRecord={handleSnoozeFollowUp}
+          onMarkReplied={handleMarkFollowUpReplied}
+          onOpenTracker={() => setActiveTab('outreach')}
+          onDismissToday={handleDismissFollowUpBannerToday}
+        />
 
         <main className="flex-1 min-w-0">
           {activeTab === 'chat' && (
@@ -730,9 +1219,10 @@ export default function App() {
               uiLang={uiLang}
               profile={workspace.profile}
               documents={workspace.documents}
-              onSaveProfile={(updated) =>
-                setWorkspace((prev) => ({ ...prev, profile: updated }))
-              }
+              onSaveProfile={(updated) => {
+                recordDailyActivity('profile');
+                setWorkspace((prev) => ({ ...prev, profile: updated }));
+              }}
             />
           )}
 
@@ -746,26 +1236,29 @@ export default function App() {
               prefillCompany={docPrefill.company}
               prefillJobDesc={docPrefill.jobDesc}
               onSelectDoc={setSelectedDocId}
-              onDocumentCreated={(doc) =>
+              onDocumentCreated={(doc) => {
+                recordDailyActivity('document');
                 setWorkspace((prev) => ({
                   ...prev,
-                  documents: [doc, ...prev.documents],
-                }))
-              }
-              onUpdateDocument={(updatedDoc) =>
+                  documents: [ensureDocumentVersions(doc), ...prev.documents],
+                }));
+              }}
+              onUpdateDocument={(updatedDoc) => {
+                recordDailyActivity('document');
                 setWorkspace((prev) => ({
                   ...prev,
                   documents: prev.documents.map((d) =>
                     d.id === updatedDoc.id ? updatedDoc : d
                   ),
-                }))
-              }
-              onDeleteDocument={(id) =>
+                }));
+              }}
+              onDeleteDocument={(id) => {
+                recordDailyActivity('document');
                 setWorkspace((prev) => ({
                   ...prev,
                   documents: prev.documents.filter((d) => d.id !== id),
-                }))
-              }
+                }));
+              }}
             />
           )}
 
@@ -775,8 +1268,14 @@ export default function App() {
               profile={workspace.profile}
               jobs={searchedJobs}
               savedJobs={workspace.savedJobs}
-              onJobsFound={setSearchedJobs}
+              followUps={workspace.followUps}
+              drafts={workspace.drafts}
+              postInterviewDebriefs={workspace.postInterviewDebriefs || []}
+              onJobsFound={(nextJobs) => {
+                setSearchedJobs(nextJobs);
+              }}
               onToggleSaveJob={handleToggleSaveJob}
+              onAddSavedJob={handleAddSavedJob}
               onUpdateSavedJobStatus={handleUpdateSavedJobStatus}
               onTailorCvForJob={handleTailorCvForJob}
               onDraftEmailForJob={handleDraftEmailForJob}
@@ -788,19 +1287,21 @@ export default function App() {
               gmailToken={gmailToken}
               gmailEmail={firebaseUser?.email || null}
               onGoogleSignIn={handleGoogleSignIn}
-              onUpdateJobAlerts={(nextAlerts) =>
-                setWorkspace((prev) => ({ ...prev, jobAlerts: nextAlerts }))
-              }
+              onUpdateJobAlerts={(nextAlerts) => {
+                recordDailyActivity('job');
+                setWorkspace((prev) => ({ ...prev, jobAlerts: nextAlerts }));
+              }}
               scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
-              onAddScheduledEvents={(events) =>
+              onAddScheduledEvents={(events) => {
+                recordDailyActivity('job');
                 setWorkspace((prev) => ({
                   ...prev,
                   scheduledCalendarEvents: [
                     ...events,
                     ...(prev.scheduledCalendarEvents || []),
                   ],
-                }))
-              }
+                }));
+              }}
               onRemoveScheduledEvent={(id) =>
                 setWorkspace((prev) => ({
                   ...prev,
@@ -809,6 +1310,13 @@ export default function App() {
                   ).filter((ev) => ev.id !== id),
                 }))
               }
+              isSignedIn={Boolean(firebaseUser)}
+              notificationPermission={notificationPermission}
+              onRequestNotificationPermission={handleEnableDesktopNotifications}
+              monitorChecking={monitorChecking}
+              monitorStatusMessage={monitorStatusMessage}
+              monitorStatusKind={monitorStatusKind}
+              onCheckJobMatchesNow={() => runJobMatchCheck('manual')}
             />
           )}
 
@@ -822,20 +1330,23 @@ export default function App() {
                 createDefaultInterviewChecklist(uiLang)
               }
               debriefs={workspace.postInterviewDebriefs || []}
+              savedJobs={workspace.savedJobs}
+              followUps={workspace.followUps}
               prefillRole={interviewPrefill.role}
               prefillIndustry={interviewPrefill.industry}
               gmailToken={gmailToken}
               scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
               onGoogleSignIn={handleGoogleSignIn}
-              onAddScheduledEvents={(events) =>
+              onAddScheduledEvents={(events) => {
+                recordDailyActivity('interview');
                 setWorkspace((prev) => ({
                   ...prev,
                   scheduledCalendarEvents: [
                     ...events,
                     ...(prev.scheduledCalendarEvents || []),
                   ],
-                }))
-              }
+                }));
+              }}
               onRemoveScheduledEvent={(id) =>
                 setWorkspace((prev) => ({
                   ...prev,
@@ -847,18 +1358,20 @@ export default function App() {
               onSavePrepKit={(kit) =>
                 setWorkspace((prev) => ({ ...prev, interviewPrep: kit }))
               }
-              onUpdateChecklist={(nextChecklist) =>
+              onUpdateChecklist={(nextChecklist) => {
+                recordDailyActivity('interview');
                 setWorkspace((prev) => ({
                   ...prev,
                   interviewChecklist: nextChecklist,
-                }))
-              }
-              onUpdateDebriefs={(nextDebriefs) =>
+                }));
+              }}
+              onUpdateDebriefs={(nextDebriefs) => {
+                recordDailyActivity('interview');
                 setWorkspace((prev) => ({
                   ...prev,
                   postInterviewDebriefs: nextDebriefs,
-                }))
-              }
+                }));
+              }}
               onClearPrefill={() => setInterviewPrefill({})}
             />
           )}
@@ -872,15 +1385,42 @@ export default function App() {
               isLoggingIn={isLoggingIn}
               drafts={workspace.drafts}
               followUps={workspace.followUps}
+              dueFollowUps={dueFollowUps}
+              notificationPermission={notificationPermission}
+              desktopNotificationsEnabled={desktopNotificationsEnabled}
+              onEnableDesktopNotifications={() =>
+                void handleEnableDesktopNotifications()
+              }
+              onToggleDesktopNotifications={handleToggleDesktopNotifications}
+              onTestDesktopNotifications={handleTestDesktopNotifications}
               onGoogleSignIn={handleGoogleSignIn}
               onOpenConfirmModal={(draft) => setConfirmDraft(draft)}
-              onAddDraft={(draft) =>
+              onAddDraft={(draft) => {
+                recordDailyActivity('outreach');
                 setWorkspace((prev) => ({
                   ...prev,
                   drafts: [draft, ...prev.drafts],
-                }))
-              }
+                }));
+              }}
               onPrepareFollowUpDraft={handlePrepareFollowUpDraft}
+              onSnoozeFollowUp={handleSnoozeFollowUp}
+              onMarkFollowUpReplied={handleMarkFollowUpReplied}
+              onAddFollowUp={handleAddFollowUp}
+            />
+          )}
+
+          {activeTab === 'insights' && (
+            <InsightsView
+              uiLang={uiLang}
+              workspace={workspace}
+              onSaveGrowthInsights={(result) => {
+                recordDailyActivity('profile');
+                setWorkspace((prev) => ({
+                  ...prev,
+                  careerGrowthInsights: result,
+                }));
+              }}
+              onNavigate={setActiveTab}
             />
           )}
         </main>

@@ -2,14 +2,54 @@ import type {
   CandidateProfile,
   ChatMessage,
   InterviewChecklistItem,
+  InterviewPerformanceRating,
+  PostInterviewDebriefEntry,
+  ThemeMode,
   UiLanguage,
   WorkspaceState,
 } from '../types.ts';
 import { NIGAR_FIRST_MESSAGE } from './i18n.ts';
+import { computeLineDiff } from './textDiff.ts';
+import { clearFollowUpAlertStorage } from './followUpNotifications.ts';
+import { clearActivityStreak } from './activityStreak.ts';
 
 const WORKSPACE_KEY = 'nigar_career_workspace_v1';
 const CHAT_KEY = 'nigar_career_chat_v1';
 const LANG_KEY = 'nigar_ui_lang_v1';
+const THEME_KEY = 'nigar_theme_v1';
+
+export function applyThemeClass(theme: ThemeMode) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.classList.toggle('dark', theme === 'dark');
+  root.style.colorScheme = theme;
+}
+
+export function loadTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    ) {
+      return 'dark';
+    }
+  } catch {
+    // ignore
+  }
+  return 'light';
+}
+
+export function saveTheme(theme: ThemeMode) {
+  applyThemeClass(theme);
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // ignore
+  }
+}
 
 export function createEmptyProfile(): CandidateProfile {
   return {
@@ -62,6 +102,11 @@ export function createDefaultJobAlerts(profile?: CandidateProfile): WorkspaceSta
     salaryCurrency: /usd|\$/i.test(profile?.salaryExpectation || '') ? 'USD' : 'AZN',
     frequency: 'daily',
     notifiedUrls: [],
+    desktopMonitorEnabled: false,
+    pollIntervalMinutes: 30,
+    onlyStrongOrGoodFit: true,
+    desktopNotifiedUrls: [],
+    recentMatchedJobs: [],
   };
 }
 
@@ -142,9 +187,45 @@ export function ensureDocumentVersions(
   doc: WorkspaceState['documents'][number]
 ): WorkspaceState['documents'][number] {
   if (Array.isArray(doc.versions) && doc.versions.length > 0) {
+    const asc = [...doc.versions].sort(
+      (a, b) => a.versionNumber - b.versionNumber
+    );
+    const enrichedAsc = asc.map((ver, idx) => {
+      if (idx === 0) {
+        return {
+          ...ver,
+          source: ver.source || ('initial' as const),
+        };
+      }
+      const prev = asc[idx - 1];
+      if (
+        typeof ver.linesAdded === 'number' &&
+        typeof ver.linesRemoved === 'number'
+      ) {
+        return {
+          ...ver,
+          source: ver.source || ('manual' as const),
+        };
+      }
+      const diff = computeLineDiff(prev.content, ver.content);
+      return {
+        ...ver,
+        source: ver.source || ('manual' as const),
+        linesAdded: diff.linesAdded,
+        linesRemoved: diff.linesRemoved,
+        changedSections:
+          ver.changedSections && ver.changedSections.length > 0
+            ? ver.changedSections
+            : diff.changedSections,
+      };
+    });
+    const desc = [...enrichedAsc].sort(
+      (a, b) => b.versionNumber - a.versionNumber
+    );
     return {
       ...doc,
-      activeVersionId: doc.activeVersionId || doc.versions[0].id,
+      activeVersionId: doc.activeVersionId || desc[0].id,
+      versions: desc,
     };
   }
   const initialId = `${doc.id}_v1`;
@@ -155,15 +236,28 @@ export function ensureDocumentVersions(
       {
         id: initialId,
         versionNumber: 1,
-        label: 'v1',
+        label: doc.targetCompany || 'v1',
         content: doc.content,
         targetRole: doc.targetRole,
         targetCompany: doc.targetCompany,
         language: doc.language,
         createdAt: doc.createdAt,
+        source: 'initial',
       },
     ],
   };
+}
+
+export function getDebriefRating(
+  entry: Pick<PostInterviewDebriefEntry, 'performanceRating' | 'outcome'>
+): InterviewPerformanceRating {
+  const raw = Number(entry.performanceRating);
+  if (Number.isInteger(raw) && raw >= 1 && raw <= 5) {
+    return raw as InterviewPerformanceRating;
+  }
+  if (entry.outcome === 'strong') return 5;
+  if (entry.outcome === 'challenging') return 2;
+  return 3;
 }
 
 export function loadWorkspace(): WorkspaceState {
@@ -188,7 +282,10 @@ export function loadWorkspace(): WorkspaceState {
             ? parsed.interviewChecklist
             : createDefaultInterviewChecklist(loadLanguage()),
         postInterviewDebriefs: Array.isArray(parsed.postInterviewDebriefs)
-          ? parsed.postInterviewDebriefs
+          ? parsed.postInterviewDebriefs.map((entry) => ({
+              ...entry,
+              performanceRating: getDebriefRating(entry),
+            }))
           : [],
         jobAlerts: parsed.jobAlerts
           ? { ...createDefaultJobAlerts(profile), ...parsed.jobAlerts }
@@ -196,6 +293,7 @@ export function loadWorkspace(): WorkspaceState {
         scheduledCalendarEvents: Array.isArray(parsed.scheduledCalendarEvents)
           ? parsed.scheduledCalendarEvents
           : [],
+        careerGrowthInsights: parsed.careerGrowthInsights || null,
       };
     }
   } catch {
@@ -213,6 +311,7 @@ export function loadWorkspace(): WorkspaceState {
     postInterviewDebriefs: [],
     jobAlerts: createDefaultJobAlerts(emptyProfile),
     scheduledCalendarEvents: [],
+    careerGrowthInsights: null,
   };
 }
 
@@ -279,6 +378,8 @@ export function clearAllUserData(lang: UiLanguage): {
   try {
     localStorage.removeItem(WORKSPACE_KEY);
     localStorage.removeItem(CHAT_KEY);
+    clearFollowUpAlertStorage();
+    clearActivityStreak();
   } catch {
     // ignore
   }

@@ -8,6 +8,7 @@ import type {
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
+import { apiJson } from '../lib/apiClient.ts';
 import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
 import { CareerRoadmap } from './CareerRoadmap.tsx';
 import { CareerAdviceCard } from './CareerAdviceCard.tsx';
@@ -59,27 +60,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setImportingLinkedin(true);
     setLinkedinError('');
     try {
-      const res = await fetch('/api/profile/import-linkedin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          linkedinUrl: linkedinUrl.trim(),
-          currentProfile: form,
-          uiLang,
-        }),
-      });
-      const data = (await res.json()) as {
+      const data = await apiJson<{
         profile?: CandidateProfile;
         canonicalUrl?: string;
         error?: string;
-      };
-      if (!res.ok || !data.profile) {
-        if (data.canonicalUrl && !form.linkedin) {
-          const withUrl = { ...form, linkedin: data.canonicalUrl };
-          setForm(withUrl);
-          onSaveProfile(withUrl);
-          setLinkedinUrl(data.canonicalUrl);
-        }
+      }>('/api/profile/import-linkedin', {
+        method: 'POST',
+        uiLang,
+        body: {
+          linkedinUrl: linkedinUrl.trim(),
+          currentProfile: form,
+          uiLang,
+        },
+      });
+      if (!data.profile) {
         throw new Error(data.error || 'Failed to import LinkedIn profile');
       }
       setForm(data.profile);
@@ -113,16 +107,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setParsing(true);
     setParseError('');
     try {
-      const res = await fetch('/api/cv/parse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rawText: rawCvText, currentProfile: form }),
-      });
-      const data = (await res.json()) as {
+      const data = await apiJson<{
         profile?: CandidateProfile;
         error?: string;
-      };
-      if (!res.ok || !data.profile) {
+      }>('/api/cv/parse', {
+        method: 'POST',
+        uiLang,
+        body: { rawText: rawCvText, currentProfile: form },
+      });
+      if (!data.profile) {
         throw new Error(data.error || 'Failed to parse CV');
       }
       setForm(data.profile);
@@ -191,15 +184,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
             {copy.pageTitle}
           </h1>
-          <p className="text-sm text-slate-600 mt-1">{copy.pageSubtitle}</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{copy.pageSubtitle}</p>
         </div>
         {savedToast && (
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-md whitespace-nowrap shrink-0">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 px-3 py-1.5 rounded-md whitespace-nowrap shrink-0">
             <Check className="w-3.5 h-3.5" />
             <span>{toastText || copy.savedNotice}</span>
           </div>
@@ -209,13 +202,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* LinkedIn URL Fast Onboarding Import */}
       <form
         onSubmit={handleImportLinkedIn}
-        className="bg-white border border-slate-200 rounded-lg p-5 space-y-3"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-3"
       >
         <div>
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             {copy.linkedinImportTitle}
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {copy.linkedinImportHint}
           </p>
         </div>
@@ -227,12 +220,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             value={linkedinUrl}
             onChange={(e) => setLinkedinUrl(e.target.value)}
             placeholder={copy.linkedinImportPlaceholder}
-            className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+            className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
           />
           <button
             type="submit"
             disabled={importingLinkedin || !linkedinUrl.trim()}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Link2 className="w-3.5 h-3.5" />
             <span>
@@ -244,8 +237,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {linkedinSummary && !linkedinError && (
-          <div className="flex items-center gap-2 p-3 bg-teal-50 border border-teal-200 rounded-md text-xs text-teal-900">
-            <Check className="w-4 h-4 text-teal-700 shrink-0" />
+          <div className="flex items-center gap-2 p-3 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded-md text-xs text-teal-900 dark:text-teal-200">
+            <Check className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
             <span>
               <strong className="font-semibold">{copy.linkedinParsedSummary}: </strong>
               <span className="font-mono tabular-nums">{linkedinSummary}</span>
@@ -254,27 +247,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         )}
 
         {linkedinError && (
-          <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-950">
-            <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-950 dark:text-amber-200">
+            <AlertCircle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
             <span>{linkedinError}</span>
           </div>
         )}
 
-        <p className="text-xs text-slate-500">{copy.linkedinFallbackHint}</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">{copy.linkedinFallbackHint}</p>
       </form>
 
       {/* Existing CV Import */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-3">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">{copy.importTitle}</h2>
-            <p className="text-xs text-slate-500 mt-0.5">{copy.importHint}</p>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{copy.importTitle}</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{copy.importHint}</p>
           </div>
           <button
             type="button"
             onClick={handleParseCv}
             disabled={parsing || !rawCvText.trim()}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white dark:text-slate-900 bg-slate-900 dark:bg-slate-100 rounded-md hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <FileUp className="w-3.5 h-3.5" />
             <span>{parsing ? copy.parsing : copy.parseBtn}</span>
@@ -285,9 +278,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           value={rawCvText}
           onChange={(e) => setRawCvText(e.target.value)}
           placeholder={copy.importPlaceholder}
-          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+          className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
         />
-        {parseError && <p className="text-xs text-red-600">{parseError}</p>}
+        {parseError && <p className="text-xs text-red-600 dark:text-red-400">{parseError}</p>}
       </section>
 
       {/* AI Career Advice: Top 3 Skill Gaps & Recommended Courses */}
@@ -314,70 +307,70 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* Main Profile Form */}
       <form id="profile-details-form" onSubmit={handleSave} className="space-y-6">
-        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.fullName}
               </label>
               <input
                 type="text"
                 value={form.fullName}
                 onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.email}
               </label>
               <input
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.phone}
               </label>
               <input
                 type="text"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.targetRole}
               </label>
               <input
                 type="text"
                 value={form.targetRole}
                 onChange={(e) => setForm({ ...form, targetRole: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.industry}
               </label>
               <input
                 type="text"
                 value={form.industry}
                 onChange={(e) => setForm({ ...form, industry: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.yearsOfExperience}
               </label>
               <input
@@ -386,24 +379,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onChange={(e) =>
                   setForm({ ...form, yearsOfExperience: e.target.value })
                 }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.location}
               </label>
               <input
                 type="text"
                 value={form.location}
                 onChange={(e) => setForm({ ...form, location: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.salaryExpectation}
               </label>
               <input
@@ -412,12 +405,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onChange={(e) =>
                   setForm({ ...form, salaryExpectation: e.target.value })
                 }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.workMode}
               </label>
               <select
@@ -428,7 +421,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     workMode: e.target.value as CandidateProfile['workMode'],
                   })
                 }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               >
                 <option value="any">{copy.workModes.any}</option>
                 <option value="onsite">{copy.workModes.onsite}</option>
@@ -440,58 +433,58 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.linkedin}
               </label>
               <input
                 type="text"
                 value={form.linkedin}
                 onChange={(e) => setForm({ ...form, linkedin: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.dealBreakers}
               </label>
               <input
                 type="text"
                 value={form.dealBreakers}
                 onChange={(e) => setForm({ ...form, dealBreakers: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
           </div>
 
           <div>
-            <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={form.relocationWilling}
                 onChange={(e) =>
                   setForm({ ...form, relocationWilling: e.target.checked })
                 }
-                className="rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+                className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-teal-700 focus:ring-teal-700"
               />
               <span>{copy.fields.relocationWilling}</span>
             </label>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
               {copy.fields.summary}
             </label>
             <textarea
               rows={3}
               value={form.summary}
               onChange={(e) => setForm({ ...form, summary: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.skills}
               </label>
               <input
@@ -506,11 +499,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       .filter(Boolean),
                   })
                 }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.languages}
               </label>
               <input
@@ -525,11 +518,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       .filter(Boolean),
                   })
                 }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {copy.fields.certifications}
               </label>
               <input
@@ -544,29 +537,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       .filter(Boolean),
                   })
                 }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
           </div>
         </section>
 
         {/* Experience Section */}
-        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {copy.experienceTitle}
             </h2>
             <button
               type="button"
               onClick={addExperience}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{copy.addExperience}</span>
             </button>
           </div>
 
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {form.experience.map((exp) => (
               <div key={exp.id} className="py-4 first:pt-0 last:pb-0 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -577,7 +570,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     onChange={(e) =>
                       updateExperience(exp.id, { role: e.target.value })
                     }
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                    className="px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                   />
                   <input
                     type="text"
@@ -586,7 +579,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     onChange={(e) =>
                       updateExperience(exp.id, { company: e.target.value })
                     }
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                    className="px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                   />
                   <div className="flex items-center gap-2">
                     <input
@@ -599,12 +592,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           endDate: '',
                         })
                       }
-                      className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                      className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                     />
                     <button
                       type="button"
                       onClick={() => removeExperience(exp.id)}
-                      className="p-2 text-slate-400 hover:text-red-600"
+                      className="p-2 text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400"
                       aria-label="Remove experience"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -620,7 +613,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       highlights: e.target.value.split('\n').filter((l) => l.trim() !== ''),
                     })
                   }
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                 />
               </div>
             ))}
@@ -628,22 +621,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </section>
 
         {/* Education Section */}
-        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {copy.educationTitle}
             </h2>
             <button
               type="button"
               onClick={addEducation}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{copy.addEducation}</span>
             </button>
           </div>
 
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {form.education.map((edu) => (
               <div key={edu.id} className="py-3 first:pt-0 last:pb-0 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
                 <input
@@ -653,7 +646,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   onChange={(e) =>
                     updateEducation(edu.id, { degree: e.target.value })
                   }
-                  className="px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                  className="px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                 />
                 <input
                   type="text"
@@ -662,7 +655,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   onChange={(e) =>
                     updateEducation(edu.id, { institution: e.target.value })
                   }
-                  className="px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                  className="px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                 />
                 <div className="flex items-center gap-2">
                   <input
@@ -672,12 +665,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     onChange={(e) =>
                       updateEducation(edu.id, { year: e.target.value })
                     }
-                    className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                    className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                   />
                   <button
                     type="button"
                     onClick={() => removeEducation(edu.id)}
-                    className="p-2 text-slate-400 hover:text-red-600"
+                    className="p-2 text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400"
                     aria-label="Remove education"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -691,7 +684,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="flex justify-end">
           <button
             type="submit"
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 whitespace-nowrap shrink-0"
           >
             <Save className="w-4 h-4" />
             <span>{copy.saveBtn}</span>

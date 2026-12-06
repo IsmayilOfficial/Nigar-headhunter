@@ -1,0 +1,267 @@
+================================================================================
+NIGAR (NİQAR / НИГАР) — ENGINEERING SUMMARY & ARCHITECTURE HANDOFF REPORT
+Prepared For : IT Team Leader
+Date         : 2026-12-05
+Project      : NIGAR — Bilingual AI Headhunter, Career Agent & Job Intelligence
+Runtime      : React 19 + TypeScript + Vite 8 + Express (Node.js) + Tailwind v4
+================================================================================
+
+
+1. EXECUTIVE OVERVIEW
+--------------------------------------------------------------------------------
+NIGAR is a full-stack, bilingual (Azerbaijani [AZ] & Russian [RU]) career
+management, ATS CV authoring, real-time job intelligence, interview coaching,
+and human-in-the-loop Gmail/Google Calendar outreach platform.
+
+Core Engineering Principles Enforced Across the Codebase:
+  a) Strict Grounding & Anti-Hallucination: CV drafts, interview feedback,
+     negotiation scripts, and salary market figures derive strictly from
+     verified candidate dossier fields or live Google Search grounding context.
+  b) Human-in-the-Loop Safety Gates: Outgoing Gmail messages and Google Calendar
+     bookings/deletions never execute silently; all actions require explicit
+     review and confirmation in dedicated modal gates.
+  c) Bilingual Parity & Dual-Theme Accessibility: Complete AZ/RU localization
+     and Light/Dark mode support across all components, charts, and modals.
+  d) Honest Error Propagation: Upstream API failures (e.g., 429 quota limits,
+     502/503 responses) surface clear, retryable errors rather than fabricated
+     fallback metrics.
+
+
+2. SYSTEM ARCHITECTURE & TECHNOLOGY STACK
+--------------------------------------------------------------------------------
+Frontend SPA (/src):
+  - Framework     : React 19 (functional components, hooks), TypeScript 7 (`tsc`)
+  - Bundler       : Vite 8 (`vite.config.ts`)
+  - Styling       : Tailwind CSS v4 (`@tailwindcss/vite`, `@custom-variant dark`)
+  - Visualization : D3.js v7 (Skill Density Heat Map, Quarterly Salary Band
+                    Chart, Pipeline Donut Chart, 1–5 Interview Progress Chart)
+  - Icons         : `lucide-react`
+  - Client Auth   : Firebase Authentication (Google OAuth provider; access token
+                    held in memory only and forwarded via Bearer Authorization)
+  - Persistence   : Structured `localStorage` workspace (`nigar_career_workspace_v1`,
+                    `nigar_career_chat_v1`, theme, language, and follow-up alert
+                    state) with one-click full privacy wipe (`clearAllUserData`)
+
+Backend Server (/server.ts & /server/*):
+  - Server        : Express 4 on port 3000 (`tsx server.ts` in dev, `node` prod)
+                    with `vite.middlewares` mounted cleanly in development
+  - AI SDK        : Server-side `@google/genai` (Gemini model with function
+                    calling and Google Search grounding `{ googleSearch: {} }`)
+  - PDF Engine    : `PDFKit` (`server/atsPdfGenerator.ts`) generating single-
+                    column, selectable-text ATS-compliant PDF exports
+  - Google APIs   : `server/gmailClient.ts` & `server/calendarClient.ts`
+                    (scoped client Bearer token delegation; no stored secrets)
+
+
+3. IMPLEMENTED FEATURES & MODULE BREAKDOWN
+--------------------------------------------------------------------------------
+
+3.1 Conversational Career HQ (`src/components/ChatView.tsx`)
+  - Bilingual (`AZ` / `RU`) headhunter persona orchestrated via `POST /api/chat`
+    and `server/nigarSystemPrompt.ts`.
+  - Gemini function calling updates candidate profile fields, triggers live
+    vacancy searches, generates ATS documents, drafts outreach emails, and
+    creates follow-up tracking records, surfaced inline via clickable tool chips.
+
+3.2 Candidate Profile, Roadmap, AI Advice & Skill Heat Map (`ProfileView.tsx`)
+  - Structured dossier editor (`CandidateProfile`) supporting CV text parsing
+    (`POST /api/cv/parse`) and LinkedIn profile import.
+  - `CareerRoadmap.tsx`: Chronological vertical timeline unifying work history,
+    education, certifications, skills, and target career milestones with category
+    filters and sort order controls.
+  - `CareerAdviceCard.tsx`: Compares active CV/profile against target role via
+    `POST /api/profile/career-advice` to highlight top 3 prioritized skill gaps
+    and actionable learning courses.
+  - `SkillMarketHeatmap.tsx`: Interactive D3 `Industry × Role` posting density
+    matrix (`POST /api/profile/skill-heatmap`) aggregating live regional openings.
+
+3.3 Documents Studio: ATS Generation, Version History & PDF Export
+    (`DocumentsView.tsx`, `CvVersionHistoryPanel.tsx`, `src/lib/textDiff.ts`)
+  - Generates grounded ATS CVs and cover letters in `AZ`, `RU`, or `EN`.
+  - CV Version History (`CvVersionHistoryPanel.tsx`): Automatically snapshots
+    every initial generation, AI regeneration, job-tailored iteration, and
+    manual edit (`v1`, `v2`, ...) with timestamps, source metadata, computed
+    line-level diffs (`computeLineDiff`), and one-click version restoration.
+  - Download PDF (`POST /api/cv/pdf` + `server/atsPdfGenerator.ts`): Exports the
+    currently selected CV version as a formatted single-column ATS PDF with
+    clean metadata-derived filenames (`Name_Role_Company_vN_ATS_CV.pdf`).
+
+3.4 Job Search, Pipeline Analytics & Compensation Intelligence (`JobsView.tsx`)
+  - Application Pipeline Donut Summary (`JobsPipelineSummaryCard.tsx`): Displays
+    Saved, Applied, Interviewing, and Offer counts + percentages via an
+    interactive donut chart where clicking any segment or stat filters the list.
+  - Saved Job Status Filter (`SavedJobStatusFilter.tsx`): Per-card status selector
+    (`saved`, `applied`, `interviewing`, `offer`) and status filter bar (`All`,
+    `Saved`, `Applied`, `Interviewing`, `Offer`) with live item counts.
+  - Search-Grounded Location Average Salary & Offer Evaluator
+    (`LocationOfferSalaryCard.tsx` + `POST /api/jobs/location-salary-average`):
+      * Queries live market compensation for any specified `role + location`
+        using Gemini Google Search grounding (`tools: [{ googleSearch: {} }]`).
+      * Supports `AZN | USD | EUR | GBP`, `monthly | annual` cadence, optional
+        experience adjustment, and quick-fill dropdown prioritizing saved jobs
+        marked `offer` or `interviewing`.
+      * Renders Average, Median (50th), and Typical Range (25th–75th) KPIs, an
+        interactive Market Range Spectrum bar, live real-time offer evaluation
+        (`% vs average` + verdict: below_market / competitive / above_market /
+        premium), regional evaluation checklist, and sanitized source links.
+  - Complementary Compensation Modules:
+      * `MarketSalaryInsightsCard.tsx` (Azerbaijan sector/tier benchmarks)
+      * `JobSalaryComparePanel.tsx` (expected band vs vacancy/regional market)
+      * `SalaryTrendsD3Chart.tsx` (quarterly min–median–max D3 band chart)
+      * `JobNegotiationScriptPanel.tsx` (Live Call + Email counter-offer scripts)
+  - Automation & Scheduling: `JobAlertsCard.tsx` and `CalendarSchedulerCard.tsx`
+    with `CalendarConfirmModal.tsx` for Google Calendar prep/follow-up blocks.
+
+3.5 Interview Preparation, Visual Calendar & Debrief Progress Chart
+    (`InterviewPrepView.tsx`)
+  - Baku Market Interview Kit & STAR Coach (`/api/interview/prep`,
+    `/api/interview/feedback`) across Holding/Bank, International, and Startup
+    employer archetypes.
+  - `InterviewChecklistCard.tsx`: Progress-tracked prep checklist with custom
+    task support.
+  - `InterviewVisualCalendarCard.tsx`: Monthly & upcoming agenda visual calendar
+    merging scheduled interviews and follow-up deadlines from saved jobs,
+    follow-up records (`followUps`), and connected Google Calendar events.
+  - `MockInterviewCalendarCard.tsx`: Recommends open Google Calendar slots for
+    timed mock interview sessions.
+  - Post-Interview Debrief & 1–5 Progress Chart (`PostInterviewDebriefCard.tsx`,
+    `InterviewProgressChart.tsx`, `POST /api/interview/debrief`):
+      * Lets candidates record stage, employer, raw reflection notes, and a
+        mandatory 1–5 performance self-rating, enriched by AI-extracted strengths,
+        improvements, key lessons learned, and next-round focus.
+      * Plots chronological performance progression (1–5 scale), session count,
+        average score, latest rating, and trend delta in an interactive chart.
+
+3.6 Gmail Outreach, Follow-Up Tracker & Arrival Alert Engine
+    (`OutreachView.tsx`, `FollowUpAlertBanner.tsx`, `src/lib/followUpNotifications.ts`)
+  - One-by-one confirmation gate (`EmailConfirmModal.tsx`) + Gmail inbox scan
+    and AI reply triage (`/api/gmail/inbox`, `/api/gmail/analyze`, `/api/gmail/send`).
+  - Manual & Email-Linked Follow-Up Tracker: Tracks `FollowUpRecord` items
+    (`waiting`, `ready`, `replied`, `closed`, max 2 follow-ups per company) and
+    supports inline manual reminder creation (`+ Add follow-up`).
+  - Arrived Follow-Up Alert & Desktop Notification System:
+      * `getDueFollowUps()` inspects existing `followUps` records against the
+        current local calendar date (`dueToday` and `daysOverdue` items),
+        refreshing every 60 seconds and on browser tab `visibilitychange`.
+      * `FollowUpAlertBanner.tsx`: Renders a prominent cross-tab alert banner
+        whenever follow-up dates have arrived, supporting expansion for multiple
+        overdue/due items, one-click `Prepare Follow-up` (opens confirmation
+        modal), `Snooze +3 days`, `Mark Replied`, `Open Tracker`, and `Dismiss
+        for today`.
+      * Web Notifications API (`followUpNotifications.ts`): Requests and tracks
+        browser permission (`default | granted | denied | unsupported`), fires
+        deduplicated desktop notifications (`window.Notification`) per arrived
+        record/date, focuses the app and navigates to Outreach on notification
+        click, and provides pause/resume/test controls in `OutreachView.tsx`.
+
+3.7 Dual-Theme System, Data Privacy Reset & Project Documentation
+  - Dark Mode Toggle (`App.tsx`, `src/index.css`, `src/lib/useIsDarkTheme.ts`):
+    Persistent `light`/`dark` toggle in the top header wired to `html.dark` via
+    Tailwind v4 `@custom-variant dark`, complete `dark:*` surface/text/border
+    pairings, dark-aware D3 chart palettes, and clean print-mode light overrides.
+  - Delete User Data (`DeleteUserDataModal.tsx` + `clearAllUserData()`):
+    Accessible from both desktop sidebar and mobile navigation drawer; signs
+    out Firebase/Google, purges in-memory OAuth tokens, and wipes all workspace,
+    chat, and follow-up notification `localStorage` keys cleanly.
+  - `README.md` & `./docs/media/`: Full project documentation with high-res
+    screenshots (desktop & mobile) and recorded walkthrough videos (GIF/MP4/WebM).
+
+
+4. BACKEND REST API INVENTORY (`/server.ts`)
+--------------------------------------------------------------------------------
+  System & Agent:
+    GET  /api/health
+    POST /api/chat
+
+  Profile & Career Intelligence:
+    POST /api/cv/parse
+    POST /api/profile/import-linkedin
+    POST /api/profile/skill-heatmap
+    POST /api/profile/career-advice
+
+  Documents & PDF:
+    POST /api/cv/generate
+    POST /api/cv/pdf
+
+  Jobs & Compensation Intelligence:
+    POST /api/jobs/search
+    POST /api/jobs/check-alerts
+    POST /api/jobs/salary-benchmark
+    POST /api/jobs/location-salary-average
+    POST /api/jobs/salary-compare
+    POST /api/jobs/salary-trends
+    POST /api/jobs/negotiation-script
+
+  Interview Coaching:
+    POST /api/interview/prep
+    POST /api/interview/feedback
+    POST /api/interview/debrief
+
+  Google Workspace (Bearer OAuth Token Required):
+    GET    /api/gmail/inbox
+    POST   /api/gmail/analyze
+    POST   /api/gmail/send
+    GET    /api/calendar/events
+    POST   /api/calendar/plan
+    POST   /api/calendar/mock-slots
+    POST   /api/calendar/schedule
+    DELETE /api/calendar/events/:eventId
+
+
+5. SECURITY, RELIABILITY & CODE QUALITY NOTES
+--------------------------------------------------------------------------------
+  - API Keys: Gemini API credentials reside exclusively server-side in `server.ts`.
+  - OAuth Tokens: Google Workspace OAuth flows remain client-side via Firebase;
+    short-lived tokens stay in memory and pass via `Authorization: Bearer`.
+  - Input & Link Sanitization: Grounded citation URLs are filtered strictly to
+    `http:` / `https:` on both server (`sanitizeHttpUrl`) and client
+    (`isSafeHttpUrl`) before rendering external links.
+  - Build & Static Verification Status:
+      * `npm run lint` (`tsc --noEmit`): Passed cleanly (0 errors).
+      * `npm run build` (`vite build`): Compiled cleanly into production bundle.
+      * Live Headless Chromium Checks: Verified responsive light/dark rendering,
+        offer evaluation math, arrived follow-up alert banner, snooze/replied
+        transitions, and deduplicated `window.Notification` dispatch.
+
+
+6. RECOMMENDED NEXT-PHASE IDEAS FOR TEAM LEADER REVIEW
+--------------------------------------------------------------------------------
+To help scope upcoming sprint tickets, here are concrete high-impact areas for
+further product and architectural expansion:
+
+  1. Cloud Persistence & Cross-Device Sync (Firestore / PostgreSQL)
+     - Current workspace state (`profile`, `savedJobs`, `followUps`, `documents`)
+       persists in browser `localStorage`. Migrating authenticated users to
+       Firestore or Cloud SQL enables seamless sync across desktop & mobile
+       devices and allows server-side scheduled jobs.
+
+  2. Service Worker / Web Push Background Follow-Up Notifications
+     - Current desktop notifications operate while the NIGAR web tab is open.
+       Registering a PWA Service Worker + Web Push VAPID channel (paired with
+       server-side cron) would deliver follow-up and job-alert notifications
+       even when the browser tab is closed.
+
+  3. Server-Side Caching & Rate-Limit Resilience for Search Grounding
+     - Add TTL caching (e.g., 12–24h normalized `role + location + currency`
+       keys) for `/api/jobs/location-salary-average`, `salary-trends`, and
+       `skill-heatmap` to lower Gemini quota consumption (`429` mitigation) and
+       improve P95 response latency.
+
+  4. Multilingual PDF Font Embedding Audit (`PDFKit`)
+     - Verify and embed full Unicode TTF fonts (supporting Azerbaijani `ə, ğ,
+       ı, ö, ü, ş, ç` and Cyrillic `RU` glyphs) inside `server/atsPdfGenerator.ts`
+       across containerized Linux deployments where system fonts may vary.
+
+  5. Application Outcome Funnel & Automated Reply-to-Status Sync
+     - Automatically correlate classified Gmail responses (`interview_invite`,
+       `offer`, `rejection`) to update matching `savedJobs` statuses and close
+       related `followUps` records (with a quick confirmation toast).
+
+  6. Automated CI Test Suite (Vitest + Playwright E2E)
+     - Formalize unit tests for diffing (`textDiff.ts`), follow-up due-date
+       calculations (`followUpNotifications.ts`), and API schema validation,
+       plus automated Playwright visual/regression checks in CI.
+
+================================================================================
+END OF HANDOFF REPORT
+================================================================================

@@ -1,6 +1,7 @@
 export type UiLanguage = 'az' | 'ru';
+export type ThemeMode = 'light' | 'dark';
 export type DocLanguage = 'az' | 'ru' | 'en';
-export type WorkspaceTab = 'chat' | 'profile' | 'documents' | 'jobs' | 'interview' | 'outreach';
+export type WorkspaceTab = 'chat' | 'profile' | 'documents' | 'jobs' | 'interview' | 'outreach' | 'insights';
 
 export interface ExperienceItem {
   id: string;
@@ -44,6 +45,12 @@ export interface CandidateProfile {
   updatedAt: string;
 }
 
+export type DocumentVersionSource =
+  | 'initial'
+  | 'manual'
+  | 'ai_revision'
+  | 'restore';
+
 export interface DocumentVersion {
   id: string;
   versionNumber: number;
@@ -53,6 +60,13 @@ export interface DocumentVersion {
   targetCompany?: string;
   language: DocLanguage;
   createdAt: string;
+  updatedAt?: string;
+  source?: DocumentVersionSource;
+  changeSummary?: string;
+  linesAdded?: number;
+  linesRemoved?: number;
+  changedSections?: string[];
+  restoredFromVersion?: number;
 }
 
 export interface GeneratedDocument {
@@ -87,9 +101,28 @@ export interface JobListing {
   fitLevel: 'strong' | 'good' | 'stretch';
   whyItFits: string;
   missingGaps: string[];
+  requirements?: string[];
   scamWarning?: string;
   saved?: boolean;
   applicationStatus?: SavedJobApplicationStatus;
+  savedAt?: string;
+  statusUpdatedAt?: string;
+}
+
+export interface QuickImportJobResult {
+  title: string;
+  company: string;
+  location: string;
+  workMode: string;
+  salary: string;
+  postedAt?: string;
+  sourceName: string;
+  sourceUrl: string;
+  requirements: string[];
+  whyItFits: string;
+  missingGaps: string[];
+  fitLevel: 'strong' | 'good' | 'stretch';
+  extractionMethod: 'direct_crawl' | 'url_context';
 }
 
 export interface EmailDraft {
@@ -175,6 +208,11 @@ export interface JobAlertSettings {
   lastCheckedAt?: string;
   lastSentAt?: string;
   lastNewCount?: number;
+  desktopMonitorEnabled?: boolean;
+  pollIntervalMinutes?: 15 | 30 | 60;
+  onlyStrongOrGoodFit?: boolean;
+  desktopNotifiedUrls?: string[];
+  recentMatchedJobs?: JobListing[];
 }
 
 export interface WorkspaceState {
@@ -188,6 +226,7 @@ export interface WorkspaceState {
   postInterviewDebriefs?: PostInterviewDebriefEntry[];
   jobAlerts?: JobAlertSettings;
   scheduledCalendarEvents?: ScheduledJobEvent[];
+  careerGrowthInsights?: CareerGrowthInsightsResult | null;
 }
 
 export type InterviewEmployerType =
@@ -213,6 +252,38 @@ export interface InterviewAnswerFeedback {
   strengths: string[];
   improvements: string[];
   polishedExample: string;
+}
+
+export type SimulatorFocusArea =
+  | 'common'
+  | 'behavioral'
+  | 'leadership'
+  | 'technical';
+
+export type SimulatorClarityRating = 'clear' | 'moderate' | 'needs_structure';
+
+export interface InterviewSimulatorFeedback {
+  clarityScore: number;
+  clarityRating: SimulatorClarityRating;
+  clarityFeedback: string;
+  toneScore: number;
+  toneLabel: string;
+  toneFeedback: string;
+  strengths: string[];
+  improvements: string[];
+  polishedVersion: string;
+  interviewerReaction: string;
+  nextQuestion: string;
+}
+
+export interface InterviewSimulatorTurn {
+  id: string;
+  question: string;
+  answer: string;
+  wordCount: number;
+  estimatedSeconds: number;
+  feedback: InterviewSimulatorFeedback;
+  timestamp: string;
 }
 
 export interface InterviewQuestionItem {
@@ -268,6 +339,8 @@ export type InterviewPerformanceOutcome =
   | 'mixed'
   | 'challenging';
 
+export type InterviewPerformanceRating = 1 | 2 | 3 | 4 | 5;
+
 export interface PostInterviewLessonItem {
   lesson: string;
   actionStep: string;
@@ -289,6 +362,7 @@ export interface PostInterviewDebriefEntry {
   interviewStage: string;
   interviewDate: string;
   outcome: InterviewPerformanceOutcome;
+  performanceRating?: InterviewPerformanceRating;
   notes: string;
   lessonsSummary?: PostInterviewLessonsSummary;
   createdAt: string;
@@ -299,6 +373,8 @@ export interface SalaryTierRange {
   level: 'junior' | 'mid' | 'senior';
   label: string;
   rangeAzn: string;
+  minAmount?: number;
+  maxAmount?: number;
   notes?: string;
 }
 
@@ -309,6 +385,7 @@ export interface SalarySourceLink {
 
 export interface SalaryBenchmarkResult {
   role: string;
+  location?: string;
   industry: string;
   currency: string;
   period: string;
@@ -318,6 +395,29 @@ export interface SalaryBenchmarkResult {
   negotiationTip?: string;
   tiers: SalaryTierRange[];
   marketInsight: string;
+  sources: SalarySourceLink[];
+  updatedAt: string;
+}
+
+export interface LocationSalaryMarketResult {
+  role: string;
+  location: string;
+  currency: string;
+  payPeriod: 'monthly' | 'annual';
+  averageSalary: number;
+  medianSalary: number;
+  minSalary: number;
+  maxSalary: number;
+  experienceAdjustedAverage?: number;
+  marketSummary: string;
+  offerEvaluationChecklist: string[];
+  offerVerdict?: {
+    offeredAmount: number;
+    verdict: SalaryVerdict;
+    percentDiffFromAverage: number;
+    guidance: string;
+  };
+  searchQueries: string[];
   sources: SalarySourceLink[];
   updatedAt: string;
 }
@@ -469,5 +569,37 @@ export interface CareerAdviceResult {
   gaps: CareerSkillGapItem[];
   analyzedCvSource: 'document' | 'raw_cv' | 'profile_fields';
   updatedAt: string;
+}
+
+export interface CareerGrowthSkillSuggestion {
+  skill: string;
+  trendDemand: 'rising' | 'high_demand' | 'foundational';
+  priority: 'high' | 'medium';
+  rationale: string;
+  industryTrendNote: string;
+  impactOnHealthScore: string;
+  learningPath: string;
+}
+
+export interface CareerGrowthActionStep {
+  title: string;
+  targetMetric:
+    | 'successRate'
+    | 'interviewFrequency'
+    | 'outreachConsistency'
+    | 'pipelineMomentum';
+  recommendation: string;
+  timeframe: string;
+}
+
+export interface CareerGrowthInsightsResult {
+  headline: string;
+  scoreDiagnosis: string;
+  industryFocus: string;
+  targetRole: string;
+  skillsToLearn: CareerGrowthSkillSuggestion[];
+  actionPlan: CareerGrowthActionStep[];
+  sources: SalarySourceLink[];
+  generatedAt: string;
 }
 

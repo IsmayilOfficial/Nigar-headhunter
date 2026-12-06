@@ -14,6 +14,7 @@ import type {
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
+import { ApiClientError, apiJson } from '../lib/apiClient.ts';
 import { CalendarConfirmModal } from './CalendarConfirmModal.tsx';
 
 interface CalendarSchedulerCardProps {
@@ -105,39 +106,22 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
     setNeedsReconnect(false);
 
     try {
-      const res = await fetch('/api/calendar/plan', {
+      const data = await apiJson<{
+        proposals?: ProposedCalendarBlock[];
+        error?: string;
+      }>('/api/calendar/plan', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${gmailToken}`,
-        },
-        body: JSON.stringify({
+        uiLang,
+        googleAccessToken: gmailToken,
+        body: {
           savedJobs: targetJobs,
           includePrep,
           includeFollowUp,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           tzOffsetMinutes: new Date().getTimezoneOffset(),
           uiLang,
-        }),
+        },
       });
-
-      const data = (await res.json()) as {
-        proposals?: ProposedCalendarBlock[];
-        error?: string;
-      };
-
-      if (res.status === 401 || res.status === 403) {
-        setNeedsReconnect(true);
-        throw new Error(
-          uiLang === 'ru'
-            ? 'Требуется повторный вход через Google для предоставления доступа к Google Calendar.'
-            : 'Google Calendar icazəsi üçün Google hesabını yenidən qoşun.'
-        );
-      }
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to plan calendar sessions');
-      }
 
       if (!data.proposals || data.proposals.length === 0) {
         setStatusKind('info');
@@ -147,6 +131,9 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
 
       setProposals(data.proposals);
     } catch (err) {
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        setNeedsReconnect(true);
+      }
       setStatusKind('error');
       setStatusMessage(
         err instanceof Error ? err.message : 'Calendar planning failed'
@@ -184,36 +171,19 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
     setStatusMessage('');
 
     try {
-      const res = await fetch('/api/calendar/schedule', {
+      const data = await apiJson<{
+        createdEvents?: ScheduledJobEvent[];
+        error?: string;
+      }>('/api/calendar/schedule', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${gmailToken}`,
-        },
-        body: JSON.stringify({
+        uiLang,
+        googleAccessToken: gmailToken,
+        body: {
           blocks: selectedBlocks,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           confirmed: true,
-        }),
+        },
       });
-
-      const data = (await res.json()) as {
-        createdEvents?: ScheduledJobEvent[];
-        error?: string;
-      };
-
-      if (res.status === 401 || res.status === 403) {
-        setNeedsReconnect(true);
-        throw new Error(
-          uiLang === 'ru'
-            ? 'Недостаточно прав для Google Calendar. Переподключите Google аккаунт.'
-            : 'Google Calendar icazəsi yenilənməlidir. Yenidən qoşulun.'
-        );
-      }
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to schedule Calendar events');
-      }
 
       const created = data.createdEvents || [];
       onAddScheduledEvents(created);
@@ -221,6 +191,9 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
       setStatusKind('success');
       setStatusMessage(`${created.length} ${copy.createdSuccessNotice}`);
     } catch (err) {
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        setNeedsReconnect(true);
+      }
       setStatusKind('error');
       setStatusMessage(
         err instanceof Error ? err.message : 'Failed to create events'
@@ -237,33 +210,17 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
     setStatusMessage('');
 
     try {
-      const res = await fetch(
-        `/api/calendar/events/${encodeURIComponent(ev.calendarEventId)}`,
-        {
-          method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${gmailToken}`,
-          },
-          body: JSON.stringify({ confirmed: true }),
-        }
-      );
-
-      const data = (await res.json()) as {
+      const data = await apiJson<{
         deleted?: boolean;
         error?: string;
-      };
+      }>(`/api/calendar/events/${encodeURIComponent(ev.calendarEventId)}`, {
+        method: 'DELETE',
+        uiLang,
+        googleAccessToken: gmailToken,
+        body: { confirmed: true },
+      });
 
-      if (res.status === 401 || res.status === 403) {
-        setNeedsReconnect(true);
-        throw new Error(
-          uiLang === 'ru'
-            ? 'Переподключите Google аккаунт для удаления события.'
-            : 'Tədbiri silmək üçün Google hesabını yenidən qoşun.'
-        );
-      }
-
-      if (!res.ok || !data.deleted) {
+      if (!data.deleted) {
         throw new Error(data.error || 'Failed to delete Calendar event');
       }
 
@@ -272,6 +229,9 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
       setStatusKind('success');
       setStatusMessage(copy.deletedSuccessNotice);
     } catch (err) {
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        setNeedsReconnect(true);
+      }
       setStatusKind('error');
       setStatusMessage(
         err instanceof Error ? err.message : 'Failed to delete event'
@@ -289,26 +249,26 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
   return (
     <section
       id="calendar-scheduler-section"
-      className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <div className="p-2 rounded-md bg-teal-50 text-teal-800 shrink-0 mt-0.5">
+          <div className="p-2 rounded-md bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 shrink-0 mt-0.5">
             <Calendar className="w-4 h-4" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {copy.title}
               </h2>
-              <span aria-hidden="true" className="text-slate-300">
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                 ·
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-500">
+              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 {savedJobs.length} {copy.savedJobsCountLabel}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">{copy.subtitle}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{copy.subtitle}</p>
           </div>
         </div>
 
@@ -316,7 +276,7 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
           <button
             type="button"
             onClick={onGoogleSignIn}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-white border border-teal-300 rounded-md hover:bg-teal-50 whitespace-nowrap shrink-0 self-start"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-white dark:bg-slate-950 border border-teal-300 dark:border-teal-700 rounded-md hover:bg-teal-50 dark:hover:bg-teal-950/60 whitespace-nowrap shrink-0 self-start"
           >
             <CalendarPlus className="w-3.5 h-3.5" />
             <span>{needsReconnect ? copy.reconnectBtn : copy.connectBtn}</span>
@@ -325,12 +285,12 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
       </div>
 
       {!gmailToken && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-slate-50 rounded-md text-xs text-slate-700">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-slate-50 dark:bg-slate-950/60 rounded-md text-xs text-slate-700 dark:text-slate-300">
           <span>{copy.connectPrompt}</span>
           <button
             type="button"
             onClick={onGoogleSignIn}
-            className="px-3 py-1.5 text-xs font-semibold text-teal-800 bg-white border border-teal-300 rounded hover:bg-teal-50 whitespace-nowrap shrink-0 self-start sm:self-center"
+            className="px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-white dark:bg-slate-950 border border-teal-300 dark:border-teal-700 rounded hover:bg-teal-50 dark:hover:bg-teal-950/60 whitespace-nowrap shrink-0 self-start sm:self-center"
           >
             {copy.connectBtn}
           </button>
@@ -338,11 +298,11 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
       )}
 
       {savedJobs.length === 0 ? (
-        <div className="p-3 bg-slate-50 rounded-md text-xs text-slate-600">
+        <div className="p-3 bg-slate-50 dark:bg-slate-950/60 rounded-md text-xs text-slate-600 dark:text-slate-400">
           {copy.noSavedJobs}
         </div>
       ) : (
-        <div className="pt-3 border-t border-slate-100 space-y-3">
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
           <div className="flex flex-wrap gap-2">
             {savedJobs.map((job) => {
               const checked = selectedJobUrls.includes(job.sourceUrl);
@@ -351,15 +311,15 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
                   key={job.sourceUrl}
                   className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-md border cursor-pointer transition-colors ${
                     checked
-                      ? 'bg-teal-50 border-teal-300 text-slate-900 font-medium'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-300 dark:border-teal-700 text-slate-900 dark:text-slate-100 font-medium'
+                      : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => handleToggleJobUrl(job.sourceUrl)}
-                    className="rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+                    className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-teal-700 focus:ring-teal-700"
                   />
                   <span className="truncate max-w-[240px]">
                     {job.title} — {job.company}
@@ -370,13 +330,13 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700 dark:text-slate-300">
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includePrep}
                   onChange={(e) => setIncludePrep(e.target.checked)}
-                  className="rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+                  className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-teal-700 focus:ring-teal-700"
                 />
                 <span>{copy.includePrepLabel}</span>
               </label>
@@ -386,7 +346,7 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
                   type="checkbox"
                   checked={includeFollowUp}
                   onChange={(e) => setIncludeFollowUp(e.target.checked)}
-                  className="rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+                  className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-teal-700 focus:ring-teal-700"
                 />
                 <span>{copy.includeFollowUpLabel}</span>
               </label>
@@ -401,7 +361,7 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
                 (!includePrep && !includeFollowUp)
               }
               onClick={() => void planSlotsForJobs(selectedSavedJobs)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 rounded-md hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50 whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <CalendarPlus className="w-3.5 h-3.5" />
               <span>{planning ? copy.findingSlotsBtn : copy.findSlotsBtn}</span>
@@ -414,17 +374,17 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
         <div
           className={`flex items-start justify-between gap-2 p-3 rounded-md border text-xs ${
             statusKind === 'error'
-              ? 'bg-red-50 border-red-200 text-red-900'
+              ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 text-red-900 dark:text-red-200'
               : statusKind === 'success'
-              ? 'bg-teal-50 border-teal-200 text-teal-900'
-              : 'bg-slate-50 border-slate-200 text-slate-800'
+              ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-200'
+              : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
           }`}
         >
           <div className="flex items-start gap-2">
             {statusKind === 'error' ? (
-              <AlertCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
             ) : (
-              <CheckCircle2 className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5" />
             )}
             <span>{statusMessage}</span>
           </div>
@@ -441,26 +401,26 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
       )}
 
       {scheduledEvents.length > 0 && (
-        <div className="pt-3 border-t border-slate-200 space-y-2">
-          <h3 className="text-xs font-semibold text-slate-700">
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+          <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
             {copy.scheduledTitle} ({scheduledEvents.length})
           </h3>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {scheduledEvents.map((ev) => (
               <div
                 key={ev.id}
                 className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
               >
                 <div className="min-w-0 space-y-0.5">
-                  <div className="font-semibold text-slate-900 truncate">
+                  <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                     {ev.summary}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-slate-500">
+                  <div className="flex flex-wrap items-center gap-2 text-slate-500 dark:text-slate-400">
                     <span
                       className={
                         ev.kind === 'interview_prep'
-                          ? 'text-teal-800 font-medium'
-                          : 'text-slate-700 font-medium'
+                          ? 'text-teal-800 dark:text-teal-300 font-medium'
+                          : 'text-slate-700 dark:text-slate-300 font-medium'
                       }
                     >
                       {ev.kind === 'interview_prep'
@@ -486,7 +446,7 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
                       href={ev.htmlLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-800 bg-teal-50 rounded hover:bg-teal-100 whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
                     >
                       <span>{copy.openCalendarLink}</span>
                       <ExternalLink className="w-3 h-3" />
@@ -496,7 +456,7 @@ export const CalendarSchedulerCard: React.FC<CalendarSchedulerCardProps> = ({
                     type="button"
                     disabled={!gmailToken}
                     onClick={() => setEventToDelete(ev)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded disabled:opacity-40 whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded disabled:opacity-40 whitespace-nowrap"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>{copy.removeBtn}</span>

@@ -61,16 +61,16 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
   if (eventToDelete) {
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 p-4"
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-calendar-delete-title"
       >
-        <div className="w-full max-w-lg bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden">
-          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+        <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl overflow-hidden">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
             <h3
               id="confirm-calendar-delete-title"
-              className="text-lg font-semibold text-slate-900"
+              className="text-lg font-semibold text-slate-900 dark:text-slate-100"
             >
               {copy.confirmDeleteTitle}
             </h3>
@@ -78,37 +78,37 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
               type="button"
               onClick={onCancel}
               disabled={submitting}
-              className="p-2 text-slate-500 hover:text-slate-900 rounded-md"
+              className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-md"
               aria-label={copy.cancelBtn}
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="p-6 space-y-3 text-sm text-slate-700">
-            <div className="font-semibold text-slate-900">
+          <div className="p-6 space-y-3 text-sm text-slate-700 dark:text-slate-300">
+            <div className="font-semibold text-slate-900 dark:text-slate-100">
               {eventToDelete.summary}
             </div>
-            <div className="text-xs text-slate-600 font-mono tabular-nums">
+            <div className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
               {new Date(eventToDelete.startIso).toLocaleString()} –{' '}
               {new Date(eventToDelete.endIso).toLocaleTimeString([], {
                 hour: '2-digit',
                 minute: '2-digit',
               })}
             </div>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-slate-500 dark:text-slate-400">
               {[eventToDelete.company, eventToDelete.jobTitle]
                 .filter(Boolean)
                 .join(' · ')}
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200">
+          <div className="flex items-center justify-end gap-3 px-6 py-4 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={onCancel}
               disabled={submitting}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+              className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
             >
               {copy.cancelBtn}
             </button>
@@ -116,7 +116,7 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
               type="button"
               onClick={() => onConfirmDelete(eventToDelete)}
               disabled={submitting}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-red-700 rounded-md hover:bg-red-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-red-700 dark:bg-red-600 rounded-md hover:bg-red-800 dark:hover:bg-red-500 disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <Trash2 className="w-4 h-4" />
               <span>{submitting ? copy.deletingBtn : copy.confirmDeleteBtn}</span>
@@ -161,16 +161,16 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-calendar-title"
     >
-      <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+      <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
           <h3
             id="confirm-calendar-title"
-            className="text-lg font-semibold text-slate-900"
+            className="text-lg font-semibold text-slate-900 dark:text-slate-100"
           >
             {copy.confirmModalTitle}
           </h3>
@@ -178,7 +178,7 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
             type="button"
             onClick={onCancel}
             disabled={submitting}
-            className="p-2 text-slate-500 hover:text-slate-900 rounded-md"
+            className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-md"
             aria-label={copy.cancelBtn}
           >
             <X className="w-4 h-4" />
@@ -186,28 +186,28 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
         </div>
 
         <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-          <div className="flex items-start gap-3 p-3 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-900">
-            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+          <div className="flex items-start gap-3 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md text-xs text-amber-900 dark:text-amber-200">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
             <span>{copy.confirmModalWarning}</span>
           </div>
 
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {draftBlocks.map((block) => (
               <div key={block.tempId} className="py-4 first:pt-0 last:pb-0 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
+                  <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={block.selected}
                       onChange={() => handleToggleBlock(block.tempId)}
-                      className="rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+                      className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-teal-700 focus:ring-teal-700"
                     />
                     <span
                       className={
                         block.kind === 'interview_prep' ||
                         block.kind === 'mock_interview'
-                          ? 'text-teal-800'
-                          : 'text-slate-800'
+                          ? 'text-teal-800 dark:text-teal-400'
+                          : 'text-slate-800 dark:text-slate-200'
                       }
                     >
                       {block.kind === 'mock_interview'
@@ -216,22 +216,22 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
                         ? copy.prepKind
                         : copy.followUpKind}
                     </span>
-                    <span aria-hidden="true" className="text-slate-300">
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                       ·
                     </span>
-                    <span className="font-mono tabular-nums text-slate-500">
+                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
                       {block.durationMinutes} {copy.durationSuffix}
                     </span>
                   </label>
 
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
                     {[block.company, block.location].filter(Boolean).join(' · ')}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                       {copy.eventTitleLabel}
                     </label>
                     <input
@@ -241,11 +241,11 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
                       onChange={(e) =>
                         handleSummaryChange(block.tempId, e.target.value)
                       }
-                      className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700 disabled:bg-slate-50 disabled:text-slate-400"
+                      className="w-full px-3 py-1.5 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500 disabled:bg-slate-50 dark:disabled:bg-slate-900 disabled:text-slate-400 dark:disabled:text-slate-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                       {copy.eventStartLabel}
                     </label>
                     <input
@@ -255,12 +255,12 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
                       onChange={(e) =>
                         handleStartChange(block.tempId, e.target.value)
                       }
-                      className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md focus:outline-none focus:border-teal-700 disabled:bg-slate-50 disabled:text-slate-400"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500 disabled:bg-slate-50 dark:disabled:bg-slate-900 disabled:text-slate-400 dark:disabled:text-slate-500"
                     />
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-600 whitespace-pre-line leading-relaxed bg-slate-50 px-3 py-2 rounded-md">
+                <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed bg-slate-50 dark:bg-slate-950/60 px-3 py-2 rounded-md">
                   {block.description}
                 </p>
               </div>
@@ -268,12 +268,12 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200">
+        <div className="flex items-center justify-end gap-3 px-6 py-4 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800">
           <button
             type="button"
             onClick={onCancel}
             disabled={submitting}
-            className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+            className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
           >
             {copy.cancelBtn}
           </button>
@@ -281,7 +281,7 @@ export const CalendarConfirmModal: React.FC<CalendarConfirmModalProps> = ({
             type="button"
             disabled={submitting || selectedBlocks.length === 0}
             onClick={() => onConfirmSchedule(selectedBlocks)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <CalendarCheck className="w-4 h-4" />
             <span>

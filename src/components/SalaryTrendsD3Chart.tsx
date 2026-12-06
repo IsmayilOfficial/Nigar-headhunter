@@ -9,6 +9,8 @@ import type {
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
+import { apiJson } from '../lib/apiClient.ts';
+import { useIsDarkTheme } from '../lib/useIsDarkTheme.ts';
 
 interface SalaryTrendsD3ChartProps {
   uiLang: UiLanguage;
@@ -32,6 +34,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
   onTrendDataChange,
 }) => {
   const copy = UI_COPY[uiLang].jobs.salaryTrends;
+  const isDark = useIsDarkTheme();
 
   const [role, setRole] = useState(
     () => profile.targetRole || selectedJob?.title || ''
@@ -82,25 +85,22 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
       setLoading(true);
       setError('');
       try {
-        const res = await fetch('/api/jobs/salary-trends', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            role: cleanRole,
-            selectedJobTitle: params.jobCtx?.title,
-            company: params.jobCtx?.company,
-            industry: params.industryVal.trim(),
-            location: params.locationVal.trim(),
-            currency: params.currencyVal,
+        const data = await apiJson<SalaryTrendsResult & { error?: string }>(
+          '/api/jobs/salary-trends',
+          {
+            method: 'POST',
             uiLang,
-          }),
-        });
-        const data = (await res.json()) as SalaryTrendsResult & {
-          error?: string;
-        };
-        if (!res.ok) {
-          throw new Error(data.error || 'Failed to load salary trends');
-        }
+            body: {
+              role: cleanRole,
+              selectedJobTitle: params.jobCtx?.title,
+              company: params.jobCtx?.company,
+              industry: params.industryVal.trim(),
+              location: params.locationVal.trim(),
+              currency: params.currencyVal,
+              uiLang,
+            },
+          }
+        );
         cacheRef.current[cacheKey] = data;
         setTrendData(data);
         onTrendDataChange?.(data);
@@ -202,6 +202,16 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
       .nice()
       .range([innerHeight, 0]);
 
+    const gridStroke = isDark ? '#1E293B' : '#E2E8F0';
+    const bandFill = isDark ? '#2DD4BF' : '#0F766E';
+    const minStroke = isDark ? '#64748B' : '#94A3B8';
+    const maxStroke = isDark ? '#94A3B8' : '#475569';
+    const medianStroke = isDark ? '#2DD4BF' : '#0F766E';
+    const axisStroke = isDark ? '#334155' : '#CBD5E1';
+    const tickFill = isDark ? '#94A3B8' : '#475569';
+    const yTickFill = isDark ? '#94A3B8' : '#64748B';
+    const pointBg = isDark ? '#0F172A' : '#FFFFFF';
+
     // Subtle horizontal gridlines
     g.append('g')
       .attr('class', 'y-grid')
@@ -213,7 +223,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
       .attr('x2', innerWidth)
       .attr('y1', (d) => yScale(d))
       .attr('y2', (d) => yScale(d))
-      .attr('stroke', '#E2E8F0')
+      .attr('stroke', gridStroke)
       .attr('stroke-dasharray', '3,3');
 
     // Area band between Min & Max
@@ -226,8 +236,8 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
 
     g.append('path')
       .datum(points)
-      .attr('fill', '#0F766E')
-      .attr('fill-opacity', 0.11)
+      .attr('fill', bandFill)
+      .attr('fill-opacity', isDark ? 0.14 : 0.11)
       .attr('d', bandArea);
 
     // Min boundary line
@@ -240,7 +250,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
     g.append('path')
       .datum(points)
       .attr('fill', 'none')
-      .attr('stroke', '#94A3B8')
+      .attr('stroke', minStroke)
       .attr('stroke-width', 1.5)
       .attr('stroke-dasharray', '4,3')
       .attr('d', minLine);
@@ -255,7 +265,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
     g.append('path')
       .datum(points)
       .attr('fill', 'none')
-      .attr('stroke', '#475569')
+      .attr('stroke', maxStroke)
       .attr('stroke-width', 1.5)
       .attr('stroke-dasharray', '4,3')
       .attr('d', maxLine);
@@ -270,7 +280,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
     g.append('path')
       .datum(points)
       .attr('fill', 'none')
-      .attr('stroke', '#0F766E')
+      .attr('stroke', medianStroke)
       .attr('stroke-width', 2.5)
       .attr('d', medianLine);
 
@@ -290,11 +300,11 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
       .attr('transform', `translate(0,${innerHeight})`)
       .call(xAxis)
       .call((axisG) => {
-        axisG.select('.domain').attr('stroke', '#CBD5E1');
-        axisG.selectAll('.tick line').attr('stroke', '#CBD5E1');
+        axisG.select('.domain').attr('stroke', axisStroke);
+        axisG.selectAll('.tick line').attr('stroke', axisStroke);
         axisG
           .selectAll('.tick text')
-          .attr('fill', '#475569')
+          .attr('fill', tickFill)
           .style('font-size', '11px')
           .style('font-family', 'ui-monospace, SFMono-Regular, Menlo, monospace');
       });
@@ -305,7 +315,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
         axisG.select('.domain').remove();
         axisG
           .selectAll('.tick text')
-          .attr('fill', '#64748B')
+          .attr('fill', yTickFill)
           .style('font-size', '11px')
           .style('font-family', 'ui-monospace, SFMono-Regular, Menlo, monospace');
       });
@@ -320,8 +330,8 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
       .attr('cx', (d) => xScale(d.period) ?? 0)
       .attr('cy', (d) => yScale(d.medianSalary))
       .attr('r', 4)
-      .attr('fill', '#FFFFFF')
-      .attr('stroke', '#0F766E')
+      .attr('fill', pointBg)
+      .attr('stroke', medianStroke)
       .attr('stroke-width', 2);
 
     // Interactive crosshair + nearest point hover capture
@@ -329,16 +339,16 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
       .append('line')
       .attr('y1', 0)
       .attr('y2', innerHeight)
-      .attr('stroke', '#0F766E')
+      .attr('stroke', medianStroke)
       .attr('stroke-width', 1)
-      .attr('stroke-opacity', 0.4)
+      .attr('stroke-opacity', 0.45)
       .style('display', 'none');
 
     const hoverDot = g
       .append('circle')
       .attr('r', 6)
-      .attr('fill', '#0F766E')
-      .attr('stroke', '#FFFFFF')
+      .attr('fill', medianStroke)
+      .attr('stroke', pointBg)
       .attr('stroke-width', 2)
       .style('display', 'none');
 
@@ -370,7 +380,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
         hoverDot.style('display', 'none');
         setHoveredPoint(null);
       });
-  }, [trendData, containerWidth]);
+  }, [trendData, containerWidth, isDark]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -418,25 +428,25 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
   return (
     <section
       id="salary-trends-d3-section"
-      className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-2.5">
-          <LineChart className="w-4 h-4 text-teal-700 mt-1 shrink-0" />
+          <LineChart className="w-4 h-4 text-teal-700 dark:text-teal-400 mt-1 shrink-0" />
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {copy.sectionTitle}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {copy.sectionSubtitle}
             </p>
           </div>
         </div>
 
         {trendData?.yoyChangePercent && (
-          <div className="text-xs font-mono tabular-nums text-slate-700 whitespace-nowrap shrink-0">
-            <span className="text-slate-500 mr-1.5">{copy.yoyLabel}:</span>
-            <span className="font-semibold text-teal-800">
+          <div className="text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
+            <span className="text-slate-500 dark:text-slate-400 mr-1.5">{copy.yoyLabel}:</span>
+            <span className="font-semibold text-teal-800 dark:text-teal-300">
               {trendData.yoyChangePercent}
             </span>
           </div>
@@ -450,13 +460,13 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
       >
         {availableJobs.length > 0 && (
           <div className="md:col-span-12">
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
               {copy.selectedJobLabel}
             </label>
             <select
               value={selectedJob?.id || ''}
               onChange={(e) => handleJobDropdownChange(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+              className="w-full px-3 py-1.5 text-sm bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
             >
               <option value="">{copy.noJobSelectedOption}</option>
               {availableJobs.map((j) => (
@@ -469,7 +479,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
         )}
 
         <div className="md:col-span-3">
-          <label className="block text-xs font-semibold text-slate-600 mb-1">
+          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
             {copy.roleLabel}
           </label>
           <input
@@ -477,12 +487,12 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
             value={role}
             onChange={(e) => setRole(e.target.value)}
             placeholder={copy.rolePlaceholder}
-            className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+            className="w-full px-3 py-1.5 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
           />
         </div>
 
         <div className="md:col-span-3">
-          <label className="block text-xs font-semibold text-slate-600 mb-1">
+          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
             {copy.industryLabel}
           </label>
           <input
@@ -490,12 +500,12 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
             value={industry}
             onChange={(e) => setIndustry(e.target.value)}
             placeholder={copy.industryPlaceholder}
-            className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+            className="w-full px-3 py-1.5 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
           />
         </div>
 
         <div className="md:col-span-3">
-          <label className="block text-xs font-semibold text-slate-600 mb-1">
+          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
             {copy.locationLabel}
           </label>
           <input
@@ -503,7 +513,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder={copy.locationPlaceholder}
-            className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+            className="w-full px-3 py-1.5 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
           />
         </div>
 
@@ -514,7 +524,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
               setCurrency(e.target.value === 'USD' ? 'USD' : 'AZN')
             }
             aria-label={copy.currencyLabel}
-            className="px-2.5 py-1.5 text-sm font-semibold bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+            className="px-2.5 py-1.5 text-sm font-semibold bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
           >
             <option value="AZN">AZN</option>
             <option value="USD">USD</option>
@@ -522,7 +532,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
           <button
             type="submit"
             disabled={loading || !role.trim()}
-            className="flex-1 px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+            className="flex-1 px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 rounded-md hover:bg-slate-800 dark:hover:bg-white disabled:opacity-50 whitespace-nowrap"
           >
             {loading ? copy.loadingBtn : copy.loadBtn}
           </button>
@@ -530,25 +540,25 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
       </form>
 
       {error && (
-        <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-900">
-          <AlertCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-md text-xs text-red-900 dark:text-red-200">
+          <AlertCircle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {loading && (
         <div className="py-6 space-y-3 animate-pulse">
-          <div className="h-4 w-56 bg-slate-200 rounded" />
-          <div className="h-52 w-full bg-slate-100 rounded" />
+          <div className="h-4 w-56 bg-slate-200 dark:bg-slate-700 rounded" />
+          <div className="h-52 w-full bg-slate-100 dark:bg-slate-800 rounded" />
         </div>
       )}
 
       {!loading && trendData && trendData.points.length > 0 && (
-        <div className="space-y-3 pt-2 border-t border-slate-100">
+        <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
           {/* Interactive Tabular Readout & Legend Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex flex-wrap items-center gap-3 text-slate-600">
-              <span className="font-semibold text-slate-900">
+            <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-400">
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
                 {trendData.role}
               </span>
               <span aria-hidden="true">·</span>
@@ -559,28 +569,28 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
 
             {activeReadout && (
               <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums text-xs">
-                <span className="text-slate-600">
+                <span className="text-slate-600 dark:text-slate-400">
                   {copy.periodLabel}:{' '}
-                  <strong className="text-slate-900">
+                  <strong className="text-slate-900 dark:text-slate-100">
                     {activeReadout.period}
                   </strong>
                 </span>
-                <span className="text-slate-500">
+                <span className="text-slate-500 dark:text-slate-400">
                   {copy.minLegend}:{' '}
-                  <strong className="text-slate-800">
+                  <strong className="text-slate-800 dark:text-slate-200">
                     {activeReadout.minSalary.toLocaleString()} {trendData.currency}
                   </strong>
                 </span>
-                <span className="text-teal-800">
+                <span className="text-teal-800 dark:text-teal-300">
                   {copy.medianLegend}:{' '}
                   <strong>
                     {activeReadout.medianSalary.toLocaleString()}{' '}
                     {trendData.currency}
                   </strong>
                 </span>
-                <span className="text-slate-600">
+                <span className="text-slate-600 dark:text-slate-400">
                   {copy.maxLegend}:{' '}
-                  <strong className="text-slate-900">
+                  <strong className="text-slate-900 dark:text-slate-100">
                     {activeReadout.maxSalary.toLocaleString()} {trendData.currency}
                   </strong>
                 </span>
@@ -594,14 +604,14 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
           </div>
 
           {trendData.trendSummary && (
-            <p className="text-xs text-slate-700 leading-relaxed">
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
               {trendData.trendSummary}
             </p>
           )}
 
           {trendData.sources.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-              <span className="font-semibold text-slate-600">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-600 dark:text-slate-300">
                 {copy.sourcesLabel}:
               </span>
               {trendData.sources.map((src, idx) => (
@@ -610,7 +620,7 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
                   href={src.uri}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-teal-700 hover:underline"
+                  className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-400 hover:underline"
                 >
                   <span>{src.title}</span>
                   <ExternalLink className="w-3 h-3" />
@@ -622,11 +632,11 @@ export const SalaryTrendsD3Chart: React.FC<SalaryTrendsD3ChartProps> = ({
       )}
 
       {!loading && !trendData && !error && (
-        <div className="py-6 text-center space-y-1 border-t border-slate-100">
-          <div className="text-sm font-semibold text-slate-900">
+        <div className="py-6 text-center space-y-1 border-t border-slate-100 dark:border-slate-800">
+          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             {copy.emptyTitle}
           </div>
-          <p className="text-xs text-slate-500 max-w-xl mx-auto">
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xl mx-auto">
             {copy.emptyDesc}
           </p>
         </div>

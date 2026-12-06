@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Mail,
   RefreshCw,
@@ -8,6 +8,10 @@ import {
   Sparkles,
   CheckCircle2,
   Plus,
+  Bell,
+  BellOff,
+  BellRing,
+  Check,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -17,7 +21,14 @@ import type {
   InboxEmail,
   UiLanguage,
 } from '../types.ts';
+import type {
+  DesktopNotificationPermission,
+  DueFollowUpItem,
+} from '../lib/followUpNotifications.ts';
+import { getLocalDateKey } from '../lib/followUpNotifications.ts';
 import { UI_COPY } from '../lib/i18n.ts';
+import { apiJson } from '../lib/apiClient.ts';
+import { recordDailyActivity } from '../lib/activityStreak.ts';
 import { GoogleSignInButton } from './GoogleSignInButton.tsx';
 
 interface OutreachViewProps {
@@ -28,10 +39,19 @@ interface OutreachViewProps {
   isLoggingIn: boolean;
   drafts: EmailDraft[];
   followUps: FollowUpRecord[];
+  dueFollowUps: DueFollowUpItem[];
+  notificationPermission: DesktopNotificationPermission;
+  desktopNotificationsEnabled: boolean;
+  onEnableDesktopNotifications: () => void;
+  onToggleDesktopNotifications: (enabled: boolean) => void;
+  onTestDesktopNotifications: () => void;
   onGoogleSignIn: () => void;
   onOpenConfirmModal: (draft: EmailDraft) => void;
   onAddDraft: (draft: EmailDraft) => void;
   onPrepareFollowUpDraft: (record: FollowUpRecord) => void;
+  onSnoozeFollowUp: (record: FollowUpRecord) => void;
+  onMarkFollowUpReplied: (record: FollowUpRecord) => void;
+  onAddFollowUp: (record: FollowUpRecord) => void;
 }
 
 export const OutreachView: React.FC<OutreachViewProps> = ({
@@ -42,12 +62,22 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   isLoggingIn,
   drafts,
   followUps,
+  dueFollowUps,
+  notificationPermission,
+  desktopNotificationsEnabled,
+  onEnableDesktopNotifications,
+  onToggleDesktopNotifications,
+  onTestDesktopNotifications,
   onGoogleSignIn,
   onOpenConfirmModal,
   onAddDraft,
   onPrepareFollowUpDraft,
+  onSnoozeFollowUp,
+  onMarkFollowUpReplied,
+  onAddFollowUp,
 }) => {
   const copy = UI_COPY[uiLang].outreach;
+  const alertCopy = copy.followUpAlerts;
   const [inbox, setInbox] = useState<InboxEmail[]>([]);
   const [loadingInbox, setLoadingInbox] = useState(false);
   const [analyzingId, setAnalyzingId] = useState<string | null>(null);
@@ -58,21 +88,33 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   const [newBody, setNewBody] = useState('');
   const [newCompany, setNewCompany] = useState('');
 
+  const [showAddFollowUp, setShowAddFollowUp] = useState(false);
+  const [fuCompany, setFuCompany] = useState('');
+  const [fuRole, setFuRole] = useState('');
+  const [fuEmail, setFuEmail] = useState('');
+  const [fuDate, setFuDate] = useState(() => getLocalDateKey());
+
+  const dueMap = useMemo(() => {
+    const map = new Map<string, DueFollowUpItem>();
+    for (const item of dueFollowUps) {
+      map.set(item.record.id, item);
+    }
+    return map;
+  }, [dueFollowUps]);
+
   const handleLoadInbox = async () => {
     if (!gmailToken || loadingInbox) return;
+    recordDailyActivity('outreach');
     setLoadingInbox(true);
     setInboxError('');
     try {
-      const res = await fetch('/api/gmail/inbox', {
-        headers: { Authorization: `Bearer ${gmailToken}` },
-      });
-      const data = (await res.json()) as {
+      const data = await apiJson<{
         emails?: InboxEmail[];
         error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to read inbox');
-      }
+      }>('/api/gmail/inbox', {
+        uiLang,
+        googleAccessToken: gmailToken,
+      });
       setInbox(data.emails || []);
     } catch (err) {
       setInboxError(err instanceof Error ? err.message : 'Inbox error');
@@ -83,12 +125,16 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
 
   const handleAnalyzeEmail = async (email: InboxEmail) => {
     if (analyzingId) return;
+    recordDailyActivity('outreach');
     setAnalyzingId(email.id);
     try {
-      const res = await fetch('/api/gmail/analyze', {
+      const data = await apiJson<{
+        analysis?: EmailAnalysis;
+        error?: string;
+      }>('/api/gmail/analyze', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        uiLang,
+        body: {
           email: {
             from: email.from,
             subject: email.subject,
@@ -97,13 +143,9 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
           },
           uiLang,
           profile,
-        }),
+        },
       });
-      const data = (await res.json()) as {
-        analysis?: EmailAnalysis;
-        error?: string;
-      };
-      if (!res.ok || !data.analysis) {
+      if (!data.analysis) {
         throw new Error(data.error || 'Analysis failed');
       }
       setInbox((prev) =>
@@ -155,20 +197,44 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
     onOpenConfirmModal(draft);
   };
 
+  const handleCreateManualFollowUp = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fuCompany.trim() || !fuRole.trim() || !fuDate) return;
+    const [year, month, day] = fuDate.split('-').map(Number);
+    const scheduled = new Date(year, (month || 1) - 1, day || 1, 9, 0, 0);
+    const nowIso = new Date().toISOString();
+    const record: FollowUpRecord = {
+      id: `fu_${Date.now()}`,
+      company: fuCompany.trim(),
+      role: fuRole.trim(),
+      recipientEmail: fuEmail.trim(),
+      appliedAt: nowIso,
+      nextFollowUpDate: scheduled.toISOString(),
+      followUpsSent: 0,
+      status: 'waiting',
+    };
+    onAddFollowUp(record);
+    setFuCompany('');
+    setFuRole('');
+    setFuEmail('');
+    setFuDate(getLocalDateKey());
+    setShowAddFollowUp(false);
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
             {copy.pageTitle}
           </h1>
-          <p className="text-sm text-slate-600 mt-1">{copy.pageSubtitle}</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{copy.pageSubtitle}</p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowNewDraft(!showNewDraft)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap shrink-0 self-start sm:self-center"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white dark:text-slate-900 bg-slate-900 dark:bg-slate-100 rounded-md hover:bg-slate-800 dark:hover:bg-white whitespace-nowrap shrink-0 self-start sm:self-center"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>
@@ -179,12 +245,12 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
 
       {/* Gmail Connection Banner if Not Authenticated */}
       {!gmailToken && (
-        <section className="bg-white border border-slate-200 rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {copy.connectTitle}
             </h2>
-            <p className="text-sm text-slate-600 max-w-2xl">{copy.connectDesc}</p>
+            <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">{copy.connectDesc}</p>
           </div>
           <GoogleSignInButton
             label={UI_COPY[uiLang].topbar.signInGoogle}
@@ -198,7 +264,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
       {showNewDraft && (
         <form
           onSubmit={handleCreateManualDraft}
-          className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <input
@@ -211,14 +277,14 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
                   ? 'HR e-poçt ünvanı (yalnız 1 alıcı)'
                   : 'Email рекрутера (строго 1 получатель)'
               }
-              className="px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+              className="px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
             />
             <input
               type="text"
               value={newCompany}
               onChange={(e) => setNewCompany(e.target.value)}
               placeholder={uiLang === 'az' ? 'Şirkət adı' : 'Название компании'}
-              className="px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+              className="px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
             />
           </div>
           <input
@@ -227,7 +293,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
             value={newSubject}
             onChange={(e) => setNewSubject(e.target.value)}
             placeholder={copy.confirmModal.subject}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+            className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
           />
           <textarea
             rows={5}
@@ -235,19 +301,19 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
             value={newBody}
             onChange={(e) => setNewBody(e.target.value)}
             placeholder={copy.confirmModal.body}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+            className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
           />
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowNewDraft(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-700 border border-slate-300 rounded-md"
+              className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               {copy.confirmModal.cancel}
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800"
+              className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500"
             >
               {uiLang === 'az' ? 'Qaralamanı saxla' : 'Сохранить черновик'}
             </button>
@@ -257,32 +323,32 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Drafts Queue */}
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {copy.draftsTitle}
             </h2>
-            <span className="text-xs font-mono tabular-nums text-slate-500">
+            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
               {drafts.length}
             </span>
           </div>
 
           {drafts.length > 0 ? (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {drafts.map((draft) => (
                 <div key={draft.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900 truncate">
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {draft.subject}
                       </div>
-                      <div className="text-xs text-slate-500 truncate mt-0.5">
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                         {draft.to}
                         {draft.company ? ` · ${draft.company}` : ''}
                       </div>
                     </div>
                     {draft.status === 'sent' ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 whitespace-nowrap shrink-0">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-400 whitespace-nowrap shrink-0">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         {copy.sentLabel}
                       </span>
@@ -291,38 +357,38 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
                         type="button"
                         disabled={!gmailToken}
                         onClick={() => onOpenConfirmModal(draft)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap shrink-0"
                       >
                         <Send className="w-3 h-3" />
                         <span>{copy.reviewAndSend}</span>
                       </button>
                     )}
                   </div>
-                  <p className="text-xs text-slate-600 line-clamp-2">{draft.body}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">{draft.body}</p>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-slate-500">{copy.noDrafts}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{copy.noDrafts}</p>
           )}
         </section>
 
         {/* Employer Inbox Analyzer */}
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {copy.inboxTitle}
               </h2>
               {gmailEmail && (
-                <p className="text-xs text-slate-500 mt-0.5">{gmailEmail}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{gmailEmail}</p>
               )}
             </div>
             <button
               type="button"
               onClick={handleLoadInbox}
               disabled={!gmailToken || loadingInbox}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${loadingInbox ? 'animate-spin' : ''}`}
@@ -332,19 +398,19 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
           </div>
 
           {inboxError && (
-            <p className="text-xs text-red-600">{inboxError}</p>
+            <p className="text-xs text-red-600 dark:text-red-400">{inboxError}</p>
           )}
 
           {inbox.length > 0 ? (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {inbox.map((email) => (
                 <div key={email.id} className="py-4 first:pt-0 last:pb-0 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900">
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {email.subject}
                       </div>
-                      <div className="text-xs text-slate-500 truncate mt-0.5">
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                         {email.from} · {email.date}
                       </div>
                     </div>
@@ -352,7 +418,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
                       type="button"
                       disabled={analyzingId === email.id}
                       onClick={() => handleAnalyzeEmail(email)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 disabled:opacity-50 whitespace-nowrap shrink-0 self-start"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 disabled:opacity-50 whitespace-nowrap shrink-0 self-start"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>
@@ -363,27 +429,27 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
                     </button>
                   </div>
 
-                  <p className="text-xs text-slate-600 leading-relaxed">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                     {email.snippet}
                   </p>
 
                   {email.analysis && (
-                    <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-2 text-xs">
+                    <div className="p-3.5 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-md space-y-2 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900">
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
                           {copy.classifications[email.analysis.classification]}
                         </span>
                       </div>
-                      <p className="text-slate-700 leading-relaxed">
+                      <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
                         {email.analysis.summary}
                       </p>
                       {email.analysis.scamAlert && (
-                        <div className="flex items-start gap-2 text-red-800 bg-red-50 border border-red-200 p-2 rounded">
+                        <div className="flex items-start gap-2 text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 p-2 rounded">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                           <span>{email.analysis.scamAlert}</span>
                         </div>
                       )}
-                      <div className="text-slate-800">
+                      <div className="text-slate-800 dark:text-slate-200">
                         <strong>
                           {uiLang === 'az' ? 'Növbəti addım: ' : 'Следующий шаг: '}
                         </strong>
@@ -393,7 +459,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleUseReplyDraft(email)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded hover:bg-slate-800"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-900 bg-slate-900 dark:bg-slate-100 rounded hover:bg-slate-800 dark:hover:bg-white"
                         >
                           <Mail className="w-3 h-3" />
                           <span>{copy.useReplyDraft}</span>
@@ -405,30 +471,153 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
               ))}
             </div>
           ) : (
-            <p className="text-sm text-slate-500">{copy.noInbox}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{copy.noInbox}</p>
           )}
         </section>
       </div>
 
       {/* Follow-up Tracker */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              {copy.followUpsTitle}
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">{copy.followUpRule}</p>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {copy.followUpsTitle}
+              </h2>
+              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                · {followUps.length}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{copy.followUpRule}</p>
           </div>
-          <span className="text-xs font-mono tabular-nums text-slate-500">
-            {followUps.length}
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Desktop Notification Permission & Status Control */}
+            {notificationPermission === 'default' && (
+              <button
+                type="button"
+                onClick={onEnableDesktopNotifications}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                <span>{alertCopy.desktopEnableBtn}</span>
+              </button>
+            )}
+
+            {notificationPermission === 'granted' && (
+              <div className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-md">
+                {desktopNotificationsEnabled ? (
+                  <BellRing className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                ) : (
+                  <BellOff className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                )}
+                <span className="text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  {desktopNotificationsEnabled
+                    ? alertCopy.desktopActiveLabel
+                    : alertCopy.desktopPausedLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onToggleDesktopNotifications(!desktopNotificationsEnabled)}
+                  className="font-semibold text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap"
+                >
+                  {desktopNotificationsEnabled
+                    ? alertCopy.desktopTogglePause
+                    : alertCopy.desktopToggleResume}
+                </button>
+                {desktopNotificationsEnabled && dueFollowUps.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onTestDesktopNotifications}
+                    className="font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 underline whitespace-nowrap"
+                  >
+                    {alertCopy.desktopTestBtn}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {notificationPermission === 'denied' && (
+              <span className="text-xs text-amber-800 dark:text-amber-300">
+                {alertCopy.desktopBlockedNote}
+              </span>
+            )}
+
+            {notificationPermission === 'unsupported' && (
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {alertCopy.desktopUnsupportedNote}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowAddFollowUp((prev) => !prev)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            >
+              <span>{alertCopy.addReminderBtn}</span>
+            </button>
+          </div>
         </div>
+
+        {showAddFollowUp && (
+          <form
+            onSubmit={handleCreateManualFollowUp}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 p-3.5 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-md items-center"
+          >
+            <input
+              type="text"
+              value={fuCompany}
+              onChange={(e) => setFuCompany(e.target.value)}
+              placeholder={alertCopy.addCompanyPlaceholder}
+              required
+              className="lg:col-span-3 px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+            />
+            <input
+              type="text"
+              value={fuRole}
+              onChange={(e) => setFuRole(e.target.value)}
+              placeholder={alertCopy.addRolePlaceholder}
+              required
+              className="lg:col-span-3 px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+            />
+            <input
+              type="email"
+              value={fuEmail}
+              onChange={(e) => setFuEmail(e.target.value)}
+              placeholder={alertCopy.addEmailPlaceholder}
+              className="lg:col-span-2 px-3 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+            />
+            <input
+              type="date"
+              value={fuDate}
+              onChange={(e) => setFuDate(e.target.value)}
+              aria-label={alertCopy.addDateLabel}
+              required
+              className="lg:col-span-2 px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+            />
+            <div className="lg:col-span-2 flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowAddFollowUp(false)}
+                className="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:underline whitespace-nowrap"
+              >
+                {alertCopy.cancelReminderBtn}
+              </button>
+              <button
+                type="submit"
+                className="px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded hover:bg-teal-800 dark:hover:bg-teal-500 whitespace-nowrap"
+              >
+                {alertCopy.saveReminderBtn}
+              </button>
+            </div>
+          </form>
+        )}
 
         {followUps.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs text-slate-500">
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
                   <th className="py-2 pr-4 font-semibold">
                     {uiLang === 'az' ? 'Şirkət' : 'Компания'}
                   </th>
@@ -449,47 +638,100 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {followUps.map((fu) => (
-                  <tr key={fu.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 pr-4 font-medium text-slate-900">
-                      {fu.company}
-                    </td>
-                    <td className="py-2.5 pr-4 text-slate-700">{fu.role}</td>
-                    <td className="py-2.5 pr-4 font-mono tabular-nums text-xs text-slate-500">
-                      {new Date(fu.appliedAt).toLocaleDateString()}
-                    </td>
-                    <td className="py-2.5 pr-4 font-mono tabular-nums text-xs text-slate-700">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-slate-400" />
-                        {new Date(fu.nextFollowUpDate).toLocaleDateString()}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pr-4 font-mono tabular-nums text-xs text-right text-slate-700">
-                      {fu.followUpsSent}/2
-                    </td>
-                    <td className="py-2.5 text-right">
-                      {fu.followUpsSent >= 2 ? (
-                        <span className="text-xs text-slate-500 font-mono">
-                          {copy.maxReached}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onPrepareFollowUpDraft(fu)}
-                          className="px-2.5 py-1 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 whitespace-nowrap"
-                        >
-                          {copy.prepareFollowUp}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {followUps.map((fu) => {
+                  const dueInfo = dueMap.get(fu.id);
+                  return (
+                    <tr
+                      key={fu.id}
+                      className={
+                        dueInfo
+                          ? 'bg-amber-50/70 dark:bg-amber-950/25 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      }
+                    >
+                      <td className="py-2.5 pr-4 font-medium text-slate-900 dark:text-slate-100">
+                        {fu.company}
+                      </td>
+                      <td className="py-2.5 pr-4 text-slate-700 dark:text-slate-300">{fu.role}</td>
+                      <td className="py-2.5 pr-4 font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
+                        {new Date(fu.appliedAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono tabular-nums text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {dueInfo ? (
+                            <BellRing className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+                          ) : (
+                            <Clock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                          )}
+                          <span
+                            className={
+                              dueInfo
+                                ? 'font-semibold text-amber-900 dark:text-amber-200'
+                                : 'text-slate-700 dark:text-slate-300'
+                            }
+                          >
+                            {new Date(fu.nextFollowUpDate).toLocaleDateString()}
+                          </span>
+                          {dueInfo && (
+                            <span className="font-sans font-medium text-amber-800 dark:text-amber-300">
+                              ·{' '}
+                              {dueInfo.isToday
+                                ? alertCopy.dueTodayLabel
+                                : `${dueInfo.daysOverdue} ${alertCopy.overdueSuffix}`}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono tabular-nums text-xs text-right text-slate-700 dark:text-slate-300">
+                        {fu.followUpsSent}/2
+                      </td>
+                      <td className="py-2.5 text-right">
+                        {fu.status === 'replied' ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-teal-800 dark:text-teal-300">
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{alertCopy.repliedStatusLabel}</span>
+                          </span>
+                        ) : fu.followUpsSent >= 2 || fu.status === 'closed' ? (
+                          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                            {copy.maxReached}
+                          </span>
+                        ) : (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {dueInfo && (
+                              <button
+                                type="button"
+                                onClick={() => onSnoozeFollowUp(fu)}
+                                className="px-2 py-1 text-xs font-medium text-amber-900 dark:text-amber-200 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded hover:bg-amber-100/70 dark:hover:bg-amber-900/40 whitespace-nowrap"
+                              >
+                                {alertCopy.snoozeBtn}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onMarkFollowUpReplied(fu)}
+                              className="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+                            >
+                              {alertCopy.markRepliedBtn}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onPrepareFollowUpDraft(fu)}
+                              className="px-2.5 py-1 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+                            >
+                              {copy.prepareFollowUp}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         ) : (
-          <p className="text-sm text-slate-500">{copy.noFollowUps}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{copy.noFollowUps}</p>
         )}
       </section>
     </div>
