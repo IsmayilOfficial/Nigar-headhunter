@@ -20,6 +20,7 @@ import {
   NotebookPen,
   Check,
   X,
+  BarChart3,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -201,6 +202,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [calendarTriggerVersion, setCalendarTriggerVersion] = useState(0);
   const [quickImportOpen, setQuickImportOpen] = useState(false);
   const [criteriaSavedNotice, setCriteriaSavedNotice] = useState(false);
+  const [showPipelineAnalytics, setShowPipelineAnalytics] = useState(false);
   const [expandedDetailsByUrl, setExpandedDetailsByUrl] = useState<
     Record<string, boolean>
   >({});
@@ -438,41 +440,6 @@ export const JobsView: React.FC<JobsViewProps> = ({
               <Link2 className="w-3.5 h-3.5" />
               <span>{copy.quickImport.triggerBtn}</span>
             </button>
-
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
-              <button
-                type="button"
-                onClick={() => {
-                  setJobsSubTab('pipeline');
-                  setViewMode('results');
-                }}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  jobsSubTab === 'pipeline' && viewMode === 'results'
-                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                {uiLang === 'az'
-                  ? `Axtarış (${jobs.length})`
-                  : `Поиск (${jobs.length})`}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setJobsSubTab('pipeline');
-                  setViewMode('saved');
-                }}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  jobsSubTab === 'pipeline' && viewMode === 'saved'
-                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                {uiLang === 'az'
-                  ? `Saxlanılan (${savedJobs.length})`
-                  : `Сохранённые (${savedJobs.length})`}
-              </button>
-            </div>
           </div>
         </div>
 
@@ -677,30 +644,6 @@ export const JobsView: React.FC<JobsViewProps> = ({
       {/* SUB-TAB 1: Search & Saved Pipeline */}
       {jobsSubTab === 'pipeline' && (
         <div role="tabpanel" aria-labelledby="jobs-subtab-pipeline" className="space-y-6">
-          <JobsPipelineSummaryCard
-            uiLang={uiLang}
-            savedJobs={savedJobs}
-            activeFilter={savedStatusFilter}
-            isSavedTabActive={viewMode === 'saved'}
-            onSelectStage={(stage) => {
-              if (viewMode === 'saved' && savedStatusFilter === stage) {
-                setSavedStatusFilter('all');
-              } else {
-                setViewMode('saved');
-                setSavedStatusFilter(stage);
-              }
-            }}
-          />
-
-          <CareerHealthScoreCard
-            uiLang={uiLang}
-            savedJobs={savedJobs}
-            followUps={followUps}
-            drafts={drafts}
-            scheduledCalendarEvents={scheduledCalendarEvents}
-            postInterviewDebriefs={postInterviewDebriefs}
-          />
-
           <form
             onSubmit={handleSearch}
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3"
@@ -829,6 +772,88 @@ export const JobsView: React.FC<JobsViewProps> = ({
           {summaryNote && viewMode === 'results' && (
             <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-300">
               {summaryNote}
+            </div>
+          )}
+
+          {/* Pipeline Sub-Toolbar: Results | Saved switch + Collapsible Analytics */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
+              <button
+                type="button"
+                data-testid="jobs-pipeline-mode-results"
+                onClick={() => setViewMode('results')}
+                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                  viewMode === 'results'
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                {uiLang === 'az'
+                  ? `Axtarış (${jobs.length})`
+                  : `Поиск (${jobs.length})`}
+              </button>
+              <button
+                type="button"
+                data-testid="jobs-pipeline-mode-saved"
+                onClick={() => setViewMode('saved')}
+                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                  viewMode === 'saved'
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                {uiLang === 'az'
+                  ? `Saxlanılan (${savedJobs.length})`
+                  : `Сохранённые (${savedJobs.length})`}
+              </button>
+            </div>
+
+            <button
+              id="jobs-toggle-analytics-btn"
+              type="button"
+              aria-expanded={showPipelineAnalytics}
+              onClick={() => setShowPipelineAnalytics((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              <span>
+                {showPipelineAnalytics
+                  ? copy.analyticsToggle.hide
+                  : copy.analyticsToggle.show}
+              </span>
+              {showPipelineAnalytics ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+
+          {showPipelineAnalytics && (
+            <div className="space-y-6">
+              <JobsPipelineSummaryCard
+                uiLang={uiLang}
+                savedJobs={savedJobs}
+                activeFilter={savedStatusFilter}
+                isSavedTabActive={viewMode === 'saved'}
+                onSelectStage={(stage) => {
+                  if (viewMode === 'saved' && savedStatusFilter === stage) {
+                    setSavedStatusFilter('all');
+                  } else {
+                    setViewMode('saved');
+                    setSavedStatusFilter(stage);
+                  }
+                }}
+              />
+
+              <CareerHealthScoreCard
+                uiLang={uiLang}
+                savedJobs={savedJobs}
+                followUps={followUps}
+                drafts={drafts}
+                scheduledCalendarEvents={scheduledCalendarEvents}
+                postInterviewDebriefs={postInterviewDebriefs}
+              />
             </div>
           )}
 

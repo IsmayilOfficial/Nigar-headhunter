@@ -336,9 +336,13 @@ export const UI_COPY = {
       },
       prepInterview: 'Müsahibəyə hazırlaş',
       subTabs: {
-        pipeline: 'Axtarış və Pipeline',
+        pipeline: 'Axtarış və Saxlanılan Pipeline',
         alerts: 'Bildirişlər və Təqvim',
-        salary: 'Maaş və Bazar',
+        salary: 'Maaş və Bazar İnsaytları',
+      },
+      analyticsToggle: {
+        show: 'Pipeline xülasəsi və sağlamlıq balı',
+        hide: 'Analitikanı gizlət',
       },
       jobDetails: {
         sectionToggle: 'Qeydlər və CV versiyası',
@@ -1442,9 +1446,13 @@ export const UI_COPY = {
       },
       prepInterview: 'Подготовка к интервью',
       subTabs: {
-        pipeline: 'Поиск и воронка',
+        pipeline: 'Поиск и сохранённая воронка',
         alerts: 'Уведомления и календарь',
-        salary: 'Зарплата и рынок',
+        salary: 'Зарплата и обзор рынка',
+      },
+      analyticsToggle: {
+        show: 'Сводка воронки и индекс здоровья',
+        hide: 'Скрыть аналитику',
       },
       jobDetails: {
         sectionToggle: 'Заметки и версия резюме',
