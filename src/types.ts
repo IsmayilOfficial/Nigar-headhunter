@@ -86,7 +86,9 @@ export type SavedJobApplicationStatus =
   | 'saved'
   | 'applied'
   | 'interviewing'
-  | 'offer';
+  | 'offer'
+  | 'rejected'
+  | 'withdrawn';
 
 export interface JobListing {
   id: string;
@@ -107,6 +109,10 @@ export interface JobListing {
   applicationStatus?: SavedJobApplicationStatus;
   savedAt?: string;
   statusUpdatedAt?: string;
+  notes?: string;
+  linkedDocId?: string;
+  linkedVersionId?: string;
+  linkedVersionLabel?: string;
 }
 
 export interface QuickImportJobResult {

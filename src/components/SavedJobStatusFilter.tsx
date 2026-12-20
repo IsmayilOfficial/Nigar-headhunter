@@ -12,7 +12,9 @@ export type SavedStatusFilterValue =
   | 'saved'
   | 'applied'
   | 'interviewing'
-  | 'offer';
+  | 'offer'
+  | 'rejected'
+  | 'withdrawn';
 
 interface SavedJobStatusFilterProps {
   uiLang: UiLanguage;
@@ -40,6 +42,9 @@ export const SavedJobStatusFilter: React.FC<SavedJobStatusFilterProps> = ({
     interviewing: savedJobs.filter((j) => j.applicationStatus === 'interviewing')
       .length,
     offer: savedJobs.filter((j) => j.applicationStatus === 'offer').length,
+    rejected: savedJobs.filter((j) => j.applicationStatus === 'rejected').length,
+    withdrawn: savedJobs.filter((j) => j.applicationStatus === 'withdrawn')
+      .length,
   };
 
   const options: Array<{ id: SavedStatusFilterValue; label: string; count: number }> = [
@@ -48,6 +53,8 @@ export const SavedJobStatusFilter: React.FC<SavedJobStatusFilterProps> = ({
     { id: 'applied', label: copy.applied, count: counts.applied },
     { id: 'interviewing', label: copy.interviewing, count: counts.interviewing },
     { id: 'offer', label: copy.offer, count: counts.offer },
+    { id: 'rejected', label: copy.rejected, count: counts.rejected },
+    { id: 'withdrawn', label: copy.withdrawn, count: counts.withdrawn },
   ];
 
   return (
@@ -55,7 +62,7 @@ export const SavedJobStatusFilter: React.FC<SavedJobStatusFilterProps> = ({
       id="saved-job-status-filter"
       className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
     >
-      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 shrink-0">
         <Filter className="w-3.5 h-3.5 text-teal-800 dark:text-teal-300 shrink-0" />
         <span>{copy.label}</span>
       </div>
@@ -71,8 +78,9 @@ export const SavedJobStatusFilter: React.FC<SavedJobStatusFilterProps> = ({
             <button
               key={opt.id}
               type="button"
+              data-testid={`saved-status-filter-${opt.id}`}
               onClick={() => onSelectFilter(opt.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+              className={`px-2.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                 active
                   ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -98,5 +106,7 @@ export function getSavedJobStatusLabel(
   if (status === 'applied') return copy.applied;
   if (status === 'interviewing') return copy.interviewing;
   if (status === 'offer') return copy.offer;
+  if (status === 'rejected') return copy.rejected;
+  if (status === 'withdrawn') return copy.withdrawn;
   return copy.saved;
 }

@@ -124,7 +124,9 @@ export const LocationOfferSalaryCard: React.FC<LocationOfferSalaryCardProps> = (
       if (status === 'offer') return 0;
       if (status === 'interviewing') return 1;
       if (status === 'applied') return 2;
-      return 3;
+      if (status === 'saved' || !status) return 3;
+      if (status === 'rejected') return 4;
+      return 5;
     };
     return [...savedJobs].sort(
       (a, b) => rank(a.applicationStatus) - rank(b.applicationStatus)

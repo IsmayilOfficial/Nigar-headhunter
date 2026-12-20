@@ -107,10 +107,21 @@ const JobListingSchema = z
     scamWarning: z.string().max(1000).optional(),
     saved: z.boolean().optional(),
     applicationStatus: z
-      .enum(['saved', 'applied', 'interviewing', 'offer'])
+      .enum([
+        'saved',
+        'applied',
+        'interviewing',
+        'offer',
+        'rejected',
+        'withdrawn',
+      ])
       .optional(),
     savedAt: z.string().max(64).optional(),
     statusUpdatedAt: z.string().max(64).optional(),
+    notes: z.string().max(4000).optional(),
+    linkedDocId: z.string().max(200).optional(),
+    linkedVersionId: z.string().max(200).optional(),
+    linkedVersionLabel: z.string().max(240).optional(),
   })
   .strict();
 
@@ -307,7 +318,14 @@ export const CareerGrowthInsightsBodySchema = z
             company: z.string().max(200),
             location: z.string().max(200).optional(),
             applicationStatus: z
-              .enum(['saved', 'applied', 'interviewing', 'offer'])
+              .enum([
+                'saved',
+                'applied',
+                'interviewing',
+                'offer',
+                'rejected',
+                'withdrawn',
+              ])
               .optional(),
             requirements: z.array(z.string().max(400)).max(15).optional(),
             missingGaps: z.array(z.string().max(300)).max(10).optional(),

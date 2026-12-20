@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Search,
   ExternalLink,
@@ -14,11 +14,18 @@ import {
   FileSignature,
   Link2,
   BookmarkCheck,
+  Bell,
+  ChevronDown,
+  ChevronUp,
+  NotebookPen,
+  Check,
+  X,
 } from 'lucide-react';
 import type {
   CandidateProfile,
   EmailDraft,
   FollowUpRecord,
+  GeneratedDocument,
   JobAlertSettings,
   JobListing,
   PostInterviewDebriefEntry,
@@ -33,7 +40,7 @@ import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
 import { recordDailyActivity } from '../lib/activityStreak.ts';
 import { MarketSalaryInsightsCard } from './MarketSalaryInsightsCard.tsx';
-import { JobAlertsCard } from './JobAlertsCard.tsx';
+import { UnifiedJobAlertsCard } from './UnifiedJobAlertsCard.tsx';
 import { JobSalaryComparePanel } from './JobSalaryComparePanel.tsx';
 import { JobNegotiationScriptPanel } from './JobNegotiationScriptPanel.tsx';
 import { SalaryTrendsD3Chart } from './SalaryTrendsD3Chart.tsx';
@@ -47,12 +54,14 @@ import { JobsPipelineSummaryCard } from './JobsPipelineSummaryCard.tsx';
 import { LocationOfferSalaryCard } from './LocationOfferSalaryCard.tsx';
 import { CareerHealthScoreCard } from './CareerHealthScoreCard.tsx';
 import { AddSavedJobModal } from './AddSavedJobModal.tsx';
-import { JobMatchMonitorCard } from './JobMatchMonitorCard.tsx';
 import type { DesktopNotificationPermission } from '../lib/followUpNotifications.ts';
+
+type JobsSubTab = 'pipeline' | 'alerts' | 'salary';
 
 interface JobsViewProps {
   uiLang: UiLanguage;
   profile: CandidateProfile;
+  documents?: GeneratedDocument[];
   jobs: JobListing[];
   savedJobs: JobListing[];
   followUps?: FollowUpRecord[];
@@ -64,6 +73,15 @@ interface JobsViewProps {
   onUpdateSavedJobStatus: (
     sourceUrl: string,
     status: SavedJobApplicationStatus
+  ) => void;
+  onUpdateSavedJobDetails?: (
+    sourceUrl: string,
+    patch: Partial<
+      Pick<
+        JobListing,
+        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel'
+      >
+    >
   ) => void;
   onTailorCvForJob: (job: JobListing) => void;
   onDraftEmailForJob: (job: JobListing) => void;
@@ -97,7 +115,6 @@ function extractNumericFromListing(salaryText?: string): number | null {
   const kMatch = normalized.match(/(\d+(?:\.\d+)?)\s*k/i);
   if (kMatch) {
     const val = Math.round(Number(kMatch[1]) * 1000);
-    // Remotive salaries are often annual USD when > 20000
     return val > 15000 ? Math.round(val / 12) : val;
   }
   const numMatch = normalized.match(/\d{3,6}/);
@@ -106,9 +123,19 @@ function extractNumericFromListing(salaryText?: string): number | null {
   return num > 15000 ? Math.round(num / 12) : num;
 }
 
+function getStatusTextClass(status: SavedJobApplicationStatus): string {
+  if (status === 'offer') return 'text-teal-800 dark:text-teal-400';
+  if (status === 'interviewing') return 'text-amber-700 dark:text-amber-400';
+  if (status === 'applied') return 'text-sky-700 dark:text-sky-400';
+  if (status === 'rejected') return 'text-rose-700 dark:text-rose-400';
+  if (status === 'withdrawn') return 'text-slate-500 dark:text-slate-400';
+  return 'text-slate-700 dark:text-slate-300';
+}
+
 export const JobsView: React.FC<JobsViewProps> = ({
   uiLang,
   profile,
+  documents = [],
   jobs,
   savedJobs,
   followUps = [],
@@ -118,6 +145,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   onToggleSaveJob,
   onAddSavedJob,
   onUpdateSavedJobStatus,
+  onUpdateSavedJobDetails,
   onTailorCvForJob,
   onDraftEmailForJob,
   onPrepInterviewForJob,
@@ -138,6 +166,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   onCheckJobMatchesNow,
 }) => {
   const copy = UI_COPY[uiLang].jobs;
+  const [jobsSubTab, setJobsSubTab] = useState<JobsSubTab>('pipeline');
   const [query, setQuery] = useState(profile.targetRole || '');
   const [location, setLocation] = useState(profile.location || 'Bakı, Azərbaycan');
   const [minSalary, setMinSalary] = useState(() =>
@@ -172,28 +201,80 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [calendarTriggerVersion, setCalendarTriggerVersion] = useState(0);
   const [quickImportOpen, setQuickImportOpen] = useState(false);
   const [criteriaSavedNotice, setCriteriaSavedNotice] = useState(false);
+  const [expandedDetailsByUrl, setExpandedDetailsByUrl] = useState<
+    Record<string, boolean>
+  >({});
+  const [noteDraftByUrl, setNoteDraftByUrl] = useState<Record<string, string>>(
+    {}
+  );
+  const [savedNoteFlashByUrl, setSavedNoteFlashByUrl] = useState<
+    Record<string, boolean>
+  >({});
 
   const combinedAvailableJobs = Array.from(
     new Map([...jobs, ...savedJobs].map((j) => [j.sourceUrl, j])).values()
   );
 
+  const cvVersionOptions = useMemo(() => {
+    const options: Array<{
+      value: string;
+      docId: string;
+      versionId: string;
+      label: string;
+    }> = [];
+
+    for (const doc of documents) {
+      const versions =
+        Array.isArray(doc.versions) && doc.versions.length > 0
+          ? [...doc.versions].sort((a, b) => b.versionNumber - a.versionNumber)
+          : [];
+      if (versions.length > 0) {
+        for (const ver of versions) {
+          const suffix = ver.label ? ` · ${ver.label}` : '';
+          const label = `${doc.title} — v${ver.versionNumber}${suffix}`;
+          options.push({
+            value: `${doc.id}::${ver.id}`,
+            docId: doc.id,
+            versionId: ver.id,
+            label,
+          });
+        }
+      } else {
+        const fallbackId = doc.activeVersionId || `${doc.id}_v1`;
+        options.push({
+          value: `${doc.id}::${fallbackId}`,
+          docId: doc.id,
+          versionId: fallbackId,
+          label: `${doc.title} — v1`,
+        });
+      }
+    }
+
+    return options;
+  }, [documents]);
+
+  const scrollToSectionAfterTabSwitch = (elementId: string) => {
+    window.setTimeout(() => {
+      const el = document.getElementById(elementId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }, 60);
+  };
+
   const handleOpenJobSalaryTrends = (job: JobListing) => {
     recordDailyActivity('job');
     setSelectedTrendJob(job);
     setTrendTriggerVersion((v) => v + 1);
-    const el = document.getElementById('salary-trends-d3-section');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
+    setJobsSubTab('salary');
+    scrollToSectionAfterTabSwitch('salary-trends-d3-section');
   };
 
   const handleScheduleJobInCalendar = (job: JobListing) => {
     setCalendarTriggerJob(job);
     setCalendarTriggerVersion((v) => v + 1);
-    const el = document.getElementById('calendar-scheduler-section');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
+    setJobsSubTab('alerts');
+    scrollToSectionAfterTabSwitch('calendar-scheduler-section');
   };
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -202,6 +283,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
     recordDailyActivity('job');
     setSearching(true);
     setError('');
+    setJobsSubTab('pipeline');
     setViewMode('results');
     const parsedMin = Number(minSalary);
     try {
@@ -215,7 +297,8 @@ export const JobsView: React.FC<JobsViewProps> = ({
         body: {
           query: query.trim(),
           location: location.trim(),
-          minSalary: Number.isFinite(parsedMin) && parsedMin > 0 ? parsedMin : undefined,
+          minSalary:
+            Number.isFinite(parsedMin) && parsedMin > 0 ? parsedMin : undefined,
           salaryCurrency,
           profile,
           uiLang,
@@ -244,6 +327,36 @@ export const JobsView: React.FC<JobsViewProps> = ({
     });
     setCriteriaSavedNotice(true);
     window.setTimeout(() => setCriteriaSavedNotice(false), 3500);
+  };
+
+  const handleSaveNote = (sourceUrl: string, currentValue: string) => {
+    if (!onUpdateSavedJobDetails) return;
+    onUpdateSavedJobDetails(sourceUrl, {
+      notes: currentValue.slice(0, 4000),
+    });
+    setSavedNoteFlashByUrl((prev) => ({ ...prev, [sourceUrl]: true }));
+    window.setTimeout(() => {
+      setSavedNoteFlashByUrl((prev) => ({ ...prev, [sourceUrl]: false }));
+    }, 2000);
+  };
+
+  const handleLinkedCvChange = (sourceUrl: string, rawValue: string) => {
+    if (!onUpdateSavedJobDetails) return;
+    if (!rawValue) {
+      onUpdateSavedJobDetails(sourceUrl, {
+        linkedDocId: undefined,
+        linkedVersionId: undefined,
+        linkedVersionLabel: undefined,
+      });
+      return;
+    }
+    const picked = cvVersionOptions.find((opt) => opt.value === rawValue);
+    if (!picked) return;
+    onUpdateSavedJobDetails(sourceUrl, {
+      linkedDocId: picked.docId,
+      linkedVersionId: picked.versionId,
+      linkedVersionLabel: picked.label,
+    });
   };
 
   const parsedMinFilter = Number(minSalary);
@@ -296,6 +409,9 @@ export const JobsView: React.FC<JobsViewProps> = ({
       ? Number(((offerStageCount / totalSavedCount) * 100).toFixed(2))
       : 0;
 
+  const activeAlertsCount =
+    (jobAlerts.desktopMonitorEnabled ? 1 : 0) + (jobAlerts.enabled ? 1 : 0);
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       <header
@@ -326,20 +442,28 @@ export const JobsView: React.FC<JobsViewProps> = ({
             <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
               <button
                 type="button"
-                onClick={() => setViewMode('results')}
+                onClick={() => {
+                  setJobsSubTab('pipeline');
+                  setViewMode('results');
+                }}
                 className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  viewMode === 'results'
+                  jobsSubTab === 'pipeline' && viewMode === 'results'
                     ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
-                {uiLang === 'az' ? `Axtarış (${jobs.length})` : `Поиск (${jobs.length})`}
+                {uiLang === 'az'
+                  ? `Axtarış (${jobs.length})`
+                  : `Поиск (${jobs.length})`}
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode('saved')}
+                onClick={() => {
+                  setJobsSubTab('pipeline');
+                  setViewMode('saved');
+                }}
                 className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  viewMode === 'saved'
+                  jobsSubTab === 'pipeline' && viewMode === 'saved'
                     ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
@@ -369,7 +493,10 @@ export const JobsView: React.FC<JobsViewProps> = ({
                 {advancedStageCount}/{totalSavedCount}{' '}
                 {copy.headerSuccessRate.ofSavedSuffix}
               </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+              <span
+                aria-hidden="true"
+                className="text-slate-300 dark:text-slate-700"
+              >
                 ·
               </span>
               <strong
@@ -421,7 +548,11 @@ export const JobsView: React.FC<JobsViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (viewMode === 'saved' && savedStatusFilter === 'interviewing') {
+                  setJobsSubTab('pipeline');
+                  if (
+                    viewMode === 'saved' &&
+                    savedStatusFilter === 'interviewing'
+                  ) {
                     setSavedStatusFilter('all');
                   } else {
                     setViewMode('saved');
@@ -440,13 +571,17 @@ export const JobsView: React.FC<JobsViewProps> = ({
                 </span>
               </button>
 
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+              <span
+                aria-hidden="true"
+                className="text-slate-300 dark:text-slate-700"
+              >
                 ·
               </span>
 
               <button
                 type="button"
                 onClick={() => {
+                  setJobsSubTab('pipeline');
                   if (viewMode === 'saved' && savedStatusFilter === 'offer') {
                     setSavedStatusFilter('all');
                   } else {
@@ -474,561 +609,799 @@ export const JobsView: React.FC<JobsViewProps> = ({
             )}
           </div>
         </div>
+
+        {/* 3 Clean Jobs Sub-Tabs */}
+        <div
+          role="tablist"
+          aria-label={copy.pageTitle}
+          className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md overflow-x-auto max-w-full"
+        >
+          <button
+            id="jobs-subtab-pipeline"
+            type="button"
+            role="tab"
+            aria-selected={jobsSubTab === 'pipeline'}
+            onClick={() => setJobsSubTab('pipeline')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+              jobsSubTab === 'pipeline'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.pipeline}</span>
+            <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
+              {savedJobs.length}
+            </span>
+          </button>
+
+          <button
+            id="jobs-subtab-alerts"
+            type="button"
+            role="tab"
+            aria-selected={jobsSubTab === 'alerts'}
+            onClick={() => setJobsSubTab('alerts')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+              jobsSubTab === 'alerts'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.alerts}</span>
+            {(activeAlertsCount > 0 || scheduledCalendarEvents.length > 0) && (
+              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                {activeAlertsCount + scheduledCalendarEvents.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            id="jobs-subtab-salary"
+            type="button"
+            role="tab"
+            aria-selected={jobsSubTab === 'salary'}
+            onClick={() => setJobsSubTab('salary')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+              jobsSubTab === 'salary'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <LineChart className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.salary}</span>
+          </button>
+        </div>
       </header>
 
-      {/* Summary Cards + D3 Donut Chart for Saved Job Stages */}
-      <JobsPipelineSummaryCard
-        uiLang={uiLang}
-        savedJobs={savedJobs}
-        activeFilter={savedStatusFilter}
-        isSavedTabActive={viewMode === 'saved'}
-        onSelectStage={(stage) => {
-          if (viewMode === 'saved' && savedStatusFilter === stage) {
-            setSavedStatusFilter('all');
-          } else {
-            setViewMode('saved');
-            setSavedStatusFilter(stage);
-          }
-        }}
-      />
-
-      {/* Career Health Score & Application/Interview Trend Dashboard */}
-      <CareerHealthScoreCard
-        uiLang={uiLang}
-        savedJobs={savedJobs}
-        followUps={followUps}
-        drafts={drafts}
-        scheduledCalendarEvents={scheduledCalendarEvents}
-        postInterviewDebriefs={postInterviewDebriefs}
-      />
-
-      {/* Search Form with Minimum Salary Filter */}
-      <form
-        onSubmit={handleSearch}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3"
-      >
-        <div className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={copy.queryPlaceholder}
-            className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+      {/* SUB-TAB 1: Search & Saved Pipeline */}
+      {jobsSubTab === 'pipeline' && (
+        <div role="tabpanel" aria-labelledby="jobs-subtab-pipeline" className="space-y-6">
+          <JobsPipelineSummaryCard
+            uiLang={uiLang}
+            savedJobs={savedJobs}
+            activeFilter={savedStatusFilter}
+            isSavedTabActive={viewMode === 'saved'}
+            onSelectStage={(stage) => {
+              if (viewMode === 'saved' && savedStatusFilter === stage) {
+                setSavedStatusFilter('all');
+              } else {
+                setViewMode('saved');
+                setSavedStatusFilter(stage);
+              }
+            }}
           />
-          <input
-            type="text"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder={copy.locationPlaceholder}
-            className="sm:w-56 px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+
+          <CareerHealthScoreCard
+            uiLang={uiLang}
+            savedJobs={savedJobs}
+            followUps={followUps}
+            drafts={drafts}
+            scheduledCalendarEvents={scheduledCalendarEvents}
+            postInterviewDebriefs={postInterviewDebriefs}
           />
-          <button
-            type="submit"
-            disabled={searching || !query.trim()}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap shrink-0"
-          >
-            <Search className="w-4 h-4" />
-            <span>{searching ? copy.searching : copy.searchBtn}</span>
-          </button>
-          <button
-            id="save-search-criteria-btn"
-            type="button"
-            disabled={!query.trim()}
-            onClick={handleSaveSearchCriteria}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
-          >
-            <BookmarkCheck className="w-3.5 h-3.5" />
-            <span>{copy.saveCriteriaBtn}</span>
-          </button>
-        </div>
 
-        {criteriaSavedNotice && (
-          <div
-            data-testid="search-criteria-saved-notice"
-            className="px-3 py-2 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded-md text-xs text-teal-900 dark:text-teal-200"
+          <form
+            onSubmit={handleSearch}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3"
           >
-            {copy.criteriaSavedNotice}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="flex flex-wrap items-center gap-2">
-            <label
-              htmlFor="min-salary-input"
-              className="text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
-            >
-              {copy.minSalaryLabel}:
-            </label>
-            <div className="flex items-center">
+            <div className="flex flex-col sm:flex-row gap-3">
               <input
-                id="min-salary-input"
-                type="number"
-                min={0}
-                step={100}
-                value={minSalary}
-                onChange={(e) => setMinSalary(e.target.value)}
-                placeholder={copy.minSalaryPlaceholder}
-                className="w-28 px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-l-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={copy.queryPlaceholder}
+                className="flex-1 px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
-              <select
-                value={salaryCurrency}
-                onChange={(e) =>
-                  setSalaryCurrency(e.target.value === 'USD' ? 'USD' : 'AZN')
-                }
-                aria-label="Salary currency"
-                className="px-2 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-l-0 border-slate-300 dark:border-slate-700 rounded-r-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+              <input
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder={copy.locationPlaceholder}
+                className="sm:w-56 px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+              />
+              <button
+                type="submit"
+                disabled={searching || !query.trim()}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap shrink-0"
               >
-                <option value="AZN">AZN</option>
-                <option value="USD">USD</option>
-              </select>
+                <Search className="w-4 h-4" />
+                <span>{searching ? copy.searching : copy.searchBtn}</span>
+              </button>
+              <button
+                id="save-search-criteria-btn"
+                type="button"
+                disabled={!query.trim()}
+                onClick={handleSaveSearchCriteria}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <BookmarkCheck className="w-3.5 h-3.5" />
+                <span>{copy.saveCriteriaBtn}</span>
+              </button>
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
-              {[
-                { label: copy.anySalary, val: '' },
-                { label: '1,000+', val: '1000' },
-                { label: '1,500+', val: '1500' },
-                { label: '2,500+', val: '2500' },
-                { label: '4,000+', val: '4000' },
-              ].map((preset) => {
-                const active = minSalary === preset.val;
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => setMinSalary(preset.val)}
-                    className={`px-2.5 py-1 text-xs font-medium font-mono tabular-nums rounded transition-colors whitespace-nowrap ${
-                      active
-                        ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={onlyDisclosedSalary}
-              onChange={(e) => setOnlyDisclosedSalary(e.target.checked)}
-              className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-teal-700 focus:ring-teal-700"
-            />
-            <span>{copy.onlyDisclosedSalary}</span>
-          </label>
-        </div>
-      </form>
-
-      {/* Automated Job Match Alerts Monitor (Periodic Criteria Polling + Desktop Notification) */}
-      <JobMatchMonitorCard
-        uiLang={uiLang}
-        profile={profile}
-        jobAlerts={jobAlerts}
-        savedJobs={savedJobs}
-        currentSearchQuery={query}
-        currentSearchLocation={location}
-        currentSearchMinSalary={
-          Number.isFinite(parsedMinFilter) && parsedMinFilter > 0
-            ? parsedMinFilter
-            : undefined
-        }
-        currentSearchCurrency={salaryCurrency}
-        isSignedIn={isSignedIn}
-        notificationPermission={notificationPermission}
-        checking={monitorChecking}
-        statusMessage={monitorStatusMessage}
-        statusKind={monitorStatusKind}
-        onRequestNotificationPermission={() => {
-          if (onRequestNotificationPermission) {
-            return onRequestNotificationPermission();
-          }
-        }}
-        onUpdateJobAlerts={onUpdateJobAlerts}
-        onCheckNow={() => {
-          if (onCheckJobMatchesNow) {
-            return onCheckJobMatchesNow();
-          }
-        }}
-        onToggleSaveJob={onToggleSaveJob}
-      />
-
-      {/* Email Notifications for Matching Roles */}
-      <JobAlertsCard
-        uiLang={uiLang}
-        profile={profile}
-        jobAlerts={jobAlerts}
-        gmailToken={gmailToken}
-        gmailEmail={gmailEmail}
-        onGoogleSignIn={onGoogleSignIn}
-        onUpdateJobAlerts={onUpdateJobAlerts}
-        onJobsDiscovered={onJobsFound}
-      />
-
-      {/* Google Calendar Follow-ups & Interview Prep Scheduler */}
-      <CalendarSchedulerCard
-        uiLang={uiLang}
-        savedJobs={savedJobs}
-        gmailToken={gmailToken}
-        scheduledEvents={scheduledCalendarEvents}
-        onGoogleSignIn={onGoogleSignIn}
-        onAddScheduledEvents={onAddScheduledEvents}
-        onRemoveScheduledEvent={onRemoveScheduledEvent}
-        quickTriggerJob={calendarTriggerJob}
-        quickTriggerVersion={calendarTriggerVersion}
-      />
-
-      {/* Search-Grounded Average Market Salary by Role & Location + Offer Evaluator */}
-      <LocationOfferSalaryCard
-        uiLang={uiLang}
-        defaultRole={query || profile.targetRole}
-        defaultLocation={location || profile.location}
-        yearsOfExperience={profile.yearsOfExperience}
-        defaultCurrency={salaryCurrency}
-        savedJobs={savedJobs}
-      />
-
-      {/* Salary Benchmarking (Role, Location & Industry Data) */}
-      <MarketSalaryInsightsCard
-        uiLang={uiLang}
-        defaultRole={query || profile.targetRole}
-        defaultLocation={location || profile.location}
-        defaultIndustry={profile.industry}
-        defaultCurrency={salaryCurrency}
-      />
-
-      {/* D3 Salary Trends Chart (Role + Selected Job Industry & Location) */}
-      <SalaryTrendsD3Chart
-        uiLang={uiLang}
-        profile={profile}
-        availableJobs={combinedAvailableJobs}
-        selectedJob={selectedTrendJob}
-        onSelectJob={setSelectedTrendJob}
-        defaultCurrency={salaryCurrency}
-        autoTriggerVersion={trendTriggerVersion}
-        onTrendDataChange={setCurrentTrendData}
-      />
-
-      {error && (
-        <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg text-sm text-red-800 dark:text-red-300">
-          {error}
-        </div>
-      )}
-
-      {summaryNote && viewMode === 'results' && (
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-300">
-          {summaryNote}
-        </div>
-      )}
-
-      {/* Saved Jobs Status Filter (All Saved, Applied, Interviewing, Offer) */}
-      {(viewMode === 'saved' || savedJobs.length > 0) && (
-        <SavedJobStatusFilter
-          uiLang={uiLang}
-          savedJobs={savedJobs}
-          activeFilter={savedStatusFilter}
-          isSavedTabActive={viewMode === 'saved'}
-          onSelectFilter={(nextFilter) => {
-            setViewMode('saved');
-            setSavedStatusFilter(nextFilter);
-          }}
-        />
-      )}
-
-      {/* Results List */}
-      {displayedJobs.length > 0 ? (
-        <div className="space-y-4">
-          {displayedJobs.map((job) => {
-            const savedRecord = savedJobs.find(
-              (s) => s.sourceUrl === job.sourceUrl
-            );
-            const isSaved = Boolean(savedRecord);
-            const currentSavedStatus: SavedJobApplicationStatus =
-              savedRecord?.applicationStatus || job.applicationStatus || 'saved';
-            const fitText = copy.fitLabels[job.fitLevel];
-            const fitColor =
-              job.fitLevel === 'strong'
-                ? 'text-teal-800 dark:text-teal-400'
-                : job.fitLevel === 'good'
-                ? 'text-slate-700 dark:text-slate-300'
-                : 'text-amber-700 dark:text-amber-400';
-
-            return (
-              <article
-                key={job.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4"
+            {criteriaSavedNotice && (
+              <div
+                data-testid="search-criteria-saved-notice"
+                className="px-3 py-2 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded-md text-xs text-teal-900 dark:text-teal-200"
               >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                      {job.title}
-                    </h2>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      <span className="font-semibold text-slate-700 dark:text-slate-200">
-                        {job.company}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{job.location}</span>
-                      {job.salary && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {job.salary}
-                          </span>
-                        </>
-                      )}
-                      <span aria-hidden="true">·</span>
-                      <span>{job.sourceName}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className={`font-semibold ${fitColor}`}>{fitText}</span>
-                      {isSaved && currentSavedStatus !== 'saved' && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-semibold text-teal-800 dark:text-teal-400">
-                            {getSavedJobStatusLabel(currentSavedStatus, uiLang)}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
+                {copy.criteriaSavedNotice}
+              </div>
+            )}
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {isSaved && (
-                      <select
-                        value={currentSavedStatus}
-                        onChange={(e) =>
-                          onUpdateSavedJobStatus(
-                            job.sourceUrl,
-                            e.target.value as SavedJobApplicationStatus
-                          )
-                        }
-                        aria-label={copy.statusFilter.statusSelectAria}
-                        className="px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
-                      >
-                        <option value="saved">{copy.statusFilter.saved}</option>
-                        <option value="applied">{copy.statusFilter.applied}</option>
-                        <option value="interviewing">
-                          {copy.statusFilter.interviewing}
-                        </option>
-                        <option value="offer">{copy.statusFilter.offer}</option>
-                      </select>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onToggleSaveJob(job)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border rounded-md transition-colors whitespace-nowrap ${
-                        isSaved
-                          ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <Bookmark className="w-3.5 h-3.5" />
-                      <span>{isSaved ? copy.savedJob : copy.saveJob}</span>
-                    </button>
-                    <a
-                      href={job.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
-                    >
-                      <span>{copy.openSource}</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  </div>
-                </div>
-
-                {job.scamWarning && (
-                  <div className="flex items-start gap-2.5 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-md text-xs text-red-900 dark:text-red-300">
-                    <AlertTriangle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
-                    <div>
-                      <strong className="font-semibold">
-                        {copy.scamWarningTitle}:{' '}
-                      </strong>
-                      <span>{job.scamWarning}</span>
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-sm">
-                  <div>
-                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      {copy.whyFits}
-                    </div>
-                    <p className="text-slate-800 dark:text-slate-200 text-sm leading-relaxed">
-                      {job.whyItFits}
-                    </p>
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      {copy.missingGaps}
-                    </div>
-                    {job.missingGaps.length > 0 ? (
-                      <ul className="list-disc list-inside text-sm text-slate-700 dark:text-slate-300 space-y-1">
-                        {job.missingGaps.map((g, i) => (
-                          <li key={i}>{g}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-sm text-slate-500 dark:text-slate-400">—</p>
-                    )}
-                  </div>
-                </div>
-
-                {job.requirements && job.requirements.length > 0 && (
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
-                      {copy.requirementsLabel}
-                    </div>
-                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 list-disc list-inside text-xs text-slate-700 dark:text-slate-300">
-                      {job.requirements.map((reqItem, idx) => (
-                        <li key={idx}>{reqItem}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => onTailorCvForJob(job)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>{copy.tailorCv}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDraftEmailForJob(job)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-900 bg-slate-900 dark:bg-slate-100 rounded-md hover:bg-slate-800 dark:hover:bg-white whitespace-nowrap"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>{copy.draftEmail}</span>
-                  </button>
-                  {onPrepInterviewForJob && (
-                    <button
-                      type="button"
-                      onClick={() => onPrepInterviewForJob(job)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
-                    >
-                      <Award className="w-3.5 h-3.5" />
-                      <span>{copy.prepInterview}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCompareJobId((prev) => (prev === job.id ? null : job.id))
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  htmlFor="min-salary-input"
+                  className="text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
+                >
+                  {copy.minSalaryLabel}:
+                </label>
+                <div className="flex items-center">
+                  <input
+                    id="min-salary-input"
+                    type="number"
+                    min={0}
+                    step={100}
+                    value={minSalary}
+                    onChange={(e) => setMinSalary(e.target.value)}
+                    placeholder={copy.minSalaryPlaceholder}
+                    className="w-28 px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-l-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                  />
+                  <select
+                    value={salaryCurrency}
+                    onChange={(e) =>
+                      setSalaryCurrency(e.target.value === 'USD' ? 'USD' : 'AZN')
                     }
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap ${
-                      compareJobId === job.id
-                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-                    }`}
+                    aria-label="Salary currency"
+                    className="px-2 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-l-0 border-slate-300 dark:border-slate-700 rounded-r-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
                   >
-                    <Scale className="w-3.5 h-3.5" />
-                    <span>{copy.salaryCompare.btnLabel}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenJobSalaryTrends(job)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap ${
-                      selectedTrendJob?.id === job.id
-                        ? 'bg-teal-700 dark:bg-teal-600 text-white border-teal-700 dark:border-teal-600'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-                    }`}
+                    <option value="AZN">AZN</option>
+                    <option value="USD">USD</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
+                  {[
+                    { label: copy.anySalary, val: '' },
+                    { label: '1,000+', val: '1000' },
+                    { label: '1,500+', val: '1500' },
+                    { label: '2,500+', val: '2500' },
+                    { label: '4,000+', val: '4000' },
+                  ].map((preset) => {
+                    const active = minSalary === preset.val;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setMinSalary(preset.val)}
+                        className={`px-2.5 py-1 text-xs font-medium font-mono tabular-nums rounded transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={onlyDisclosedSalary}
+                  onChange={(e) => setOnlyDisclosedSalary(e.target.checked)}
+                  className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-teal-700 focus:ring-teal-700"
+                />
+                <span>{copy.onlyDisclosedSalary}</span>
+              </label>
+            </div>
+          </form>
+
+          {error && (
+            <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg text-sm text-red-800 dark:text-red-300">
+              {error}
+            </div>
+          )}
+
+          {summaryNote && viewMode === 'results' && (
+            <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-300">
+              {summaryNote}
+            </div>
+          )}
+
+          {(viewMode === 'saved' || savedJobs.length > 0) && (
+            <SavedJobStatusFilter
+              uiLang={uiLang}
+              savedJobs={savedJobs}
+              activeFilter={savedStatusFilter}
+              isSavedTabActive={viewMode === 'saved'}
+              onSelectFilter={(nextFilter) => {
+                setViewMode('saved');
+                setSavedStatusFilter(nextFilter);
+              }}
+            />
+          )}
+
+          {displayedJobs.length > 0 ? (
+            <div className="space-y-4">
+              {displayedJobs.map((job) => {
+                const savedRecord = savedJobs.find(
+                  (s) => s.sourceUrl === job.sourceUrl
+                );
+                const isSaved = Boolean(savedRecord);
+                const currentSavedStatus: SavedJobApplicationStatus =
+                  savedRecord?.applicationStatus ||
+                  job.applicationStatus ||
+                  'saved';
+                const currentNotes =
+                  noteDraftByUrl[job.sourceUrl] ?? savedRecord?.notes ?? '';
+                const hasSavedDetails = Boolean(
+                  savedRecord?.notes?.trim() || savedRecord?.linkedVersionLabel
+                );
+                const isDetailsOpen =
+                  expandedDetailsByUrl[job.sourceUrl] ?? hasSavedDetails;
+                const linkedSelectValue =
+                  savedRecord?.linkedDocId && savedRecord?.linkedVersionId
+                    ? `${savedRecord.linkedDocId}::${savedRecord.linkedVersionId}`
+                    : '';
+                const fitText = copy.fitLabels[job.fitLevel];
+                const fitColor =
+                  job.fitLevel === 'strong'
+                    ? 'text-teal-800 dark:text-teal-400'
+                    : job.fitLevel === 'good'
+                    ? 'text-slate-700 dark:text-slate-300'
+                    : 'text-amber-700 dark:text-amber-400';
+
+                return (
+                  <article
+                    key={job.id}
+                    data-testid="job-card"
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4"
                   >
-                    <LineChart className="w-3.5 h-3.5" />
-                    <span>{copy.salaryTrends.btnLabel}</span>
-                  </button>
-                  {isSaved && (
-                    <>
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                          {job.title}
+                        </h2>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200">
+                            {job.company}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{job.location}</span>
+                          {job.salary && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                {job.salary}
+                              </span>
+                            </>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          <span>{job.sourceName}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className={`font-semibold ${fitColor}`}>
+                            {fitText}
+                          </span>
+                          {isSaved && currentSavedStatus !== 'saved' && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={`font-semibold ${getStatusTextClass(
+                                  currentSavedStatus
+                                )}`}
+                              >
+                                {getSavedJobStatusLabel(
+                                  currentSavedStatus,
+                                  uiLang
+                                )}
+                              </span>
+                            </>
+                          )}
+                          {isSaved && savedRecord?.linkedVersionLabel && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                data-testid="job-linked-cv-meta"
+                                className="font-medium text-teal-800 dark:text-teal-300"
+                              >
+                                {copy.jobDetails.linkedBadgePrefix}:{' '}
+                                {savedRecord.linkedVersionLabel}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {isSaved && (
+                          <select
+                            data-testid="job-status-select"
+                            value={currentSavedStatus}
+                            onChange={(e) =>
+                              onUpdateSavedJobStatus(
+                                job.sourceUrl,
+                                e.target.value as SavedJobApplicationStatus
+                              )
+                            }
+                            aria-label={copy.statusFilter.statusSelectAria}
+                            className="px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                          >
+                            <option value="saved">
+                              {copy.statusFilter.saved}
+                            </option>
+                            <option value="applied">
+                              {copy.statusFilter.applied}
+                            </option>
+                            <option value="interviewing">
+                              {copy.statusFilter.interviewing}
+                            </option>
+                            <option value="offer">
+                              {copy.statusFilter.offer}
+                            </option>
+                            <option value="rejected">
+                              {copy.statusFilter.rejected}
+                            </option>
+                            <option value="withdrawn">
+                              {copy.statusFilter.withdrawn}
+                            </option>
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onToggleSaveJob(job)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border rounded-md transition-colors whitespace-nowrap ${
+                            isSaved
+                              ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <Bookmark className="w-3.5 h-3.5" />
+                          <span>{isSaved ? copy.savedJob : copy.saveJob}</span>
+                        </button>
+                        <a
+                          href={job.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+                        >
+                          <span>{copy.openSource}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </div>
+
+                    {job.scamWarning && (
+                      <div className="flex items-start gap-2.5 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-md text-xs text-red-900 dark:text-red-300">
+                        <AlertTriangle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
+                        <div>
+                          <strong className="font-semibold">
+                            {copy.scamWarningTitle}:{' '}
+                          </strong>
+                          <span>{job.scamWarning}</span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-sm">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                          {copy.whyFits}
+                        </div>
+                        <p className="text-slate-800 dark:text-slate-200 text-sm leading-relaxed">
+                          {job.whyItFits}
+                        </p>
+                      </div>
+                      <div>
+                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                          {copy.missingGaps}
+                        </div>
+                        {job.missingGaps.length > 0 ? (
+                          <ul className="list-disc list-inside text-sm text-slate-700 dark:text-slate-300 space-y-1">
+                            {job.missingGaps.map((g, i) => (
+                              <li key={i}>{g}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-sm text-slate-500 dark:text-slate-400">
+                            —
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {job.requirements && job.requirements.length > 0 && (
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+                          {copy.requirementsLabel}
+                        </div>
+                        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 list-disc list-inside text-xs text-slate-700 dark:text-slate-300">
+                          {job.requirements.map((reqItem, idx) => (
+                            <li key={idx}>{reqItem}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* Per-job Notes & Linked CV Version (saved jobs only) */}
+                    {isSaved && onUpdateSavedJobDetails && (
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                        <button
+                          type="button"
+                          data-testid="job-details-toggle"
+                          onClick={() =>
+                            setExpandedDetailsByUrl((prev) => ({
+                              ...prev,
+                              [job.sourceUrl]: !isDetailsOpen,
+                            }))
+                          }
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-teal-800 dark:hover:text-teal-300 transition-colors"
+                        >
+                          <NotebookPen className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                          <span>{copy.jobDetails.sectionToggle}</span>
+                          {isDetailsOpen ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+
+                        {isDetailsOpen && (
+                          <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-4 p-3.5 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-md">
+                            <div className="space-y-2">
+                              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                                {copy.jobDetails.notesLabel}
+                              </label>
+                              <textarea
+                                data-testid="job-notes-textarea"
+                                rows={2}
+                                value={currentNotes}
+                                onChange={(e) =>
+                                  setNoteDraftByUrl((prev) => ({
+                                    ...prev,
+                                    [job.sourceUrl]: e.target.value,
+                                  }))
+                                }
+                                onBlur={() => {
+                                  if (
+                                    noteDraftByUrl[job.sourceUrl] !== undefined &&
+                                    noteDraftByUrl[job.sourceUrl] !==
+                                      (savedRecord?.notes ?? '')
+                                  ) {
+                                    handleSaveNote(job.sourceUrl, currentNotes);
+                                  }
+                                }}
+                                placeholder={copy.jobDetails.notesPlaceholder}
+                                className="w-full px-3 py-2 text-xs leading-relaxed bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                              />
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  data-testid="job-notes-save-btn"
+                                  onClick={() =>
+                                    handleSaveNote(job.sourceUrl, currentNotes)
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 rounded hover:bg-slate-800 dark:hover:bg-white transition-colors"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>{copy.jobDetails.saveNotesBtn}</span>
+                                </button>
+                                {savedNoteFlashByUrl[job.sourceUrl] && (
+                                  <span className="text-xs font-medium text-teal-800 dark:text-teal-300">
+                                    {copy.jobDetails.notesSaved}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                                {copy.jobDetails.linkedCvLabel}
+                              </label>
+                              {cvVersionOptions.length > 0 ? (
+                                <div className="space-y-1.5">
+                                  <select
+                                    data-testid="job-cv-version-select"
+                                    value={linkedSelectValue}
+                                    onChange={(e) =>
+                                      handleLinkedCvChange(
+                                        job.sourceUrl,
+                                        e.target.value
+                                      )
+                                    }
+                                    className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                                  >
+                                    <option value="">
+                                      {copy.jobDetails.noCvLinked}
+                                    </option>
+                                    {cvVersionOptions.map((opt) => (
+                                      <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  {savedRecord?.linkedVersionLabel && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleLinkedCvChange(job.sourceUrl, '')
+                                      }
+                                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                                    >
+                                      <X className="w-3 h-3" />
+                                      <span>{copy.jobDetails.clearLinkBtn}</span>
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                                  {copy.jobDetails.noDocumentsHint}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                       <button
                         type="button"
-                        onClick={() => handleScheduleJobInCalendar(job)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 rounded-md hover:bg-teal-50 dark:hover:bg-teal-950/50 transition-colors whitespace-nowrap"
+                        onClick={() => onTailorCvForJob(job)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                       >
-                        <CalendarPlus className="w-3.5 h-3.5" />
-                        <span>{copy.calendarScheduler.scheduleBtn}</span>
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>{copy.tailorCv}</span>
                       </button>
                       <button
                         type="button"
+                        onClick={() => onDraftEmailForJob(job)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-900 bg-slate-900 dark:bg-slate-100 rounded-md hover:bg-slate-800 dark:hover:bg-white whitespace-nowrap"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>{copy.draftEmail}</span>
+                      </button>
+                      {onPrepInterviewForJob && (
+                        <button
+                          type="button"
+                          onClick={() => onPrepInterviewForJob(job)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+                        >
+                          <Award className="w-3.5 h-3.5" />
+                          <span>{copy.prepInterview}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
                         onClick={() =>
-                          setNegotiationJobId((prev) =>
+                          setCompareJobId((prev) =>
                             prev === job.id ? null : job.id
                           )
                         }
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap ${
-                          negotiationJobId === job.id
+                          compareJobId === job.id
                             ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                            : 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950/50'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                         }`}
                       >
-                        <FileSignature className="w-3.5 h-3.5" />
-                        <span>{copy.negotiationScript.btnLabel}</span>
+                        <Scale className="w-3.5 h-3.5" />
+                        <span>{copy.salaryCompare.btnLabel}</span>
                       </button>
-                    </>
-                  )}
-                </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenJobSalaryTrends(job)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap ${
+                          selectedTrendJob?.id === job.id
+                            ? 'bg-teal-700 dark:bg-teal-600 text-white border-teal-700 dark:border-teal-600'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <LineChart className="w-3.5 h-3.5" />
+                        <span>{copy.salaryTrends.btnLabel}</span>
+                      </button>
+                      {isSaved && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleScheduleJobInCalendar(job)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 rounded-md hover:bg-teal-50 dark:hover:bg-teal-950/50 transition-colors whitespace-nowrap"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5" />
+                            <span>{copy.calendarScheduler.scheduleBtn}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNegotiationJobId((prev) =>
+                                prev === job.id ? null : job.id
+                              )
+                            }
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap ${
+                              negotiationJobId === job.id
+                                ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                                : 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950/50'
+                            }`}
+                          >
+                            <FileSignature className="w-3.5 h-3.5" />
+                            <span>{copy.negotiationScript.btnLabel}</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
 
-                {compareJobId === job.id && (
-                  <JobSalaryComparePanel
-                    uiLang={uiLang}
-                    job={job}
-                    profile={profile}
-                    defaultCurrency={salaryCurrency}
-                    defaultMinSalary={minSalary}
-                    cachedResult={comparisonsByJob[job.id]}
-                    onResultSaved={(id, result) =>
-                      setComparisonsByJob((prev) => ({ ...prev, [id]: result }))
-                    }
-                    onClose={() => setCompareJobId(null)}
-                  />
-                )}
+                    {compareJobId === job.id && (
+                      <JobSalaryComparePanel
+                        uiLang={uiLang}
+                        job={job}
+                        profile={profile}
+                        defaultCurrency={salaryCurrency}
+                        defaultMinSalary={minSalary}
+                        cachedResult={comparisonsByJob[job.id]}
+                        onResultSaved={(id, result) =>
+                          setComparisonsByJob((prev) => ({
+                            ...prev,
+                            [id]: result,
+                          }))
+                        }
+                        onClose={() => setCompareJobId(null)}
+                      />
+                    )}
 
-                {isSaved && negotiationJobId === job.id && (
-                  <JobNegotiationScriptPanel
-                    uiLang={uiLang}
-                    job={job}
-                    profile={profile}
-                    marketChartData={currentTrendData}
-                    salaryComparison={comparisonsByJob[job.id]}
-                    defaultCurrency={salaryCurrency}
-                    cachedResult={scriptsByJob[job.id]}
-                    onResultSaved={(id, result) =>
-                      setScriptsByJob((prev) => ({ ...prev, [id]: result }))
-                    }
-                    onClose={() => setNegotiationJobId(null)}
-                  />
-                )}
-              </article>
-            );
-          })}
+                    {isSaved && negotiationJobId === job.id && (
+                      <JobNegotiationScriptPanel
+                        uiLang={uiLang}
+                        job={job}
+                        profile={profile}
+                        marketChartData={currentTrendData}
+                        salaryComparison={comparisonsByJob[job.id]}
+                        defaultCurrency={salaryCurrency}
+                        cachedResult={scriptsByJob[job.id]}
+                        onResultSaved={(id, result) =>
+                          setScriptsByJob((prev) => ({ ...prev, [id]: result }))
+                        }
+                        onClose={() => setNegotiationJobId(null)}
+                      />
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          ) : viewMode === 'saved' &&
+            savedJobs.length > 0 &&
+            savedStatusFilter !== 'all' ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-10 text-center space-y-3">
+              <Briefcase className="w-8 h-8 text-slate-400 dark:text-slate-500 mx-auto" />
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                {copy.statusFilter.emptyFiltered}
+              </p>
+              <button
+                type="button"
+                onClick={() => setSavedStatusFilter('all')}
+                className="px-4 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60"
+              >
+                {copy.statusFilter.showAllBtn}
+              </button>
+            </div>
+          ) : (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-12 text-center space-y-2">
+              <Briefcase className="w-8 h-8 text-slate-400 dark:text-slate-500 mx-auto" />
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {copy.emptyTitle}
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                {copy.emptyDesc}
+              </p>
+            </div>
+          )}
         </div>
-      ) : viewMode === 'saved' && savedJobs.length > 0 && savedStatusFilter !== 'all' ? (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-10 text-center space-y-3">
-          <Briefcase className="w-8 h-8 text-slate-400 dark:text-slate-500 mx-auto" />
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            {copy.statusFilter.emptyFiltered}
-          </p>
-          <button
-            type="button"
-            onClick={() => setSavedStatusFilter('all')}
-            className="px-4 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60"
-          >
-            {copy.statusFilter.showAllBtn}
-          </button>
+      )}
+
+      {/* SUB-TAB 2: Unified Alerts & Calendar */}
+      {jobsSubTab === 'alerts' && (
+        <div role="tabpanel" aria-labelledby="jobs-subtab-alerts" className="space-y-6">
+          <UnifiedJobAlertsCard
+            uiLang={uiLang}
+            profile={profile}
+            jobAlerts={jobAlerts}
+            savedJobs={savedJobs}
+            currentSearchQuery={query}
+            currentSearchLocation={location}
+            currentSearchMinSalary={
+              Number.isFinite(parsedMinFilter) && parsedMinFilter > 0
+                ? parsedMinFilter
+                : undefined
+            }
+            currentSearchCurrency={salaryCurrency}
+            isSignedIn={isSignedIn}
+            gmailToken={gmailToken}
+            gmailEmail={gmailEmail}
+            notificationPermission={notificationPermission}
+            monitorChecking={monitorChecking}
+            monitorStatusMessage={monitorStatusMessage}
+            monitorStatusKind={monitorStatusKind}
+            onGoogleSignIn={onGoogleSignIn}
+            onRequestNotificationPermission={() => {
+              if (onRequestNotificationPermission) {
+                return onRequestNotificationPermission();
+              }
+            }}
+            onUpdateJobAlerts={onUpdateJobAlerts}
+            onCheckDesktopNow={() => {
+              if (onCheckJobMatchesNow) {
+                return onCheckJobMatchesNow();
+              }
+            }}
+            onToggleSaveJob={onToggleSaveJob}
+            onJobsDiscovered={onJobsFound}
+          />
+
+          <CalendarSchedulerCard
+            uiLang={uiLang}
+            savedJobs={savedJobs}
+            gmailToken={gmailToken}
+            scheduledEvents={scheduledCalendarEvents}
+            onGoogleSignIn={onGoogleSignIn}
+            onAddScheduledEvents={onAddScheduledEvents}
+            onRemoveScheduledEvent={onRemoveScheduledEvent}
+            quickTriggerJob={calendarTriggerJob}
+            quickTriggerVersion={calendarTriggerVersion}
+          />
         </div>
-      ) : (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-12 text-center space-y-2">
-          <Briefcase className="w-8 h-8 text-slate-400 dark:text-slate-500 mx-auto" />
-          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            {copy.emptyTitle}
-          </h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            {copy.emptyDesc}
-          </p>
+      )}
+
+      {/* SUB-TAB 3: Salary & Market Insights */}
+      {jobsSubTab === 'salary' && (
+        <div role="tabpanel" aria-labelledby="jobs-subtab-salary" className="space-y-6">
+          <LocationOfferSalaryCard
+            uiLang={uiLang}
+            defaultRole={query || profile.targetRole}
+            defaultLocation={location || profile.location}
+            yearsOfExperience={profile.yearsOfExperience}
+            defaultCurrency={salaryCurrency}
+            savedJobs={savedJobs}
+          />
+
+          <MarketSalaryInsightsCard
+            uiLang={uiLang}
+            defaultRole={query || profile.targetRole}
+            defaultLocation={location || profile.location}
+            defaultIndustry={profile.industry}
+            defaultCurrency={salaryCurrency}
+          />
+
+          <SalaryTrendsD3Chart
+            uiLang={uiLang}
+            profile={profile}
+            availableJobs={combinedAvailableJobs}
+            selectedJob={selectedTrendJob}
+            onSelectJob={setSelectedTrendJob}
+            defaultCurrency={salaryCurrency}
+            autoTriggerVersion={trendTriggerVersion}
+            onTrendDataChange={setCurrentTrendData}
+          />
         </div>
       )}
 
@@ -1044,6 +1417,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
             onToggleSaveJob(importedJob);
           }
           setQuickImportOpen(false);
+          setJobsSubTab('pipeline');
           setViewMode('saved');
           setSavedStatusFilter(importedJob.applicationStatus || 'all');
         }}

@@ -459,9 +459,11 @@ export const InterviewVisualCalendarCard: React.FC<
         });
       }
 
-      // Surface follow-up deadline for saved / applied / interviewing jobs
+      // Surface follow-up deadline for active saved / applied / interviewing jobs
       if (
         job.applicationStatus !== 'offer' &&
+        job.applicationStatus !== 'rejected' &&
+        job.applicationStatus !== 'withdrawn' &&
         !savedJobUrlsWithFollowup.has(job.sourceUrl) &&
         !seenFollowUpCompanyRole.has(compRoleKey)
       ) {

@@ -445,6 +445,8 @@ export const AddSavedJobModal: React.FC<AddSavedJobModalProps> = ({
                   <option value="applied">{statusCopy.applied}</option>
                   <option value="interviewing">{statusCopy.interviewing}</option>
                   <option value="offer">{statusCopy.offer}</option>
+                  <option value="rejected">{statusCopy.rejected}</option>
+                  <option value="withdrawn">{statusCopy.withdrawn}</option>
                 </select>
               </div>
             </div>

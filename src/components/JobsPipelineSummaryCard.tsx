@@ -51,6 +51,16 @@ const STAGE_META: Record<
     darkColor: '#2DD4BF',
     swatchClass: 'bg-teal-700 dark:bg-teal-400',
   },
+  rejected: {
+    lightColor: '#BE123C',
+    darkColor: '#FB7185',
+    swatchClass: 'bg-rose-700 dark:bg-rose-400',
+  },
+  withdrawn: {
+    lightColor: '#94A3B8',
+    darkColor: '#64748B',
+    swatchClass: 'bg-slate-400 dark:bg-slate-500',
+  },
 };
 
 export const JobsPipelineSummaryCard: React.FC<
@@ -70,6 +80,8 @@ export const JobsPipelineSummaryCard: React.FC<
       applied: 0,
       interviewing: 0,
       offer: 0,
+      rejected: 0,
+      withdrawn: 0,
     };
 
     for (const job of savedJobs) {
@@ -82,6 +94,8 @@ export const JobsPipelineSummaryCard: React.FC<
       'applied',
       'interviewing',
       'offer',
+      'rejected',
+      'withdrawn',
     ];
 
     return keys.map((key) => {
@@ -241,9 +255,9 @@ export const JobsPipelineSummaryCard: React.FC<
           </div>
         </div>
 
-        {/* 4 Summary Cards Grid */}
+        {/* 6 Summary Cards Grid */}
         <div className="space-y-3">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {stages.map((stage) => {
               const isSelected = isSavedTabActive && activeFilter === stage.key;
               const isHighlighted = isSelected || hoveredStage === stage.key;

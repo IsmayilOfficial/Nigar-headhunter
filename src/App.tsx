@@ -7,11 +7,13 @@ import {
   Award,
   Mail,
   Compass,
+  Download,
   LogOut,
   Menu,
   Moon,
   Sun,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
@@ -37,10 +39,12 @@ import {
   createDefaultJobAlerts,
   createInitialChat,
   ensureDocumentVersions,
+  exportWorkspaceBackupJson,
   loadChat,
   loadLanguage,
   loadTheme,
   loadWorkspace,
+  parseAndValidateBackupJson,
   saveChat,
   saveLanguage,
   saveTheme,
@@ -133,6 +137,9 @@ export default function App() {
   const [deleteDataModalOpen, setDeleteDataModalOpen] = useState(false);
   const [deletingUserData, setDeletingUserData] = useState(false);
   const [deleteDataNotice, setDeleteDataNotice] = useState('');
+  const [backupNotice, setBackupNotice] = useState('');
+  const [backupNoticeKind, setBackupNoticeKind] = useState<'success' | 'error'>('success');
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Follow-up Arrival Alerts & Desktop Notifications state
   const [clockTick, setClockTick] = useState<number>(() => Date.now());
@@ -523,6 +530,71 @@ export default function App() {
     }
   };
 
+  const handleExportBackupJson = () => {
+    try {
+      const json = exportWorkspaceBackupJson(workspace, messages, uiLang, theme);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `nigar-career-backup-${dateStamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setBackupNoticeKind('success');
+      setBackupNotice(UI_COPY[uiLang].backup.exportSuccess);
+    } catch {
+      setBackupNoticeKind('error');
+      setBackupNotice(UI_COPY[uiLang].backup.restoreErrorInvalid);
+    }
+  };
+
+  const handleRestoreBackupFile = async (file: File | null) => {
+    if (!file) return;
+    const backupCopy = UI_COPY[uiLang].backup;
+    try {
+      const rawText = await file.text();
+      const restored = parseAndValidateBackupJson(rawText, uiLang);
+      setWorkspace(restored.workspace);
+      setMessages(restored.messages);
+      if (restored.uiLang) {
+        setUiLang(restored.uiLang);
+        saveLanguage(restored.uiLang);
+      }
+      if (restored.theme) {
+        setTheme(restored.theme);
+        saveTheme(restored.theme);
+      }
+      saveWorkspace(restored.workspace);
+      saveChat(restored.messages);
+      setSelectedDocId(restored.workspace.documents[0]?.id || null);
+      setBackupNoticeKind('success');
+      setBackupNotice(
+        backupCopy.restoreSuccess
+          .replace('{jobs}', String(restored.workspace.savedJobs.length))
+          .replace('{docs}', String(restored.workspace.documents.length))
+      );
+    } catch (err) {
+      const code = err instanceof Error ? err.message : 'INVALID_JSON';
+      setBackupNoticeKind('error');
+      if (code === 'EMPTY_FILE') {
+        setBackupNotice(backupCopy.restoreErrorEmpty);
+      } else if (code === 'FILE_TOO_LARGE') {
+        setBackupNotice(backupCopy.restoreErrorTooLarge);
+      } else if (code === 'MISSING_WORKSPACE' || code === 'INVALID_STRUCTURE') {
+        setBackupNotice(backupCopy.restoreErrorMissing);
+      } else {
+        setBackupNotice(backupCopy.restoreErrorInvalid);
+      }
+    } finally {
+      if (backupFileInputRef.current) {
+        backupFileInputRef.current.value = '';
+      }
+    }
+  };
+
   const handleEnableDesktopNotifications = async () => {
     const perm = await requestDesktopNotificationPermission();
     setNotificationPermission(perm);
@@ -812,6 +884,24 @@ export default function App() {
     }));
   };
 
+  const handleUpdateSavedJobDetails = (
+    sourceUrl: string,
+    patch: Partial<
+      Pick<
+        JobListing,
+        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel'
+      >
+    >
+  ) => {
+    recordDailyActivity('job');
+    setWorkspace((prev) => ({
+      ...prev,
+      savedJobs: prev.savedJobs.map((j) =>
+        j.sourceUrl === sourceUrl ? { ...j, ...patch } : j
+      ),
+    }));
+  };
+
   const handleAddSavedJob = (job: JobListing) => {
     recordDailyActivity('job');
     const nowIso = new Date().toISOString();
@@ -954,8 +1044,37 @@ export default function App() {
           <SidebarStreakCard uiLang={uiLang} summary={streakSummary} />
         </div>
 
-        {/* Menu Utility Action + Quiet Profile Summary Footer inside Sidebar */}
-        <div className="px-3 py-3 border-t border-slate-200 dark:border-slate-800">
+        {/* Menu Utility Actions + Quiet Profile Summary Footer inside Sidebar */}
+        <input
+          ref={backupFileInputRef}
+          id="backup-restore-file-input"
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const picked = e.target.files?.[0] || null;
+            void handleRestoreBackupFile(picked);
+          }}
+        />
+        <div className="px-3 py-3 border-t border-slate-200 dark:border-slate-800 space-y-1">
+          <button
+            id="backup-export-btn"
+            type="button"
+            onClick={handleExportBackupJson}
+            className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+          >
+            <Download className="w-4 h-4 shrink-0" />
+            <span className="truncate">{copy.backup.exportBtn}</span>
+          </button>
+          <button
+            id="backup-restore-btn"
+            type="button"
+            onClick={() => backupFileInputRef.current?.click()}
+            className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+          >
+            <Upload className="w-4 h-4 shrink-0" />
+            <span className="truncate">{copy.backup.restoreBtn}</span>
+          </button>
           <button
             type="button"
             onClick={() => setDeleteDataModalOpen(true)}
@@ -1029,7 +1148,29 @@ export default function App() {
             <div className="px-3 pb-3">
               <SidebarStreakCard uiLang={uiLang} summary={streakSummary} />
             </div>
-            <div className="p-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleExportBackupJson();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>{copy.backup.exportBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  backupFileInputRef.current?.click();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              >
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>{copy.backup.restoreBtn}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -1184,6 +1325,26 @@ export default function App() {
           </div>
         )}
 
+        {backupNotice && (
+          <div
+            data-testid="backup-notice-banner"
+            className={`px-6 py-2 border-b text-xs flex items-center justify-between no-print ${
+              backupNoticeKind === 'error'
+                ? 'bg-red-50 border-red-200 text-red-800 dark:bg-red-950/50 dark:border-red-900 dark:text-red-200'
+                : 'bg-teal-50 border-teal-200 text-teal-900 dark:bg-teal-950/50 dark:border-teal-900 dark:text-teal-200'
+            }`}
+          >
+            <span>{backupNotice}</span>
+            <button
+              type="button"
+              onClick={() => setBackupNotice('')}
+              className="underline font-medium"
+            >
+              OK
+            </button>
+          </div>
+        )}
+
         <FollowUpAlertBanner
           uiLang={uiLang}
           dueItems={visibleDueFollowUps}
@@ -1266,6 +1427,7 @@ export default function App() {
             <JobsView
               uiLang={uiLang}
               profile={workspace.profile}
+              documents={workspace.documents}
               jobs={searchedJobs}
               savedJobs={workspace.savedJobs}
               followUps={workspace.followUps}
@@ -1277,6 +1439,7 @@ export default function App() {
               onToggleSaveJob={handleToggleSaveJob}
               onAddSavedJob={handleAddSavedJob}
               onUpdateSavedJobStatus={handleUpdateSavedJobStatus}
+              onUpdateSavedJobDetails={handleUpdateSavedJobDetails}
               onTailorCvForJob={handleTailorCvForJob}
               onDraftEmailForJob={handleDraftEmailForJob}
               onPrepInterviewForJob={handlePrepInterviewForJob}

@@ -340,7 +340,13 @@ export function computeCareerHealthSummary({
       parseDateSafe(job.postedAt) ||
       now;
 
-    if (status === 'applied' || status === 'interviewing' || status === 'offer') {
+    if (
+      status === 'applied' ||
+      status === 'interviewing' ||
+      status === 'offer' ||
+      status === 'rejected' ||
+      status === 'withdrawn'
+    ) {
       const mappedStage: NormalizedApplication['stage'] =
         status === 'offer'
           ? 'offer'
