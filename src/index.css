@@ -114,26 +114,96 @@ html.dark .gsi-material-button:hover:not(:disabled) {
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm 16mm;
+  }
+
   .no-print {
     display: none !important;
   }
+
   html,
-  body {
+  body,
+  html.dark,
+  html.dark body {
     background: #ffffff !important;
     color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
+
   .print-document {
     background: #ffffff !important;
     color: #0f172a !important;
     border: none !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
     max-width: none !important;
+    overflow: visible !important;
   }
+
+  .cv-print-sheet {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-family: var(--font-sans);
+  }
+
+  .cv-print-sheet h1 {
+    font-size: 20pt !important;
+    line-height: 1.2 !important;
+    color: #020617 !important;
+    margin-bottom: 4pt !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .cv-print-sheet h2 {
+    font-size: 9.5pt !important;
+    letter-spacing: 0.06em !important;
+    color: #0f172a !important;
+    border-bottom: 0.75pt solid #94a3b8 !important;
+    padding-top: 10pt !important;
+    padding-bottom: 2.5pt !important;
+    margin-bottom: 4pt !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .cv-print-sheet h3 {
+    font-size: 10pt !important;
+    color: #0f172a !important;
+    padding-top: 5pt !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .cv-print-sheet p,
+  .cv-print-sheet .cv-bullet-row {
+    font-size: 9.5pt !important;
+    line-height: 1.42 !important;
+    color: #1e293b !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .cv-print-sheet hr {
+    border-color: #cbd5e1 !important;
+  }
+
   .print-document * {
     color: #0f172a !important;
     border-color: #cbd5e1 !important;
+    background-color: transparent !important;
   }
 }

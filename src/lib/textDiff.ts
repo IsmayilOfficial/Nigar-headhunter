@@ -262,3 +262,225 @@ export function buildCompactDiffRows(
 
   return output;
 }
+
+export interface InlineWordSegment {
+  text: string;
+  changed: boolean;
+}
+
+export type SideBySideRowKind = 'unchanged' | 'modified' | 'added' | 'removed';
+
+export interface SideBySideDiffRow {
+  kind: SideBySideRowKind;
+  oldLineNumber: number | null;
+  oldText: string | null;
+  newLineNumber: number | null;
+  newText: string | null;
+  oldSegments?: InlineWordSegment[];
+  newSegments?: InlineWordSegment[];
+}
+
+export type SideBySideDiffEntry =
+  | SideBySideDiffRow
+  | { kind: 'ellipsis'; hiddenCount: number; key: string };
+
+/**
+ * Computes inline token-level highlights between two paired modified lines.
+ * Falls back to full-line highlight when lines are very long.
+ */
+export function computeInlineWordDiff(
+  oldText: string,
+  newText: string
+): { oldSegments: InlineWordSegment[]; newSegments: InlineWordSegment[] } {
+  const tokenize = (s: string) => s.match(/\S+|\s+/g) || [];
+  const a = tokenize(oldText);
+  const b = tokenize(newText);
+
+  if (a.length * b.length > 4000) {
+    return {
+      oldSegments: [{ text: oldText, changed: oldText.length > 0 }],
+      newSegments: [{ text: newText, changed: newText.length > 0 }],
+    };
+  }
+
+  const m = a.length;
+  const n = b.length;
+  const stride = n + 1;
+  const dp = new Int32Array((m + 1) * stride);
+
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      if (a[i] === b[j]) {
+        dp[i * stride + j] = dp[(i + 1) * stride + j + 1] + 1;
+      } else {
+        const down = dp[(i + 1) * stride + j];
+        const right = dp[i * stride + j + 1];
+        dp[i * stride + j] = down >= right ? down : right;
+      }
+    }
+  }
+
+  const pushSegment = (arr: InlineWordSegment[], text: string, changed: boolean) => {
+    if (!text) return;
+    const prev = arr[arr.length - 1];
+    if (prev && prev.changed === changed) {
+      prev.text += text;
+    } else {
+      arr.push({ text, changed });
+    }
+  };
+
+  const oldSegments: InlineWordSegment[] = [];
+  const newSegments: InlineWordSegment[] = [];
+  let i = 0;
+  let j = 0;
+
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      pushSegment(oldSegments, a[i], false);
+      pushSegment(newSegments, b[j], false);
+      i++;
+      j++;
+    } else if (dp[(i + 1) * stride + j] >= dp[i * stride + j + 1]) {
+      pushSegment(oldSegments, a[i], true);
+      i++;
+    } else {
+      pushSegment(newSegments, b[j], true);
+      j++;
+    }
+  }
+  while (i < m) {
+    pushSegment(oldSegments, a[i], true);
+    i++;
+  }
+  while (j < n) {
+    pushSegment(newSegments, b[j], true);
+    j++;
+  }
+
+  return { oldSegments, newSegments };
+}
+
+/**
+ * Pairs adjacent removed and added diff rows into aligned left/right rows
+ * for a side-by-side comparison viewer.
+ */
+export function buildSideBySideDiffRows(rows: DiffRow[]): SideBySideDiffRow[] {
+  const result: SideBySideDiffRow[] = [];
+  let idx = 0;
+
+  while (idx < rows.length) {
+    const current = rows[idx];
+    if (current.kind === 'unchanged') {
+      result.push({
+        kind: 'unchanged',
+        oldLineNumber: current.oldLineNumber,
+        oldText: current.text,
+        newLineNumber: current.newLineNumber,
+        newText: current.text,
+      });
+      idx++;
+      continue;
+    }
+
+    const removedBlock: DiffRow[] = [];
+    const addedBlock: DiffRow[] = [];
+
+    while (idx < rows.length && rows[idx].kind === 'removed') {
+      removedBlock.push(rows[idx]);
+      idx++;
+    }
+    while (idx < rows.length && rows[idx].kind === 'added') {
+      addedBlock.push(rows[idx]);
+      idx++;
+    }
+
+    const pairCount = Math.max(removedBlock.length, addedBlock.length);
+    for (let k = 0; k < pairCount; k++) {
+      const rem = removedBlock[k];
+      const add = addedBlock[k];
+
+      if (rem && add) {
+        const inline = computeInlineWordDiff(rem.text, add.text);
+        result.push({
+          kind: 'modified',
+          oldLineNumber: rem.oldLineNumber,
+          oldText: rem.text,
+          newLineNumber: add.newLineNumber,
+          newText: add.text,
+          oldSegments: inline.oldSegments,
+          newSegments: inline.newSegments,
+        });
+      } else if (rem) {
+        result.push({
+          kind: 'removed',
+          oldLineNumber: rem.oldLineNumber,
+          oldText: rem.text,
+          newLineNumber: null,
+          newText: null,
+        });
+      } else if (add) {
+        result.push({
+          kind: 'added',
+          oldLineNumber: null,
+          oldText: null,
+          newLineNumber: add.newLineNumber,
+          newText: add.text,
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Collapses long stretches of unchanged side-by-side rows while preserving context.
+ */
+export function buildCompactSideBySideRows(
+  rows: SideBySideDiffRow[],
+  contextRadius = 2
+): SideBySideDiffEntry[] {
+  if (rows.length === 0) return [];
+  const keep = new Uint8Array(rows.length);
+
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].kind !== 'unchanged') {
+      const start = Math.max(0, i - contextRadius);
+      const end = Math.min(rows.length - 1, i + contextRadius);
+      for (let k = start; k <= end; k++) {
+        keep[k] = 1;
+      }
+    }
+  }
+
+  const output: SideBySideDiffEntry[] = [];
+  let hiddenRun = 0;
+
+  for (let i = 0; i < rows.length; i++) {
+    if (keep[i]) {
+      if (hiddenRun > 0) {
+        output.push({
+          kind: 'ellipsis',
+          hiddenCount: hiddenRun,
+          key: `sbs_ellipsis_${i}`,
+        });
+        hiddenRun = 0;
+      }
+      output.push(rows[i]);
+    } else {
+      hiddenRun++;
+    }
+  }
+
+  if (hiddenRun > 0) {
+    output.push({
+      kind: 'ellipsis',
+      hiddenCount: hiddenRun,
+      key: 'sbs_ellipsis_end',
+    });
+  }
+
+  return output;
+}
+

@@ -1047,7 +1047,7 @@ export default function App() {
       )}
 
       {/* Main Content Shell */}
-      <div className="flex-1 md:pl-64 flex flex-col min-w-0">
+      <div className="flex-1 md:pl-64 print:pl-0 flex flex-col min-w-0">
         {/* Top Bar (3 clean zones per SaaS Dashboard contract) */}
         <header className="h-16 bg-white border-b border-slate-200 dark:bg-slate-900 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-20 no-print">
           <div className="flex items-center gap-3 min-w-0">

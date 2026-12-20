@@ -86,11 +86,19 @@ function renderInlineMarkdown(text: string): React.ReactNode {
   });
 }
 
-function AtsFormattedDocument({ content }: { content: string }) {
+function AtsFormattedDocument({
+  content,
+  className = '',
+}: {
+  content: string;
+  className?: string;
+}) {
   const lines = stripOuterCodeFences(content).split(/\r?\n/);
 
   return (
-    <div className="p-6 sm:p-10 space-y-1.5 text-slate-800 dark:text-slate-200 max-w-3xl mx-auto">
+    <div
+      className={`p-6 sm:p-10 space-y-1.5 text-slate-800 dark:text-slate-200 max-w-3xl mx-auto ${className}`}
+    >
       {lines.map((rawLine, idx) => {
         const line = rawLine.trim();
 
@@ -139,7 +147,7 @@ function AtsFormattedDocument({ content }: { content: string }) {
           return (
             <div
               key={idx}
-              className="flex items-start gap-2.5 pl-2 text-sm leading-relaxed text-slate-800 dark:text-slate-200"
+              className="cv-bullet-row flex items-start gap-2.5 pl-2 text-sm leading-relaxed text-slate-800 dark:text-slate-200"
             >
               <span aria-hidden="true" className="text-slate-500 dark:text-slate-400 mt-0.5">
                 •
@@ -560,6 +568,16 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     previewCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
+  const handleCompareWithCurrent = (olderVer: DocumentVersion) => {
+    setEditMode('none');
+    setPreviewVersionId(null);
+    const currentId = activeVersionId || activeVersions[0]?.id || olderVer.id;
+    setDiffFromVersionId(olderVer.id);
+    setDiffToVersionId(currentId);
+    setPreviewMode('diff');
+    previewCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
   const handleCompareLatest = () => {
     if (activeVersions.length < 2) return;
     setEditMode('none');
@@ -568,6 +586,37 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     setDiffToVersionId(activeVersions[0].id);
     setPreviewMode('diff');
     previewCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  const handlePrintFormattedPdf = (
+    doc: GeneratedDocument,
+    version?: DocumentVersion
+  ) => {
+    recordDailyActivity('document');
+    const previousTitle = document.title;
+    const prefix = doc.type === 'cover_letter' ? 'Cover_Letter' : 'ATS_CV';
+    const rawName = [
+      profile.fullName || '',
+      version?.targetRole || doc.targetRole || prefix,
+      version?.versionNumber ? `v${version.versionNumber}` : '',
+    ]
+      .filter(Boolean)
+      .join('_')
+      .replace(/[^a-zA-Z0-9\u0400-\u04FFəğışçöüƏĞİŞÇÖÜ_-]+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '');
+
+    if (rawName) {
+      document.title = rawName;
+    }
+
+    const restoreTitle = () => {
+      document.title = previousTitle;
+      window.removeEventListener('afterprint', restoreTitle);
+    };
+    window.addEventListener('afterprint', restoreTitle);
+    window.print();
+    window.setTimeout(restoreTitle, 2000);
   };
 
   const handleCopy = async (doc: GeneratedDocument) => {
@@ -640,7 +689,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6 print:max-w-none print:p-0 print:m-0 print:space-y-0">
       <div className="pb-4 border-b border-slate-200 dark:border-slate-800 no-print">
         <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
           {copy.pageTitle}
@@ -648,7 +697,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{copy.pageSubtitle}</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start print:block">
         {/* Left Column: Generator & Saved List */}
         <div className="lg:col-span-4 space-y-5 no-print">
           <form
@@ -811,7 +860,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         </div>
 
         {/* Right Column: Clean ATS-Formatted Preview, Versioning & PDF Download */}
-        <div className="lg:col-span-8">
+        <div className="lg:col-span-8 print:w-full">
           {activeDoc ? (
             <div
               ref={previewCardRef}
@@ -939,11 +988,12 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                   </button>
 
                   <button
+                    id="print-save-pdf-btn"
                     type="button"
-                    onClick={() => {
-                      recordDailyActivity('document');
-                      window.print();
-                    }}
+                    title={copy.printSaveHint}
+                    onClick={() =>
+                      handlePrintFormattedPdf(activeDoc, displayedVersionObj)
+                    }
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
                   >
                     <Printer className="w-3.5 h-3.5" />
@@ -962,8 +1012,18 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
               </div>
 
               {pdfError && (
-                <div className="px-6 py-2.5 bg-red-50 dark:bg-red-950/40 border-b border-red-200 dark:border-red-900 text-xs text-red-800 dark:text-red-300 no-print">
-                  {pdfError}
+                <div className="px-6 py-2.5 bg-red-50 dark:bg-red-950/40 border-b border-red-200 dark:border-red-900 text-xs text-red-800 dark:text-red-300 flex flex-wrap items-center justify-between gap-2 no-print">
+                  <span>{pdfError}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handlePrintFormattedPdf(activeDoc, displayedVersionObj)
+                    }
+                    className="inline-flex items-center gap-1 font-semibold underline hover:text-red-950 dark:hover:text-red-100 whitespace-nowrap"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>{copy.exportPrintFallbackBtn}</span>
+                  </button>
                 </div>
               )}
 
@@ -1116,11 +1176,22 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                   onChangeToVersionId={setDiffToVersionId}
                 />
               ) : previewMode === 'formatted' ? (
-                <AtsFormattedDocument content={displayedContent} />
+                <AtsFormattedDocument
+                  content={displayedContent}
+                  className="cv-print-sheet"
+                />
               ) : (
-                <pre className="p-6 sm:p-8 text-sm leading-relaxed text-slate-900 dark:text-slate-100 whitespace-pre-wrap font-mono">
+                <pre className="p-6 sm:p-8 text-sm leading-relaxed text-slate-900 dark:text-slate-100 whitespace-pre-wrap font-mono no-print">
                   {displayedContent}
                 </pre>
+              )}
+
+              {/* Dedicated print-only formatted A4 sheet when user prints from Raw / Diff / Editor */}
+              {(editMode !== 'none' || previewMode !== 'formatted') && (
+                <AtsFormattedDocument
+                  content={displayedContent}
+                  className="hidden print:block cv-print-sheet"
+                />
               )}
 
               {/* Version History Timeline */}
@@ -1129,12 +1200,16 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 versions={activeVersions}
                 activeVersionId={activeVersionId}
                 previewVersionId={previewVersionId}
+                compareFromVersionId={
+                  previewMode === 'diff' ? diffFromVersionId : null
+                }
                 compareTargetVersionId={
                   previewMode === 'diff' ? diffToVersionId : null
                 }
                 downloadingPdf={downloadingPdf}
                 onPreviewVersion={handlePreviewVersion}
                 onCompareVersion={handleCompareVersion}
+                onCompareWithCurrent={handleCompareWithCurrent}
                 onCompareLatest={handleCompareLatest}
                 onDownloadVersionPdf={(ver) =>
                   void handleDownloadAtsPdf(activeDoc, ver)
