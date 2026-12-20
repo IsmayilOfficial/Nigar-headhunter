@@ -1367,6 +1367,14 @@ export default function App() {
               messages={messages}
               profile={workspace.profile}
               loading={chatLoading}
+              documentsCount={workspace.documents.length}
+              savedJobsCount={workspace.savedJobs.length}
+              hasPrepOrOutreach={
+                Boolean(workspace.interviewPrep) ||
+                (workspace.postInterviewDebriefs || []).length > 0 ||
+                workspace.drafts.some((d) => d.status === 'sent') ||
+                workspace.followUps.length > 0
+              }
               onSendMessage={handleSendChat}
               onResetChat={handleResetChat}
               onNavigate={setActiveTab}
@@ -1379,7 +1387,6 @@ export default function App() {
             <ProfileView
               uiLang={uiLang}
               profile={workspace.profile}
-              documents={workspace.documents}
               onSaveProfile={(updated) => {
                 recordDailyActivity('profile');
                 setWorkspace((prev) => ({ ...prev, profile: updated }));
@@ -1569,6 +1576,8 @@ export default function App() {
               onSnoozeFollowUp={handleSnoozeFollowUp}
               onMarkFollowUpReplied={handleMarkFollowUpReplied}
               onAddFollowUp={handleAddFollowUp}
+              savedJobs={workspace.savedJobs}
+              onUpdateSavedJobStatus={handleUpdateSavedJobStatus}
             />
           )}
 

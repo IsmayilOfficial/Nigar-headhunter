@@ -7,6 +7,9 @@ import {
   Mail,
   UserCheck,
   ExternalLink,
+  CheckCircle2,
+  Circle,
+  X,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -29,7 +32,12 @@ interface ChatViewProps {
   onNavigate: (tab: WorkspaceTab) => void;
   onSelectDocument: (docId: string) => void;
   onOpenDraftConfirm: (draft: EmailDraft) => void;
+  documentsCount?: number;
+  savedJobsCount?: number;
+  hasPrepOrOutreach?: boolean;
 }
+
+const ONBOARDING_DISMISSED_KEY = 'baku_career_onboarding_dismissed_v1';
 
 export const ChatView: React.FC<ChatViewProps> = ({
   uiLang,
@@ -41,12 +49,31 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onNavigate,
   onSelectDocument,
   onOpenDraftConfirm,
+  documentsCount = 0,
+  savedJobsCount = 0,
+  hasPrepOrOutreach = false,
 }) => {
   const copy = UI_COPY[uiLang].chat;
   const [input, setInput] = useState('');
   const [portraitFailed, setPortraitFailed] = useState(false);
   const [skylineFailed, setSkylineFailed] = useState(false);
+  const [checklistDismissed, setChecklistDismissed] = useState(() => {
+    try {
+      return window.localStorage.getItem(ONBOARDING_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const scrollEndRef = useRef<HTMLDivElement>(null);
+
+  const handleDismissChecklist = () => {
+    setChecklistDismissed(true);
+    try {
+      window.localStorage.setItem(ONBOARDING_DISMISSED_KEY, '1');
+    } catch {
+      // Ignore storage failures
+    }
+  };
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -67,6 +94,42 @@ export const ChatView: React.FC<ChatViewProps> = ({
     profile.skills.length > 0 ? 'skills' : '',
     profile.salaryExpectation,
   ].filter(Boolean).length;
+
+  const onboardingSteps: {
+    id: string;
+    label: string;
+    done: boolean;
+    tab: WorkspaceTab;
+  }[] = [
+    {
+      id: 'profile',
+      label: copy.onboarding.steps.profile,
+      done: completedFields >= 3,
+      tab: 'profile',
+    },
+    {
+      id: 'document',
+      label: copy.onboarding.steps.document,
+      done: documentsCount > 0,
+      tab: 'documents',
+    },
+    {
+      id: 'savedJob',
+      label: copy.onboarding.steps.savedJob,
+      done: savedJobsCount > 0,
+      tab: 'jobs',
+    },
+    {
+      id: 'prepOrOutreach',
+      label: copy.onboarding.steps.prepOrOutreach,
+      done: hasPrepOrOutreach,
+      tab: 'interview',
+    },
+  ];
+
+  const onboardingDoneCount = onboardingSteps.filter((s) => s.done).length;
+  const showOnboardingChecklist =
+    !checklistDismissed && onboardingDoneCount < onboardingSteps.length;
 
   return (
     <div className="flex flex-col h-[calc(100vh-4rem)] max-w-5xl mx-auto w-full px-4 sm:px-6 py-4 gap-4">
@@ -134,6 +197,86 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Compact Onboarding Progress Checklist */}
+      {showOnboardingChecklist && (
+        <section
+          id="chat-onboarding-checklist"
+          aria-label={copy.onboarding.title}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 space-y-2.5 shrink-0"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                {copy.onboarding.title}
+              </span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                ·
+              </span>
+              <span
+                data-testid="onboarding-progress-count"
+                className="font-mono tabular-nums font-semibold text-teal-700 dark:text-teal-300"
+              >
+                {onboardingDoneCount}/{onboardingSteps.length}
+              </span>
+            </div>
+
+            <button
+              id="chat-onboarding-dismiss-btn"
+              type="button"
+              onClick={handleDismissChecklist}
+              aria-label={copy.onboarding.dismissAria}
+              className="p-1 text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200 rounded transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div
+            className="h-1 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"
+            aria-hidden="true"
+          >
+            <div
+              className={`h-full bg-teal-600 dark:bg-teal-500 transition-all duration-300 ${
+                onboardingDoneCount === 0
+                  ? 'w-0'
+                  : onboardingDoneCount === 1
+                  ? 'w-1/4'
+                  : onboardingDoneCount === 2
+                  ? 'w-1/2'
+                  : onboardingDoneCount === 3
+                  ? 'w-3/4'
+                  : 'w-full'
+              }`}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            {onboardingSteps.map((step) => (
+              <button
+                key={step.id}
+                id={`onboarding-step-${step.id}`}
+                type="button"
+                onClick={() => onNavigate(step.tab)}
+                className={`flex items-center gap-2 px-2.5 py-1.5 rounded border text-left text-xs transition-colors ${
+                  step.done
+                    ? 'border-teal-200 bg-teal-50/70 text-teal-900 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-200'
+                    : 'border-slate-200 bg-slate-50/60 text-slate-700 hover:border-teal-600 hover:text-teal-800 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300 dark:hover:border-teal-500 dark:hover:text-teal-300'
+                }`}
+              >
+                {step.done ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                ) : (
+                  <Circle className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                )}
+                <span className={step.done ? 'line-through opacity-80 truncate' : 'truncate font-medium'}>
+                  {step.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Conversation Stream */}
       <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 space-y-5">

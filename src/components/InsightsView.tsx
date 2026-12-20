@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  Clock,
   Compass,
   ExternalLink,
+  Layers,
   Loader2,
   RefreshCw,
   Sparkles,
@@ -24,6 +26,9 @@ import {
   type CareerHealthTier,
 } from '../lib/careerHealthScore.ts';
 import { CareerTimelineD3Chart } from './CareerTimelineD3Chart.tsx';
+import { CareerAdviceCard } from './CareerAdviceCard.tsx';
+import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
+import { CareerRoadmap } from './CareerRoadmap.tsx';
 
 interface InsightsViewProps {
   uiLang: UiLanguage;
@@ -86,6 +91,9 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
   const copy = UI_COPY[uiLang].insights;
   const healthCopy = UI_COPY[uiLang].jobs.careerHealth;
 
+  const [insightsSubTab, setInsightsSubTab] = useState<
+    'overview' | 'skills' | 'timeline'
+  >('overview');
   const [targetRole, setTargetRole] = useState<string>(
     () =>
       workspace.careerGrowthInsights?.targetRole ||
@@ -231,30 +239,88 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-            <Compass className="w-3.5 h-3.5" />
-            <span>{UI_COPY[uiLang].nav.insights}</span>
+      <div className="pb-4 border-b border-slate-200 dark:border-slate-800 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+              <Compass className="w-3.5 h-3.5" />
+              <span>{UI_COPY[uiLang].nav.insights}</span>
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              {copy.pageTitle}
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl">
+              {copy.pageSubtitle}
+            </p>
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            {copy.pageTitle}
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl">
-            {copy.pageSubtitle}
-          </p>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('jobs')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors self-start sm:self-auto whitespace-nowrap"
+          >
+            <span>{copy.openJobsDashboardBtn}</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('jobs')}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors self-start sm:self-auto whitespace-nowrap"
+        <div
+          role="tablist"
+          aria-label={copy.pageTitle}
+          className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md"
         >
-          <span>{copy.openJobsDashboardBtn}</span>
-          <ArrowUpRight className="w-3.5 h-3.5" />
-        </button>
+          <button
+            id="insights-subtab-overview"
+            type="button"
+            role="tab"
+            aria-selected={insightsSubTab === 'overview'}
+            onClick={() => setInsightsSubTab('overview')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              insightsSubTab === 'overview'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <Target className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.overview}</span>
+          </button>
+
+          <button
+            id="insights-subtab-skills"
+            type="button"
+            role="tab"
+            aria-selected={insightsSubTab === 'skills'}
+            onClick={() => setInsightsSubTab('skills')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              insightsSubTab === 'skills'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.skills}</span>
+          </button>
+
+          <button
+            id="insights-subtab-timeline"
+            type="button"
+            role="tab"
+            aria-selected={insightsSubTab === 'timeline'}
+            onClick={() => setInsightsSubTab('timeline')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              insightsSubTab === 'timeline'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.timeline}</span>
+          </button>
+        </div>
       </div>
 
+      {insightsSubTab === 'overview' && (
+        <div className="space-y-6">
       {/* Career Health Score Telemetry Bridge */}
       <section
         aria-labelledby="insights-health-bridge"
@@ -624,19 +690,38 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
           </div>
         )}
       </section>
+        </div>
+      )}
 
-      {/* D3 Career Timeline Visualization */}
-      <CareerTimelineD3Chart
-        uiLang={uiLang}
-        profile={workspace.profile}
-        documents={workspace.documents}
-        savedJobs={workspace.savedJobs}
-        followUps={workspace.followUps}
-        drafts={workspace.drafts}
-        scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
-        postInterviewDebriefs={workspace.postInterviewDebriefs || []}
-        onNavigate={onNavigate}
-      />
+      {insightsSubTab === 'skills' && (
+        <div className="space-y-6">
+          <CareerAdviceCard
+            uiLang={uiLang}
+            profile={workspace.profile}
+            documents={workspace.documents}
+          />
+          <SkillMarketHeatmap uiLang={uiLang} profile={workspace.profile} />
+          <CareerRoadmap
+            uiLang={uiLang}
+            profile={workspace.profile}
+            onJumpToProfile={() => onNavigate('profile')}
+          />
+        </div>
+      )}
+
+      {insightsSubTab === 'timeline' && (
+        <CareerTimelineD3Chart
+          uiLang={uiLang}
+          profile={workspace.profile}
+          documents={workspace.documents}
+          savedJobs={workspace.savedJobs}
+          followUps={workspace.followUps}
+          drafts={workspace.drafts}
+          scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
+          postInterviewDebriefs={workspace.postInterviewDebriefs || []}
+          onNavigate={onNavigate}
+        />
+      )}
     </div>
   );
 };

@@ -12,6 +12,7 @@ import {
   BellOff,
   BellRing,
   Check,
+  ArrowRight,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -19,6 +20,8 @@ import type {
   EmailDraft,
   FollowUpRecord,
   InboxEmail,
+  JobListing,
+  SavedJobApplicationStatus,
   UiLanguage,
 } from '../types.ts';
 import type {
@@ -52,6 +55,55 @@ interface OutreachViewProps {
   onSnoozeFollowUp: (record: FollowUpRecord) => void;
   onMarkFollowUpReplied: (record: FollowUpRecord) => void;
   onAddFollowUp: (record: FollowUpRecord) => void;
+  savedJobs?: JobListing[];
+  onUpdateSavedJobStatus?: (
+    sourceUrl: string,
+    status: SavedJobApplicationStatus
+  ) => void;
+}
+
+const CLASSIFICATION_TO_STATUS: Partial<
+  Record<EmailAnalysis['classification'], SavedJobApplicationStatus>
+> = {
+  interview_invite: 'interviewing',
+  offer: 'offer',
+  rejection: 'rejected',
+};
+
+function findMatchingSavedJob(
+  email: InboxEmail,
+  savedJobs: JobListing[]
+): JobListing | null {
+  if (!savedJobs.length) return null;
+  const haystack = [
+    email.from,
+    email.subject,
+    email.snippet,
+    email.analysis?.summary || '',
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  let bestJob: JobListing | null = null;
+  let bestScore = 0;
+
+  for (const job of savedJobs) {
+    const company = (job.company || '').trim().toLowerCase();
+    const title = (job.title || '').trim().toLowerCase();
+    let score = 0;
+    if (company.length >= 3 && haystack.includes(company)) {
+      score += 2;
+    }
+    if (title.length >= 3 && haystack.includes(title)) {
+      score += 1;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestJob = job;
+    }
+  }
+
+  return bestScore > 0 ? bestJob : null;
 }
 
 export const OutreachView: React.FC<OutreachViewProps> = ({
@@ -75,9 +127,13 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   onSnoozeFollowUp,
   onMarkFollowUpReplied,
   onAddFollowUp,
+  savedJobs = [],
+  onUpdateSavedJobStatus,
 }) => {
   const copy = UI_COPY[uiLang].outreach;
   const alertCopy = copy.followUpAlerts;
+  const syncCopy = copy.kanbanSync;
+  const stageLabels = UI_COPY[uiLang].jobs.pipelineSummary.stages;
   const [inbox, setInbox] = useState<InboxEmail[]>([]);
   const [loadingInbox, setLoadingInbox] = useState(false);
   const [analyzingId, setAnalyzingId] = useState<string | null>(null);
@@ -93,6 +149,12 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   const [fuRole, setFuRole] = useState('');
   const [fuEmail, setFuEmail] = useState('');
   const [fuDate, setFuDate] = useState(() => getLocalDateKey());
+  const [manualKanbanJobUrl, setManualKanbanJobUrl] = useState<
+    Record<string, string>
+  >({});
+  const [kanbanUpdatedNotice, setKanbanUpdatedNotice] = useState<
+    Record<string, string>
+  >({});
 
   const dueMap = useMemo(() => {
     const map = new Map<string, DueFollowUpItem>();
@@ -455,7 +517,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
                         </strong>
                         {email.analysis.nextAction}
                       </div>
-                      <div className="pt-1">
+                      <div className="pt-1 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => handleUseReplyDraft(email)}
@@ -465,6 +527,124 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
                           <span>{copy.useReplyDraft}</span>
                         </button>
                       </div>
+
+                      {onUpdateSavedJobStatus &&
+                        (() => {
+                          const suggestedStatus =
+                            CLASSIFICATION_TO_STATUS[
+                              email.analysis!.classification
+                            ];
+                          if (!suggestedStatus) return null;
+                          const matchedJob = findMatchingSavedJob(
+                            email,
+                            savedJobs
+                          );
+                          const targetStageLabel = stageLabels[suggestedStatus];
+                          const updatedLabel = kanbanUpdatedNotice[email.id];
+                          const selectedUrl =
+                            manualKanbanJobUrl[email.id] || '';
+
+                          const handleApplyStatus = (sourceUrl: string) => {
+                            onUpdateSavedJobStatus(sourceUrl, suggestedStatus);
+                            setKanbanUpdatedNotice((prev) => ({
+                              ...prev,
+                              [email.id]: `${syncCopy.updatedNotice} · ${targetStageLabel}`,
+                            }));
+                          };
+
+                          return (
+                            <div
+                              data-testid={`kanban-sync-prompt-${email.id}`}
+                              className="pt-2.5 mt-2 border-t border-slate-200 dark:border-slate-800 space-y-2"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                  {syncCopy.label}
+                                </span>
+                                {updatedLabel && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 dark:text-teal-300">
+                                    <Check className="w-3 h-3" />
+                                    <span>{updatedLabel}</span>
+                                  </span>
+                                )}
+                              </div>
+
+                              {matchedJob ? (
+                                matchedJob.applicationStatus ===
+                                suggestedStatus ? (
+                                  <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                                    <span>
+                                      {matchedJob.company} — {matchedJob.title}{' '}
+                                      · {syncCopy.alreadyAtStatus} (
+                                      {targetStageLabel})
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    data-testid={`kanban-sync-btn-${email.id}`}
+                                    onClick={() =>
+                                      handleApplyStatus(matchedJob.sourceUrl)
+                                    }
+                                    className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-900 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 transition-colors text-left"
+                                  >
+                                    <span>
+                                      {syncCopy.moveBtnPrefix} &ldquo;
+                                      {matchedJob.company} — {matchedJob.title}
+                                      &rdquo;
+                                    </span>
+                                    <ArrowRight className="w-3 h-3 shrink-0" />
+                                    <span>{targetStageLabel}</span>
+                                  </button>
+                                )
+                              ) : savedJobs.length > 0 ? (
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                                  <select
+                                    aria-label={syncCopy.manualSelectLabel}
+                                    value={selectedUrl}
+                                    onChange={(e) =>
+                                      setManualKanbanJobUrl((prev) => ({
+                                        ...prev,
+                                        [email.id]: e.target.value,
+                                      }))
+                                    }
+                                    className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                                  >
+                                    <option value="">
+                                      {syncCopy.manualSelectPlaceholder}
+                                    </option>
+                                    {savedJobs.map((job) => (
+                                      <option
+                                        key={job.sourceUrl}
+                                        value={job.sourceUrl}
+                                      >
+                                        {job.company} — {job.title}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    disabled={!selectedUrl}
+                                    onClick={() =>
+                                      handleApplyStatus(selectedUrl)
+                                    }
+                                    className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-semibold text-teal-900 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 disabled:opacity-50 whitespace-nowrap"
+                                  >
+                                    <span>
+                                      {syncCopy.manualApplyBtn} (
+                                      {targetStageLabel})
+                                    </span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {syncCopy.noSavedJobsHint}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })()}
                     </div>
                   )}
                 </div>

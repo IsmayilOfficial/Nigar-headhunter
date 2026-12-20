@@ -8,6 +8,7 @@ import {
   AlertCircle,
   MessageSquareText,
   CheckCircle2,
+  ClipboardCheck,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -102,7 +103,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   >('all');
 
   const [activeSubView, setActiveSubView] = useState<
-    'prep' | 'simulator' | 'calendar'
+    'prep' | 'simulator' | 'debrief' | 'calendar'
   >('prep');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -326,6 +327,25 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           </button>
 
           <button
+            id="interview-view-tab-debrief"
+            type="button"
+            role="tab"
+            aria-selected={activeSubView === 'debrief'}
+            onClick={() => setActiveSubView('debrief')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              activeSubView === 'debrief'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>{copy.viewTabs.debrief}</span>
+            <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 ml-0.5">
+              {debriefs.length}
+            </span>
+          </button>
+
+          <button
             id="interview-view-tab-calendar"
             type="button"
             role="tab"
@@ -355,30 +375,78 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
         />
       )}
 
+      {activeSubView === 'debrief' && (
+        <div className="space-y-6">
+          <InterviewChecklistCard
+            uiLang={uiLang}
+            items={checklist}
+            onUpdateItems={onUpdateChecklist}
+          />
+
+          <InterviewProgressChart
+            uiLang={uiLang}
+            debriefs={debriefs}
+            selectedDebriefId={selectedDebriefId}
+            onSelectDebrief={(id) => {
+              setSelectedDebriefId(id);
+              const el = document.getElementById('post-interview-debrief-section');
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              }
+            }}
+          />
+
+          <PostInterviewDebriefCard
+            uiLang={uiLang}
+            defaultRole={role || profile.targetRole || ''}
+            language={language}
+            debriefs={debriefs}
+            activeId={selectedDebriefId}
+            onActiveIdChange={setSelectedDebriefId}
+            onUpdateDebriefs={onUpdateDebriefs}
+          />
+        </div>
+      )}
+
       {activeSubView === 'calendar' && (
-        <InterviewVisualCalendarCard
-          uiLang={uiLang}
-          savedJobs={savedJobs}
-          followUps={followUps}
-          scheduledEvents={scheduledCalendarEvents}
-          gmailToken={gmailToken}
-          onAddScheduledEvents={onAddScheduledEvents}
-          onRemoveScheduledEvent={onRemoveScheduledEvent}
-          onSelectRoleForPrep={(targetRoleVal, targetCompanyVal) => {
-            setRole(targetRoleVal);
-            if (targetCompanyVal) {
-              setIndustry(targetCompanyVal);
-            }
-            setActiveSubView('prep');
-            void runGenerate(
-              targetRoleVal,
-              targetCompanyVal || industry,
-              employerType,
-              language
-            );
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
+        <div className="space-y-6">
+          <InterviewVisualCalendarCard
+            uiLang={uiLang}
+            savedJobs={savedJobs}
+            followUps={followUps}
+            scheduledEvents={scheduledCalendarEvents}
+            gmailToken={gmailToken}
+            onAddScheduledEvents={onAddScheduledEvents}
+            onRemoveScheduledEvent={onRemoveScheduledEvent}
+            onSelectRoleForPrep={(targetRoleVal, targetCompanyVal) => {
+              setRole(targetRoleVal);
+              if (targetCompanyVal) {
+                setIndustry(targetCompanyVal);
+              }
+              setActiveSubView('prep');
+              void runGenerate(
+                targetRoleVal,
+                targetCompanyVal || industry,
+                employerType,
+                language
+              );
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+
+          <MockInterviewCalendarCard
+            uiLang={uiLang}
+            role={role}
+            industry={industry}
+            employerType={employerType}
+            interviewPrep={interviewPrep}
+            gmailToken={gmailToken}
+            scheduledEvents={scheduledCalendarEvents}
+            onGoogleSignIn={onGoogleSignIn}
+            onAddScheduledEvents={onAddScheduledEvents}
+            onRemoveScheduledEvent={onRemoveScheduledEvent}
+          />
+        </div>
       )}
 
       {activeSubView === 'prep' && (
@@ -510,52 +578,6 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           {copy.profileNotice}
         </div>
       )}
-
-      {/* Interactive Interview Preparation Checklist */}
-      <InterviewChecklistCard
-        uiLang={uiLang}
-        items={checklist}
-        onUpdateItems={onUpdateChecklist}
-      />
-
-      {/* Mock Interview Practice — Google Calendar Scheduler */}
-      <MockInterviewCalendarCard
-        uiLang={uiLang}
-        role={role}
-        industry={industry}
-        employerType={employerType}
-        interviewPrep={interviewPrep}
-        gmailToken={gmailToken}
-        scheduledEvents={scheduledCalendarEvents}
-        onGoogleSignIn={onGoogleSignIn}
-        onAddScheduledEvents={onAddScheduledEvents}
-        onRemoveScheduledEvent={onRemoveScheduledEvent}
-      />
-
-      {/* Interview Performance Progress Chart (1-5 Scale) */}
-      <InterviewProgressChart
-        uiLang={uiLang}
-        debriefs={debriefs}
-        selectedDebriefId={selectedDebriefId}
-        onSelectDebrief={(id) => {
-          setSelectedDebriefId(id);
-          const el = document.getElementById('post-interview-debrief-section');
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          }
-        }}
-      />
-
-      {/* Post-Interview Notes, 1-5 Rating & AI Key Lessons Learned */}
-      <PostInterviewDebriefCard
-        uiLang={uiLang}
-        defaultRole={role || profile.targetRole || ''}
-        language={language}
-        debriefs={debriefs}
-        activeId={selectedDebriefId}
-        onActiveIdChange={setSelectedDebriefId}
-        onUpdateDebriefs={onUpdateDebriefs}
-      />
 
       {/* Loading Skeleton */}
       {loading && (

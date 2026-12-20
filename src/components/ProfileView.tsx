@@ -1,32 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Save, FileUp, Check, Link2, AlertCircle } from 'lucide-react';
+import { Plus, Trash2, Save, FileUp, Check, Link2, AlertCircle, User, Upload } from 'lucide-react';
 import type {
   CandidateProfile,
   EducationItem,
   ExperienceItem,
-  GeneratedDocument,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
-import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
-import { CareerRoadmap } from './CareerRoadmap.tsx';
-import { CareerAdviceCard } from './CareerAdviceCard.tsx';
 
 interface ProfileViewProps {
   uiLang: UiLanguage;
   profile: CandidateProfile;
-  documents: GeneratedDocument[];
   onSaveProfile: (updated: CandidateProfile) => void;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   uiLang,
   profile,
-  documents,
   onSaveProfile,
 }) => {
   const copy = UI_COPY[uiLang].profile;
+  const [profileSubTab, setProfileSubTab] = useState<'details' | 'import'>('details');
   const [form, setForm] = useState<CandidateProfile>(profile);
   const [rawCvText, setRawCvText] = useState(profile.rawCvText || '');
   const [parsing, setParsing] = useState(false);
@@ -184,21 +179,63 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
-            {copy.pageTitle}
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{copy.pageSubtitle}</p>
-        </div>
-        {savedToast && (
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 px-3 py-1.5 rounded-md whitespace-nowrap shrink-0">
-            <Check className="w-3.5 h-3.5" />
-            <span>{toastText || copy.savedNotice}</span>
+      <div className="pb-4 border-b border-slate-200 dark:border-slate-800 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
+              {copy.pageTitle}
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{copy.pageSubtitle}</p>
           </div>
-        )}
+          {savedToast && (
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 px-3 py-1.5 rounded-md whitespace-nowrap shrink-0">
+              <Check className="w-3.5 h-3.5" />
+              <span>{toastText || copy.savedNotice}</span>
+            </div>
+          )}
+        </div>
+
+        <div
+          role="tablist"
+          aria-label={copy.pageTitle}
+          className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md"
+        >
+          <button
+            id="profile-subtab-details"
+            type="button"
+            role="tab"
+            aria-selected={profileSubTab === 'details'}
+            onClick={() => setProfileSubTab('details')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              profileSubTab === 'details'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <User className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.details}</span>
+          </button>
+
+          <button
+            id="profile-subtab-import"
+            type="button"
+            role="tab"
+            aria-selected={profileSubTab === 'import'}
+            onClick={() => setProfileSubTab('import')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              profileSubTab === 'import'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.import}</span>
+          </button>
+        </div>
       </div>
 
+      {profileSubTab === 'import' && (
+        <div className="space-y-6">
       {/* LinkedIn URL Fast Onboarding Import */}
       <form
         onSubmit={handleImportLinkedIn}
@@ -282,30 +319,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         />
         {parseError && <p className="text-xs text-red-600 dark:text-red-400">{parseError}</p>}
       </section>
-
-      {/* AI Career Advice: Top 3 Skill Gaps & Recommended Courses */}
-      <CareerAdviceCard
-        uiLang={uiLang}
-        profile={form}
-        documents={documents}
-      />
-
-      {/* Skill-to-Market Density Heat Map */}
-      <SkillMarketHeatmap uiLang={uiLang} profile={form} />
-
-      {/* Career Roadmap Vertical Timeline */}
-      <CareerRoadmap
-        uiLang={uiLang}
-        profile={form}
-        onJumpToProfile={() => {
-          const el = document.getElementById('profile-details-form');
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }
-        }}
-      />
+        </div>
+      )}
 
       {/* Main Profile Form */}
+      {profileSubTab === 'details' && (
       <form id="profile-details-form" onSubmit={handleSave} className="space-y-6">
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -691,6 +709,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </button>
         </div>
       </form>
+      )}
     </div>
   );
 };
