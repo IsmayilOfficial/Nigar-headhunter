@@ -21,6 +21,8 @@ import {
   Check,
   X,
   BarChart3,
+  Kanban,
+  List,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -55,6 +57,7 @@ import { JobsPipelineSummaryCard } from './JobsPipelineSummaryCard.tsx';
 import { LocationOfferSalaryCard } from './LocationOfferSalaryCard.tsx';
 import { CareerHealthScoreCard } from './CareerHealthScoreCard.tsx';
 import { AddSavedJobModal } from './AddSavedJobModal.tsx';
+import { SavedJobsKanbanBoard } from './SavedJobsKanbanBoard.tsx';
 import type { DesktopNotificationPermission } from '../lib/followUpNotifications.ts';
 
 type JobsSubTab = 'pipeline' | 'alerts' | 'salary';
@@ -203,6 +206,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [quickImportOpen, setQuickImportOpen] = useState(false);
   const [criteriaSavedNotice, setCriteriaSavedNotice] = useState(false);
   const [showPipelineAnalytics, setShowPipelineAnalytics] = useState(false);
+  const [savedViewLayout, setSavedViewLayout] = useState<'list' | 'board'>('list');
   const [expandedDetailsByUrl, setExpandedDetailsByUrl] = useState<
     Record<string, boolean>
   >({});
@@ -775,37 +779,78 @@ export const JobsView: React.FC<JobsViewProps> = ({
             </div>
           )}
 
-          {/* Pipeline Sub-Toolbar: Results | Saved switch + Collapsible Analytics */}
+          {/* Pipeline Sub-Toolbar: Results | Saved switch + List | Kanban + Collapsible Analytics */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
-              <button
-                type="button"
-                data-testid="jobs-pipeline-mode-results"
-                onClick={() => setViewMode('results')}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  viewMode === 'results'
-                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
+                <button
+                  type="button"
+                  data-testid="jobs-pipeline-mode-results"
+                  onClick={() => setViewMode('results')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                    viewMode === 'results'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {uiLang === 'az'
+                    ? `Axtarış (${jobs.length})`
+                    : `Поиск (${jobs.length})`}
+                </button>
+                <button
+                  type="button"
+                  data-testid="jobs-pipeline-mode-saved"
+                  onClick={() => setViewMode('saved')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                    viewMode === 'saved'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {uiLang === 'az'
+                    ? `Saxlanılan (${savedJobs.length})`
+                    : `Сохранённые (${savedJobs.length})`}
+                </button>
+              </div>
+
+              <div
+                className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md"
+                role="group"
+                aria-label={copy.kanban.boardAria}
               >
-                {uiLang === 'az'
-                  ? `Axtarış (${jobs.length})`
-                  : `Поиск (${jobs.length})`}
-              </button>
-              <button
-                type="button"
-                data-testid="jobs-pipeline-mode-saved"
-                onClick={() => setViewMode('saved')}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  viewMode === 'saved'
-                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                {uiLang === 'az'
-                  ? `Saxlanılan (${savedJobs.length})`
-                  : `Сохранённые (${savedJobs.length})`}
-              </button>
+                <button
+                  id="jobs-saved-layout-list"
+                  type="button"
+                  onClick={() => {
+                    setViewMode('saved');
+                    setSavedViewLayout('list');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                    viewMode === 'saved' && savedViewLayout === 'list'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  <span>{copy.kanban.listView}</span>
+                </button>
+                <button
+                  id="jobs-saved-layout-board"
+                  type="button"
+                  onClick={() => {
+                    setViewMode('saved');
+                    setSavedViewLayout('board');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                    viewMode === 'saved' && savedViewLayout === 'board'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  <Kanban className="w-3.5 h-3.5" />
+                  <span>{copy.kanban.boardView}</span>
+                </button>
+              </div>
             </div>
 
             <button
@@ -857,20 +902,33 @@ export const JobsView: React.FC<JobsViewProps> = ({
             </div>
           )}
 
-          {(viewMode === 'saved' || savedJobs.length > 0) && (
-            <SavedJobStatusFilter
+          {!(viewMode === 'saved' && savedViewLayout === 'board') &&
+            (viewMode === 'saved' || savedJobs.length > 0) && (
+              <SavedJobStatusFilter
+                uiLang={uiLang}
+                savedJobs={savedJobs}
+                activeFilter={savedStatusFilter}
+                isSavedTabActive={viewMode === 'saved'}
+                onSelectFilter={(nextFilter) => {
+                  setViewMode('saved');
+                  setSavedViewLayout('list');
+                  setSavedStatusFilter(nextFilter);
+                }}
+              />
+            )}
+
+          {viewMode === 'saved' && savedViewLayout === 'board' ? (
+            <SavedJobsKanbanBoard
               uiLang={uiLang}
               savedJobs={savedJobs}
-              activeFilter={savedStatusFilter}
-              isSavedTabActive={viewMode === 'saved'}
-              onSelectFilter={(nextFilter) => {
-                setViewMode('saved');
-                setSavedStatusFilter(nextFilter);
-              }}
+              onUpdateStatus={onUpdateSavedJobStatus}
+              onRemoveJob={onToggleSaveJob}
+              onTailorCvForJob={onTailorCvForJob}
+              onDraftEmailForJob={onDraftEmailForJob}
+              onPrepInterviewForJob={onPrepInterviewForJob}
+              onScheduleJobInCalendar={handleScheduleJobInCalendar}
             />
-          )}
-
-          {displayedJobs.length > 0 ? (
+          ) : displayedJobs.length > 0 ? (
             <div className="space-y-4">
               {displayedJobs.map((job) => {
                 const savedRecord = savedJobs.find(
