@@ -1387,6 +1387,7 @@ export default function App() {
             <ProfileView
               uiLang={uiLang}
               profile={workspace.profile}
+              documents={workspace.documents}
               onSaveProfile={(updated) => {
                 recordDailyActivity('profile');
                 setWorkspace((prev) => ({ ...prev, profile: updated }));

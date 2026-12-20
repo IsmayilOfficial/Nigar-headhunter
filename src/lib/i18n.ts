@@ -85,7 +85,10 @@ export const UI_COPY = {
       pageTitle: 'Namizəd Dosyesi',
       pageSubtitle: 'Nigar bütün CV-ləri və müraciətləri yalnız burada təsdiqlənmiş real faktlar əsasında hazırlayır.',
       subTabs: {
-        details: 'Profil məlumatları',
+        details: 'Əsas məlumatlar',
+        heatmap: 'Bacarıq xəritəsi',
+        roadmap: 'Yol xəritəsi',
+        advice: 'Karyera tövsiyələri',
         import: 'CV və LinkedIn idxalı',
       },
       importTitle: 'Mövcud CV mətnini daxil edin',
@@ -1239,7 +1242,10 @@ export const UI_COPY = {
       pageTitle: 'Досье кандидата',
       pageSubtitle: 'Нигар формирует резюме и письма строго на основе подтверждённых фактов из этого профиля.',
       subTabs: {
-        details: 'Данные профиля',
+        details: 'Основные данные',
+        heatmap: 'Карта навыков',
+        roadmap: 'Дорожная карта',
+        advice: 'Карьерные советы',
         import: 'Импорт CV и LinkedIn',
       },
       importTitle: 'Импорт текста существующего резюме',

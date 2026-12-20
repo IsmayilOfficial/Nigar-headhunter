@@ -1,27 +1,48 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Save, FileUp, Check, Link2, AlertCircle, User, Upload } from 'lucide-react';
+import {
+  Plus,
+  Trash2,
+  Save,
+  FileUp,
+  Check,
+  Link2,
+  AlertCircle,
+  User,
+  Upload,
+  LayoutGrid,
+  GitBranch,
+  Lightbulb,
+} from 'lucide-react';
 import type {
   CandidateProfile,
   EducationItem,
   ExperienceItem,
+  GeneratedDocument,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
+import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
+import { CareerRoadmap } from './CareerRoadmap.tsx';
+import { CareerAdviceCard } from './CareerAdviceCard.tsx';
+
+type ProfileSubTab = 'details' | 'heatmap' | 'roadmap' | 'advice' | 'import';
 
 interface ProfileViewProps {
   uiLang: UiLanguage;
   profile: CandidateProfile;
+  documents: GeneratedDocument[];
   onSaveProfile: (updated: CandidateProfile) => void;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   uiLang,
   profile,
+  documents,
   onSaveProfile,
 }) => {
   const copy = UI_COPY[uiLang].profile;
-  const [profileSubTab, setProfileSubTab] = useState<'details' | 'import'>('details');
+  const [profileSubTab, setProfileSubTab] = useState<ProfileSubTab>('details');
   const [form, setForm] = useState<CandidateProfile>(profile);
   const [rawCvText, setRawCvText] = useState(profile.rawCvText || '');
   const [parsing, setParsing] = useState(false);
@@ -217,6 +238,54 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </button>
 
           <button
+            id="profile-subtab-heatmap"
+            type="button"
+            role="tab"
+            aria-selected={profileSubTab === 'heatmap'}
+            onClick={() => setProfileSubTab('heatmap')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              profileSubTab === 'heatmap'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.heatmap}</span>
+          </button>
+
+          <button
+            id="profile-subtab-roadmap"
+            type="button"
+            role="tab"
+            aria-selected={profileSubTab === 'roadmap'}
+            onClick={() => setProfileSubTab('roadmap')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              profileSubTab === 'roadmap'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <GitBranch className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.roadmap}</span>
+          </button>
+
+          <button
+            id="profile-subtab-advice"
+            type="button"
+            role="tab"
+            aria-selected={profileSubTab === 'advice'}
+            onClick={() => setProfileSubTab('advice')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              profileSubTab === 'advice'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <Lightbulb className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.advice}</span>
+          </button>
+
+          <button
             id="profile-subtab-import"
             type="button"
             role="tab"
@@ -233,6 +302,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </button>
         </div>
       </div>
+
+      {profileSubTab === 'heatmap' && (
+        <SkillMarketHeatmap uiLang={uiLang} profile={form} />
+      )}
+
+      {profileSubTab === 'roadmap' && (
+        <CareerRoadmap
+          uiLang={uiLang}
+          profile={form}
+          onJumpToProfile={() => {
+            setProfileSubTab('details');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      )}
+
+      {profileSubTab === 'advice' && (
+        <CareerAdviceCard
+          uiLang={uiLang}
+          profile={form}
+          documents={documents}
+        />
+      )}
 
       {profileSubTab === 'import' && (
         <div className="space-y-6">
