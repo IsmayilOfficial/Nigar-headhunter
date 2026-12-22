@@ -394,6 +394,16 @@ export const UI_COPY = {
         show: 'Pipeline xülasəsi və sağlamlıq balı',
         hide: 'Analitikanı gizlət',
       },
+      salaryRangeSlider: {
+        label: 'Maaş aralığı',
+        minAria: 'Minimum maaş',
+        maxAria: 'Maksimum maaş',
+        anyLabel: 'İstənilən',
+        resetBtn: 'Sıfırla',
+        showingFiltered: 'Göstərilir: {shown} / {total}',
+        noCapSuffix: '+',
+        currencyAria: 'Maaş valyutası',
+      },
       kanban: {
         listView: 'Siyahı',
         boardView: 'Kanban lövhəsi',
@@ -1583,6 +1593,16 @@ export const UI_COPY = {
       analyticsToggle: {
         show: 'Сводка воронки и индекс здоровья',
         hide: 'Скрыть аналитику',
+      },
+      salaryRangeSlider: {
+        label: 'Диапазон зарплаты',
+        minAria: 'Минимальная зарплата',
+        maxAria: 'Максимальная зарплата',
+        anyLabel: 'Любая',
+        resetBtn: 'Сбросить',
+        showingFiltered: 'Показано: {shown} из {total}',
+        noCapSuffix: '+',
+        currencyAria: 'Валюта зарплаты',
       },
       kanban: {
         listView: 'Список',

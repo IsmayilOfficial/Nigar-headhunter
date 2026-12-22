@@ -58,6 +58,12 @@ import { LocationOfferSalaryCard } from './LocationOfferSalaryCard.tsx';
 import { CareerHealthScoreCard } from './CareerHealthScoreCard.tsx';
 import { AddSavedJobModal } from './AddSavedJobModal.tsx';
 import { SavedJobsKanbanBoard } from './SavedJobsKanbanBoard.tsx';
+import {
+  SalaryRangeFilterSlider,
+  SALARY_BOUNDS,
+  matchesSalaryRangeFilter,
+  type SalaryCurrency,
+} from './SalaryRangeFilterSlider.tsx';
 import type { DesktopNotificationPermission } from '../lib/followUpNotifications.ts';
 
 type JobsSubTab = 'pipeline' | 'alerts' | 'salary';
@@ -113,20 +119,6 @@ function extractNumericSalary(raw?: string): string {
   return match ? match[0] : '';
 }
 
-function extractNumericFromListing(salaryText?: string): number | null {
-  if (!salaryText) return null;
-  const normalized = salaryText.replace(/,/g, '');
-  const kMatch = normalized.match(/(\d+(?:\.\d+)?)\s*k/i);
-  if (kMatch) {
-    const val = Math.round(Number(kMatch[1]) * 1000);
-    return val > 15000 ? Math.round(val / 12) : val;
-  }
-  const numMatch = normalized.match(/\d{3,6}/);
-  if (!numMatch) return null;
-  const num = Number(numMatch[0]);
-  return num > 15000 ? Math.round(num / 12) : num;
-}
-
 function getStatusTextClass(status: SavedJobApplicationStatus): string {
   if (status === 'offer') return 'text-teal-800 dark:text-teal-400';
   if (status === 'interviewing') return 'text-amber-700 dark:text-amber-400';
@@ -173,13 +165,59 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [jobsSubTab, setJobsSubTab] = useState<JobsSubTab>('pipeline');
   const [query, setQuery] = useState(profile.targetRole || '');
   const [location, setLocation] = useState(profile.location || 'Bakı, Azərbaycan');
-  const [minSalary, setMinSalary] = useState(() =>
-    extractNumericSalary(profile.salaryExpectation)
-  );
-  const [salaryCurrency, setSalaryCurrency] = useState<'AZN' | 'USD'>(() =>
+  const [salaryCurrency, setSalaryCurrency] = useState<SalaryCurrency>(() =>
     /usd|\$/i.test(profile.salaryExpectation || '') ? 'USD' : 'AZN'
   );
+  const [minSalaryNum, setMinSalaryNum] = useState<number>(() => {
+    const initCurrency: SalaryCurrency = /usd|\$/i.test(
+      profile.salaryExpectation || ''
+    )
+      ? 'USD'
+      : 'AZN';
+    const bounds = SALARY_BOUNDS[initCurrency];
+    const parsed = Number(extractNumericSalary(profile.salaryExpectation));
+    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+    return Math.min(bounds.max, Math.round(parsed / bounds.step) * bounds.step);
+  });
+  const [maxSalaryNum, setMaxSalaryNum] = useState<number>(() => {
+    const initCurrency: SalaryCurrency = /usd|\$/i.test(
+      profile.salaryExpectation || ''
+    )
+      ? 'USD'
+      : 'AZN';
+    return SALARY_BOUNDS[initCurrency].max;
+  });
+  const minSalary = minSalaryNum > 0 ? String(minSalaryNum) : '';
   const [onlyDisclosedSalary, setOnlyDisclosedSalary] = useState(false);
+
+  const handleChangeSalaryCurrency = (nextCurrency: SalaryCurrency) => {
+    if (nextCurrency === salaryCurrency) return;
+    const prevBounds = SALARY_BOUNDS[salaryCurrency];
+    const nextBounds = SALARY_BOUNDS[nextCurrency];
+    const rate = nextCurrency === 'USD' ? 1 / 1.7 : 1.7;
+    const convert = (val: number) =>
+      Math.max(
+        nextBounds.min,
+        Math.min(
+          nextBounds.max,
+          Math.round((val * rate) / nextBounds.step) * nextBounds.step
+        )
+      );
+    const nextMin = minSalaryNum > 0 ? convert(minSalaryNum) : 0;
+    const nextMax =
+      maxSalaryNum >= prevBounds.max
+        ? nextBounds.max
+        : Math.max(nextMin, convert(maxSalaryNum));
+    setSalaryCurrency(nextCurrency);
+    setMinSalaryNum(nextMin);
+    setMaxSalaryNum(nextMax);
+  };
+
+  const handleResetSalaryFilter = () => {
+    setMinSalaryNum(0);
+    setMaxSalaryNum(SALARY_BOUNDS[salaryCurrency].max);
+    setOnlyDisclosedSalary(false);
+  };
   const [searching, setSearching] = useState(false);
   const [summaryNote, setSummaryNote] = useState('');
   const [error, setError] = useState('');
@@ -365,7 +403,22 @@ export const JobsView: React.FC<JobsViewProps> = ({
     });
   };
 
-  const parsedMinFilter = Number(minSalary);
+  const salaryBounds = SALARY_BOUNDS[salaryCurrency];
+  const isSalaryFilterActive =
+    minSalaryNum > 0 ||
+    maxSalaryNum < salaryBounds.max ||
+    onlyDisclosedSalary;
+
+  const jobPassesSalaryFilter = (job: JobListing) =>
+    matchesSalaryRangeFilter({
+      salaryText: job.salary,
+      minFilter: minSalaryNum,
+      maxFilter: maxSalaryNum,
+      sliderMax: salaryBounds.max,
+      currency: salaryCurrency,
+      onlyDisclosed: onlyDisclosedSalary,
+    });
+
   const baseJobs = viewMode === 'saved' ? savedJobs : jobs;
   const displayedJobs = baseJobs.filter((job) => {
     if (viewMode === 'saved' && savedStatusFilter !== 'all') {
@@ -373,26 +426,10 @@ export const JobsView: React.FC<JobsViewProps> = ({
         return false;
       }
     }
-    const listedMonthly = extractNumericFromListing(job.salary);
-    if (onlyDisclosedSalary && listedMonthly === null) {
-      return false;
-    }
-    if (
-      Number.isFinite(parsedMinFilter) &&
-      parsedMinFilter > 0 &&
-      listedMonthly !== null
-    ) {
-      const isUsdListing = /\$|usd/i.test(job.salary || '');
-      const listedInSelectedCurrency =
-        salaryCurrency === 'AZN' && isUsdListing
-          ? listedMonthly * 1.7
-          : salaryCurrency === 'USD' && !isUsdListing
-          ? listedMonthly / 1.7
-          : listedMonthly;
-      return listedInSelectedCurrency >= parsedMinFilter;
-    }
-    return true;
+    return jobPassesSalaryFilter(job);
   });
+
+  const filteredKanbanJobs = savedJobs.filter(jobPassesSalaryFilter);
 
   const totalSavedCount = savedJobs.length;
   const interviewStageCount = savedJobs.filter(
@@ -696,75 +733,20 @@ export const JobsView: React.FC<JobsViewProps> = ({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <div className="flex flex-wrap items-center gap-2">
-                <label
-                  htmlFor="min-salary-input"
-                  className="text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
-                >
-                  {copy.minSalaryLabel}:
-                </label>
-                <div className="flex items-center">
-                  <input
-                    id="min-salary-input"
-                    type="number"
-                    min={0}
-                    step={100}
-                    value={minSalary}
-                    onChange={(e) => setMinSalary(e.target.value)}
-                    placeholder={copy.minSalaryPlaceholder}
-                    className="w-28 px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-l-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
-                  />
-                  <select
-                    value={salaryCurrency}
-                    onChange={(e) =>
-                      setSalaryCurrency(e.target.value === 'USD' ? 'USD' : 'AZN')
-                    }
-                    aria-label="Salary currency"
-                    className="px-2 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-l-0 border-slate-300 dark:border-slate-700 rounded-r-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
-                  >
-                    <option value="AZN">AZN</option>
-                    <option value="USD">USD</option>
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
-                  {[
-                    { label: copy.anySalary, val: '' },
-                    { label: '1,000+', val: '1000' },
-                    { label: '1,500+', val: '1500' },
-                    { label: '2,500+', val: '2500' },
-                    { label: '4,000+', val: '4000' },
-                  ].map((preset) => {
-                    const active = minSalary === preset.val;
-                    return (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => setMinSalary(preset.val)}
-                        className={`px-2.5 py-1 text-xs font-medium font-mono tabular-nums rounded transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={onlyDisclosedSalary}
-                  onChange={(e) => setOnlyDisclosedSalary(e.target.checked)}
-                  className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-teal-700 focus:ring-teal-700"
-                />
-                <span>{copy.onlyDisclosedSalary}</span>
-              </label>
-            </div>
+            <SalaryRangeFilterSlider
+              uiLang={uiLang}
+              currency={salaryCurrency}
+              minVal={minSalaryNum}
+              maxVal={maxSalaryNum}
+              onlyDisclosed={onlyDisclosedSalary}
+              onChangeRange={(nextMin, nextMax) => {
+                setMinSalaryNum(nextMin);
+                setMaxSalaryNum(nextMax);
+              }}
+              onChangeCurrency={handleChangeSalaryCurrency}
+              onToggleOnlyDisclosed={setOnlyDisclosedSalary}
+              onReset={handleResetSalaryFilter}
+            />
           </form>
 
           {error && (
@@ -918,16 +900,37 @@ export const JobsView: React.FC<JobsViewProps> = ({
             )}
 
           {viewMode === 'saved' && savedViewLayout === 'board' ? (
-            <SavedJobsKanbanBoard
-              uiLang={uiLang}
-              savedJobs={savedJobs}
-              onUpdateStatus={onUpdateSavedJobStatus}
-              onRemoveJob={onToggleSaveJob}
-              onTailorCvForJob={onTailorCvForJob}
-              onDraftEmailForJob={onDraftEmailForJob}
-              onPrepInterviewForJob={onPrepInterviewForJob}
-              onScheduleJobInCalendar={handleScheduleJobInCalendar}
-            />
+            <div className="space-y-3">
+              {isSalaryFilterActive && savedJobs.length > 0 && (
+                <div
+                  data-testid="kanban-salary-filter-summary"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md text-xs text-slate-600 dark:text-slate-300"
+                >
+                  <span className="font-mono tabular-nums">
+                    {copy.salaryRangeSlider.showingFiltered
+                      .replace('{shown}', String(filteredKanbanJobs.length))
+                      .replace('{total}', String(savedJobs.length))}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResetSalaryFilter}
+                    className="font-semibold text-teal-700 dark:text-teal-400 hover:underline"
+                  >
+                    {copy.salaryRangeSlider.resetBtn}
+                  </button>
+                </div>
+              )}
+              <SavedJobsKanbanBoard
+                uiLang={uiLang}
+                savedJobs={filteredKanbanJobs}
+                onUpdateStatus={onUpdateSavedJobStatus}
+                onRemoveJob={onToggleSaveJob}
+                onTailorCvForJob={onTailorCvForJob}
+                onDraftEmailForJob={onDraftEmailForJob}
+                onPrepInterviewForJob={onPrepInterviewForJob}
+                onScheduleJobInCalendar={handleScheduleJobInCalendar}
+              />
+            </div>
           ) : displayedJobs.length > 0 ? (
             <div className="space-y-4">
               {displayedJobs.map((job) => {
@@ -1412,11 +1415,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
             savedJobs={savedJobs}
             currentSearchQuery={query}
             currentSearchLocation={location}
-            currentSearchMinSalary={
-              Number.isFinite(parsedMinFilter) && parsedMinFilter > 0
-                ? parsedMinFilter
-                : undefined
-            }
+            currentSearchMinSalary={minSalaryNum > 0 ? minSalaryNum : undefined}
             currentSearchCurrency={salaryCurrency}
             isSignedIn={isSignedIn}
             gmailToken={gmailToken}
