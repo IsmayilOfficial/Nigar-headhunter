@@ -219,6 +219,7 @@ export const CvPdfBodySchema = z
     versionNumber: z.number().int().min(1).max(1000).optional(),
     docType: z.enum(['cv', 'cover_letter']).optional(),
     fullName: z.string().max(200).optional(),
+    template: z.enum(['classic', 'modern', 'executive']).optional(),
   })
   .strict();
 

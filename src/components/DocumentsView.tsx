@@ -9,27 +9,34 @@ import {
   Edit3,
   GitBranch,
   RotateCcw,
+  Target,
 } from 'lucide-react';
 import type {
   CandidateProfile,
   DocLanguage,
   DocumentVersion,
   GeneratedDocument,
+  JobListing,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiFetch, apiJson } from '../lib/apiClient.ts';
 import { computeLineDiff } from '../lib/textDiff.ts';
 import { recordDailyActivity } from '../lib/activityStreak.ts';
+import type { AtsTemplateId } from '../lib/atsMatch.ts';
 import {
   CvVersionDiffViewer,
   CvVersionHistoryPanel,
 } from './CvVersionHistoryPanel.tsx';
+import { CvAtsMatchPanel } from './CvAtsMatchPanel.tsx';
+
+const PDF_TEMPLATE_STORAGE_KEY = 'baku_career_pdf_template_v1';
 
 interface DocumentsViewProps {
   uiLang: UiLanguage;
   profile: CandidateProfile;
   documents: GeneratedDocument[];
+  savedJobs?: JobListing[];
   selectedDocId: string | null;
   prefillRole?: string;
   prefillCompany?: string;
@@ -88,16 +95,25 @@ function renderInlineMarkdown(text: string): React.ReactNode {
 
 function AtsFormattedDocument({
   content,
+  template = 'classic',
   className = '',
 }: {
   content: string;
+  template?: AtsTemplateId;
   className?: string;
 }) {
   const lines = stripOuterCodeFences(content).split(/\r?\n/);
+  const isModern = template === 'modern';
+  const isExecutive = template === 'executive';
+
+  const containerPadding = isExecutive
+    ? 'p-8 sm:p-12 space-y-2'
+    : 'p-6 sm:p-10 space-y-1.5';
 
   return (
     <div
-      className={`p-6 sm:p-10 space-y-1.5 text-slate-800 dark:text-slate-200 max-w-3xl mx-auto ${className}`}
+      data-pdf-template={template}
+      className={`${containerPadding} text-slate-800 dark:text-slate-200 max-w-3xl mx-auto ${className}`}
     >
       {lines.map((rawLine, idx) => {
         const line = rawLine.trim();
@@ -107,10 +123,47 @@ function AtsFormattedDocument({
         }
 
         if (/^---+$/.test(line) || /^\*\*\*+$/.test(line)) {
-          return <hr key={idx} className="my-3 border-slate-200 dark:border-slate-700" />;
+          return (
+            <hr
+              key={idx}
+              className={`my-3 ${
+                isModern
+                  ? 'border-teal-200 dark:border-teal-800'
+                  : 'border-slate-200 dark:border-slate-700'
+              }`}
+            />
+          );
         }
 
         if (line.startsWith('# ')) {
+          if (isModern) {
+            return (
+              <div key={idx} className="pb-1">
+                <div
+                  aria-hidden="true"
+                  className="h-1 w-10 bg-teal-700 dark:bg-teal-400 mb-2.5"
+                />
+                <h1 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
+                  {renderInlineMarkdown(line.slice(2))}
+                </h1>
+              </div>
+            );
+          }
+
+          if (isExecutive) {
+            return (
+              <div key={idx} className="text-center pb-2">
+                <h1 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-wider text-slate-950 dark:text-white">
+                  {renderInlineMarkdown(line.slice(2))}
+                </h1>
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mt-2.5 w-1/2 border-b border-slate-800 dark:border-slate-200"
+                />
+              </div>
+            );
+          }
+
           return (
             <h1
               key={idx}
@@ -125,7 +178,13 @@ function AtsFormattedDocument({
           return (
             <h2
               key={idx}
-              className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100 border-b border-slate-300 dark:border-slate-700 pb-1 pt-4 mb-2"
+              className={`text-xs font-bold uppercase tracking-wider pb-1 pt-4 mb-2 ${
+                isModern
+                  ? 'text-teal-800 dark:text-teal-300 border-b border-teal-700/70 dark:border-teal-500/70'
+                  : isExecutive
+                  ? 'text-slate-950 dark:text-white border-b-2 border-double border-slate-800 dark:border-slate-300'
+                  : 'text-slate-900 dark:text-slate-100 border-b border-slate-300 dark:border-slate-700'
+              }`}
             >
               {renderInlineMarkdown(line.slice(3))}
             </h2>
@@ -136,7 +195,11 @@ function AtsFormattedDocument({
           return (
             <h3
               key={idx}
-              className="text-sm font-semibold text-slate-900 dark:text-slate-100 pt-2"
+              className={`text-sm font-semibold pt-2 ${
+                isModern
+                  ? 'text-slate-950 dark:text-white'
+                  : 'text-slate-900 dark:text-slate-100'
+              }`}
             >
               {renderInlineMarkdown(line.replace(/^#{3,4}\s+/, ''))}
             </h3>
@@ -149,7 +212,14 @@ function AtsFormattedDocument({
               key={idx}
               className="cv-bullet-row flex items-start gap-2.5 pl-2 text-sm leading-relaxed text-slate-800 dark:text-slate-200"
             >
-              <span aria-hidden="true" className="text-slate-500 dark:text-slate-400 mt-0.5">
+              <span
+                aria-hidden="true"
+                className={`mt-0.5 ${
+                  isModern
+                    ? 'text-teal-700 dark:text-teal-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
                 •
               </span>
               <span>{renderInlineMarkdown(line.replace(/^[-*•]\s+/, ''))}</span>
@@ -171,6 +241,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   uiLang,
   profile,
   documents,
+  savedJobs = [],
   selectedDocId,
   prefillRole,
   prefillCompany,
@@ -196,8 +267,31 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const [previewMode, setPreviewMode] = useState<'formatted' | 'raw' | 'diff'>(
     'formatted'
   );
+  const [pdfTemplate, setPdfTemplate] = useState<AtsTemplateId>(() => {
+    try {
+      const saved = window.localStorage.getItem(PDF_TEMPLATE_STORAGE_KEY);
+      if (saved === 'modern' || saved === 'executive' || saved === 'classic') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    return 'classic';
+  });
+  const [showAtsMatch, setShowAtsMatch] = useState<boolean>(
+    () => savedJobs.length > 0 || Boolean(prefillJobDesc)
+  );
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleSelectTemplate = (next: AtsTemplateId) => {
+    setPdfTemplate(next);
+    try {
+      window.localStorage.setItem(PDF_TEMPLATE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage failures
+    }
+  };
 
   // Version management & history comparison states
   const [editMode, setEditMode] = useState<'none' | 'manual' | 'ai'>('none');
@@ -659,6 +753,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
           versionNumber: exportVersionNum,
           docType: doc.type,
           fullName: profile.fullName,
+          template: pdfTemplate,
         },
       });
       const blob = await res.blob();
@@ -1011,6 +1106,80 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 </div>
               </div>
 
+              {/* PDF Design Template & ATS Match Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 no-print">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {copy.templates.label}:
+                  </span>
+                  <div
+                    role="tablist"
+                    aria-label={copy.templates.label}
+                    className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md"
+                  >
+                    {(['classic', 'modern', 'executive'] as AtsTemplateId[]).map(
+                      (tpl) => (
+                        <button
+                          key={tpl}
+                          id={`pdf-template-${tpl}`}
+                          type="button"
+                          role="tab"
+                          aria-selected={pdfTemplate === tpl}
+                          onClick={() => handleSelectTemplate(tpl)}
+                          className={`px-2.5 py-1 text-[11px] font-semibold rounded transition-colors whitespace-nowrap ${
+                            pdfTemplate === tpl
+                              ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                          }`}
+                        >
+                          {copy.templates[tpl]}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  id="cv-ats-match-toggle-btn"
+                  type="button"
+                  aria-expanded={showAtsMatch}
+                  onClick={() => setShowAtsMatch((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
+                    showAtsMatch
+                      ? 'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Target className="w-3.5 h-3.5" />
+                  <span>{copy.atsMatch.toggleBtn}</span>
+                </button>
+              </div>
+
+              {showAtsMatch && (
+                <CvAtsMatchPanel
+                  uiLang={uiLang}
+                  documentContent={displayedContent}
+                  savedJobs={savedJobs}
+                  defaultCompany={
+                    displayedVersionObj?.targetCompany || activeDoc.targetCompany
+                  }
+                  initialCustomText={jobDescription}
+                  onTailorMissingKeywords={(missingKeywords, company) => {
+                    const kwList = missingKeywords.join(', ');
+                    const prompt =
+                      uiLang === 'az'
+                        ? `Yalnız real təcrübəmə əsaslanaraq bu açar sözləri uyğun yerlərdə əlavə et: ${kwList}`
+                        : `Опираясь строго на мой реальный опыт, органично интегрируй эти ключевые слова: ${kwList}`;
+                    setRevisionPrompt(prompt);
+                    if (company) {
+                      setRevisionCompany(company);
+                    }
+                    setEditMode('ai');
+                  }}
+                  onClose={() => setShowAtsMatch(false)}
+                />
+              )}
+
               {pdfError && (
                 <div className="px-6 py-2.5 bg-red-50 dark:bg-red-950/40 border-b border-red-200 dark:border-red-900 text-xs text-red-800 dark:text-red-300 flex flex-wrap items-center justify-between gap-2 no-print">
                   <span>{pdfError}</span>
@@ -1178,6 +1347,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
               ) : previewMode === 'formatted' ? (
                 <AtsFormattedDocument
                   content={displayedContent}
+                  template={pdfTemplate}
                   className="cv-print-sheet"
                 />
               ) : (
@@ -1190,6 +1360,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
               {(editMode !== 'none' || previewMode !== 'formatted') && (
                 <AtsFormattedDocument
                   content={displayedContent}
+                  template={pdfTemplate}
                   className="hidden print:block cv-print-sheet"
                 />
               )}

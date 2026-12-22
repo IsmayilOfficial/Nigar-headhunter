@@ -1855,6 +1855,7 @@ app.post(
       versionNumber,
       docType,
       fullName,
+      template,
     } = req.body as {
       content?: string;
       title?: string;
@@ -1863,6 +1864,7 @@ app.post(
       versionNumber?: number;
       docType?: 'cv' | 'cover_letter';
       fullName?: string;
+      template?: 'classic' | 'modern' | 'executive';
     };
 
     if (!content || !content.trim()) {
@@ -1879,6 +1881,7 @@ app.post(
         (normalizedDocType === 'cover_letter' ? 'Cover Letter' : 'ATS Resume'),
       authorName: fullName || 'Candidate',
       docType: normalizedDocType,
+      template: template || 'classic',
     });
 
     const filename = buildSafePdfFilename(

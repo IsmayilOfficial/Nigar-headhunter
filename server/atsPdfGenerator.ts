@@ -85,24 +85,65 @@ export function buildSafePdfFilename(
   return `${ascii || (docType === 'cv' ? 'ATS_CV' : 'Cover_Letter')}.pdf`;
 }
 
+export type AtsPdfTemplate = 'classic' | 'modern' | 'executive';
+
 export async function generateAtsPdfBuffer(options: {
   content: string;
   title?: string;
   authorName?: string;
   docType?: 'cv' | 'cover_letter';
+  template?: AtsPdfTemplate;
 }): Promise<Buffer> {
   const content = stripCodeFences(options.content || '');
   const isCoverLetter = options.docType === 'cover_letter';
-  const bodyFontSize = isCoverLetter ? 10.2 : 9.5;
-  const bodyLineGap = isCoverLetter ? 3.4 : 2.2;
-  const paragraphGap = isCoverLetter ? 0.35 : 0.15;
+  const template: AtsPdfTemplate = options.template || 'classic';
+  const isModern = template === 'modern';
+  const isExecutive = template === 'executive';
+
+  const bodyFontSize = isCoverLetter ? 10.2 : isExecutive ? 9.4 : 9.5;
+  const bodyLineGap = isCoverLetter ? 3.4 : isExecutive ? 2.6 : isModern ? 2.4 : 2.2;
+  const paragraphGap = isCoverLetter ? 0.35 : isExecutive ? 0.2 : 0.15;
+
+  const palette = isModern
+    ? {
+        name: '#0F172A',
+        section: '#0F766E',
+        rule: '#0F766E',
+        ruleSoft: '#CCFBF1',
+        subHeading: '#0F172A',
+        body: '#1E293B',
+        accentBar: '#0F766E',
+      }
+    : isExecutive
+    ? {
+        name: '#0F172A',
+        section: '#0F172A',
+        rule: '#1E293B',
+        ruleSoft: '#CBD5E1',
+        subHeading: '#0F172A',
+        body: '#1E293B',
+        accentBar: '#0F172A',
+      }
+    : {
+        name: '#0F172A',
+        section: '#0F172A',
+        rule: '#94A3B8',
+        ruleSoft: '#CBD5E1',
+        subHeading: '#1E293B',
+        body: '#1E293B',
+        accentBar: '',
+      };
+
+  const margins = isCoverLetter
+    ? { top: 54, bottom: 54, left: 56, right: 56 }
+    : isExecutive
+    ? { top: 52, bottom: 48, left: 54, right: 54 }
+    : { top: 42, bottom: 42, left: 48, right: 48 };
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
-      margins: isCoverLetter
-        ? { top: 54, bottom: 54, left: 56, right: 56 }
-        : { top: 42, bottom: 42, left: 48, right: 48 },
+      margins,
       info: {
         Title: options.title || (isCoverLetter ? 'Cover Letter' : 'ATS Resume'),
         Author: options.authorName || 'Candidate',
@@ -205,38 +246,69 @@ export async function generateAtsPdfBuffer(options: {
 
       // H1: Candidate Name
       if (raw.startsWith('# ')) {
-        ensureSpace(40);
+        ensureSpace(44);
         const headingText = cleanInlineMarkdown(raw.slice(2));
+        if (isModern) {
+          doc
+            .rect(doc.page.margins.left, doc.y, 38, 3)
+            .fill(palette.accentBar);
+          doc.y += 10;
+        }
         doc
           .font(fontBold)
-          .fontSize(17)
-          .fillColor('#0F172A')
-          .text(headingText, { width: contentWidth, lineGap: 2 });
+          .fontSize(isExecutive ? 19 : 17)
+          .fillColor(palette.name)
+          .text(isExecutive ? headingText.toUpperCase() : headingText, {
+            width: contentWidth,
+            lineGap: 2,
+            align: isExecutive ? 'center' : 'left',
+          });
+        if (isExecutive) {
+          const lineY = doc.y + 4;
+          doc
+            .moveTo(doc.page.margins.left + contentWidth * 0.25, lineY)
+            .lineTo(doc.page.margins.left + contentWidth * 0.75, lineY)
+            .lineWidth(1)
+            .strokeColor(palette.rule)
+            .stroke();
+          doc.y = lineY + 8;
+        } else {
+          doc.moveDown(0.2);
+        }
         sawFirstHeading = true;
-        doc.moveDown(0.2);
         continue;
       }
 
-      // H2: Section Heading with clean ATS rule
+      // H2: Section Heading with template-specific ATS rule
       if (raw.startsWith('## ')) {
         ensureSpace(55);
         if (sawFirstHeading) {
-          doc.moveDown(0.45);
+          doc.moveDown(isExecutive ? 0.55 : 0.45);
         }
         const sectionText = cleanInlineMarkdown(raw.slice(3)).toUpperCase();
         doc
           .font(fontBold)
-          .fontSize(10.5)
-          .fillColor('#0F172A')
+          .fontSize(isModern ? 10 : 10.5)
+          .fillColor(palette.section)
           .text(sectionText, { width: contentWidth });
         const ruleY = doc.y + 2;
         doc
           .moveTo(doc.page.margins.left, ruleY)
           .lineTo(doc.page.width - doc.page.margins.right, ruleY)
-          .lineWidth(0.7)
-          .strokeColor('#94A3B8')
+          .lineWidth(isExecutive ? 1.1 : isModern ? 0.85 : 0.7)
+          .strokeColor(palette.rule)
           .stroke();
-        doc.y = ruleY + 6;
+        if (isExecutive) {
+          doc
+            .moveTo(doc.page.margins.left, ruleY + 2)
+            .lineTo(doc.page.width - doc.page.margins.right, ruleY + 2)
+            .lineWidth(0.35)
+            .strokeColor(palette.ruleSoft)
+            .stroke();
+          doc.y = ruleY + 8;
+        } else {
+          doc.y = ruleY + 6;
+        }
         sawFirstHeading = true;
         continue;
       }
@@ -249,7 +321,7 @@ export async function generateAtsPdfBuffer(options: {
         doc
           .font(fontBold)
           .fontSize(10)
-          .fillColor('#1E293B')
+          .fillColor(palette.subHeading)
           .text(subText, { width: contentWidth, lineGap: 1.5 });
         continue;
       }
@@ -258,9 +330,9 @@ export async function generateAtsPdfBuffer(options: {
       if (/^[-*•]\s+/.test(raw)) {
         ensureSpace(18);
         const bulletBody = raw.replace(/^[-*•]\s+/, '');
-        drawInlineBoldLine(`•  ${bulletBody}`, 9.5, '#1E293B', {
+        drawInlineBoldLine(`•  ${bulletBody}`, bodyFontSize, palette.body, {
           indent: 8,
-          lineGap: 2,
+          lineGap: bodyLineGap,
         });
         doc.moveDown(0.12);
         continue;
@@ -273,14 +345,14 @@ export async function generateAtsPdfBuffer(options: {
         doc
           .font(fontBold)
           .fontSize(9.8)
-          .fillColor('#0F172A')
+          .fillColor(palette.name)
           .text(cleanInlineMarkdown(raw), { width: contentWidth, lineGap: 1.5 });
         continue;
       }
 
       // Regular paragraph / contact line
       ensureSpace(18);
-      drawInlineBoldLine(raw, bodyFontSize, '#1E293B', { lineGap: bodyLineGap });
+      drawInlineBoldLine(raw, bodyFontSize, palette.body, { lineGap: bodyLineGap });
       doc.moveDown(paragraphGap);
     }
 

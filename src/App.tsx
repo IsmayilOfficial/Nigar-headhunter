@@ -1400,6 +1400,7 @@ export default function App() {
               uiLang={uiLang}
               profile={workspace.profile}
               documents={workspace.documents}
+              savedJobs={workspace.savedJobs}
               selectedDocId={selectedDocId}
               prefillRole={docPrefill.role}
               prefillCompany={docPrefill.company}
