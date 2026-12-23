@@ -10,6 +10,11 @@ import {
   CheckCircle2,
   Circle,
   ListChecks,
+  ListTodo,
+  Mic,
+  MoreHorizontal,
+  ChevronDown,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type {
@@ -26,7 +31,6 @@ import { UI_COPY } from '../lib/i18n.ts';
 import type { DueFollowUpItem } from '../lib/followUpNotifications.ts';
 import { OnboardingWelcomeCard } from './OnboardingWelcomeCard.tsx';
 import { TodayActionQueueCard } from './TodayActionQueueCard.tsx';
-import bakuSkylineImg from '../assets/images/baku_career_skyline_1796256060710.jpg';
 import nigarPortraitImg from '../assets/images/nigar_headhunter_portrait_1796256061080.jpg';
 
 interface ChatViewProps {
@@ -65,6 +69,51 @@ interface ChatViewProps {
 
 const ONBOARDING_DISMISSED_KEY = 'baku_career_onboarding_dismissed_v1';
 
+const MENU_COPY: Record<
+  UiLanguage,
+  {
+    menuLabel: string;
+    todayQueue: string;
+    guidedSetup: string;
+    voiceInterview: string;
+    loadDemo: string;
+    exitDemo: string;
+    hidePanel: string;
+    noTargetRole: string;
+  }
+> = {
+  az: {
+    menuLabel: 'Menyu',
+    todayQueue: 'Bugünkü növbə',
+    guidedSetup: '3 addımlı profil qurulumu',
+    voiceInterview: 'Canlı səsli müsahibə',
+    loadDemo: 'Demo məkanı aç',
+    exitDemo: 'Demonu bağla',
+    hidePanel: 'Gizlət',
+    noTargetRole: 'Hədəf vəzifə seçilməyib',
+  },
+  ru: {
+    menuLabel: 'Меню',
+    todayQueue: 'Очередь на сегодня',
+    guidedSetup: 'Быстрая настройка (3 шага)',
+    voiceInterview: 'Голосовое интервью',
+    loadDemo: 'Открыть демо',
+    exitDemo: 'Выйти из демо',
+    hidePanel: 'Скрыть',
+    noTargetRole: 'Целевая роль не указана',
+  },
+  en: {
+    menuLabel: 'Menu',
+    todayQueue: 'Today Action Queue',
+    guidedSetup: '3-Step Guided Setup',
+    voiceInterview: 'Live Voice Interview',
+    loadDemo: 'Explore Sample Demo',
+    exitDemo: 'Exit Demo Mode',
+    hidePanel: 'Hide',
+    noTargetRole: 'No target role set',
+  },
+};
+
 export const ChatView: React.FC<ChatViewProps> = ({
   uiLang,
   messages,
@@ -99,10 +148,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onStartVoiceInterview,
 }) => {
   const copy = UI_COPY[uiLang].chat;
+  const menuCopy = MENU_COPY[uiLang];
   const [input, setInput] = useState('');
   const [portraitFailed, setPortraitFailed] = useState(false);
-  const [skylineFailed, setSkylineFailed] = useState(false);
-  const [checklistMenuOpen, setChecklistMenuOpen] = useState(false);
+  const [optionsMenuOpen, setOptionsMenuOpen] = useState(false);
+  const [checklistPanelOpen, setChecklistPanelOpen] = useState(false);
+  const [queuePanelOpen, setQueuePanelOpen] = useState(false);
+  const [guidedWizardOpen, setGuidedWizardOpen] = useState(false);
   const [checklistDismissed, setChecklistDismissed] = useState(() => {
     try {
       return window.localStorage.getItem(ONBOARDING_DISMISSED_KEY) === '1';
@@ -111,10 +163,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
   });
   const scrollEndRef = useRef<HTMLDivElement>(null);
+  const optionsMenuRef = useRef<HTMLDivElement>(null);
 
   const handleDismissChecklist = () => {
     setChecklistDismissed(true);
-    setChecklistMenuOpen(false);
+    setChecklistPanelOpen(false);
     try {
       window.localStorage.setItem(ONBOARDING_DISMISSED_KEY, '1');
     } catch {
@@ -125,6 +178,29 @@ export const ChatView: React.FC<ChatViewProps> = ({
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
+
+  useEffect(() => {
+    if (!optionsMenuOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        optionsMenuRef.current &&
+        !optionsMenuRef.current.contains(e.target as Node)
+      ) {
+        setOptionsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOptionsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [optionsMenuOpen]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,96 +254,194 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const canShowOnboardingChecklist =
     !checklistDismissed && onboardingDoneCount < onboardingSteps.length;
 
+  const pendingActionCount =
+    dueFollowUps.length +
+    drafts.filter((d) => d.status === 'pending_confirmation').length +
+    interviewingJobs.length;
+
   return (
-    <div className="flex flex-col h-[calc(100dvh-7.75rem)] md:h-[calc(100vh-4rem)] max-w-5xl mx-auto w-full px-4 sm:px-6 py-3 gap-2.5">
-      {/* Compact Editorial Header Banner */}
-      <section className="relative overflow-hidden border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-900 text-white shrink-0">
-        {!skylineFailed ? (
-          <img
-            src={bakuSkylineImg}
-            alt="Baku business skyline"
-            referrerPolicy="no-referrer"
-            onError={() => setSkylineFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover opacity-35"
-          />
-        ) : null}
-        <div
-          className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-900/80 to-slate-900/65"
-          aria-hidden="true"
-        />
-
-        <div className="relative z-10 flex items-center justify-between gap-3 p-3 sm:px-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg overflow-hidden border border-white/25 bg-slate-800 shrink-0">
-              {!portraitFailed ? (
-                <img
-                  src={nigarPortraitImg}
-                  alt="Nigar — AI Headhunter"
-                  referrerPolicy="no-referrer"
-                  onError={() => setPortraitFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center font-display text-lg font-bold text-teal-300">
-                  N
-                </div>
-              )}
-            </div>
-            <div className="min-w-0">
-              <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-white truncate">
-                {copy.pageTitle}
-              </h1>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
-                <span className="truncate max-w-[180px]">
-                  {profile.targetRole ||
-                    (uiLang === 'az'
-                      ? 'Hədəf vəzifə seçilməyib'
-                      : uiLang === 'ru'
-                      ? 'Целевая роль не указана'
-                      : 'No target role set')}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums whitespace-nowrap">
-                  {completedFields}/6
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="truncate">{profile.location || 'Bakı'}</span>
+    <div className="flex flex-col h-[calc(100dvh-7.75rem)] md:h-[calc(100vh-4rem)] max-w-4xl mx-auto w-full px-3 sm:px-6 py-2.5 gap-2">
+      {/* Slim Single-Line Chat Header */}
+      <header className="flex items-center justify-between gap-3 py-2 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-full overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0">
+            {!portraitFailed ? (
+              <img
+                src={nigarPortraitImg}
+                alt="Nigar — AI Headhunter"
+                referrerPolicy="no-referrer"
+                onError={() => setPortraitFailed(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center font-display text-sm font-bold text-teal-700 dark:text-teal-300">
+                N
               </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {canShowOnboardingChecklist && (
-              <button
-                id="chat-checklist-menu-btn"
-                type="button"
-                onClick={() => setChecklistMenuOpen((v) => !v)}
-                aria-expanded={checklistMenuOpen}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
-                  checklistMenuOpen
-                    ? 'bg-teal-600/30 border-teal-400/50 text-white'
-                    : 'bg-white/10 border-white/20 text-slate-100 hover:bg-white/20'
-                }`}
-              >
-                <ListChecks className="w-3.5 h-3.5" />
-                <span className="font-mono tabular-nums">
-                  {onboardingDoneCount}/{onboardingSteps.length}
-                </span>
-              </button>
             )}
-
-            <button
-              type="button"
-              onClick={onResetChat}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-100 bg-white/10 border border-white/20 rounded-md hover:bg-white/20 transition-colors whitespace-nowrap"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{copy.resetChat}</span>
-            </button>
+          </div>
+          <div className="min-w-0">
+            <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate leading-tight">
+              {copy.pageTitle}
+            </h1>
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 truncate">
+              <span className="truncate max-w-[200px]">
+                {profile.targetRole || menuCopy.noTargetRole}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">{profile.location || 'Bakı'}</span>
+            </div>
           </div>
         </div>
-      </section>
 
+        {/* Consolidated Dropdown Menu for Infrequently Used Options */}
+        <div ref={optionsMenuRef} className="relative shrink-0">
+          <button
+            id="chat-options-menu-btn"
+            type="button"
+            onClick={() => setOptionsMenuOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={optionsMenuOpen}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+              optionsMenuOpen
+                ? 'bg-slate-900 text-white border-slate-900 dark:bg-teal-700 dark:border-teal-700'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:text-slate-900 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-800'
+            }`}
+          >
+            <MoreHorizontal className="w-4 h-4" />
+            <span>{menuCopy.menuLabel}</span>
+            {pendingActionCount > 0 && (
+              <span className="font-mono tabular-nums text-[11px] opacity-80">
+                · {pendingActionCount}
+              </span>
+            )}
+            <ChevronDown
+              className={`w-3.5 h-3.5 opacity-70 transition-transform ${
+                optionsMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {optionsMenuOpen && (
+            <div
+              role="menu"
+              aria-label={menuCopy.menuLabel}
+              className="absolute right-0 top-full mt-1.5 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl py-1.5 z-30"
+            >
+              <button
+                id="chat-menu-queue-btn"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setQueuePanelOpen((v) => !v);
+                  setOptionsMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <span className="inline-flex items-center gap-2.5 truncate">
+                  <ListTodo className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                  <span className="truncate">{menuCopy.todayQueue}</span>
+                </span>
+                <span className="font-mono tabular-nums text-[11px] text-slate-400">
+                  {queuePanelOpen ? menuCopy.hidePanel : pendingActionCount}
+                </span>
+              </button>
+
+              {canShowOnboardingChecklist && (
+                <button
+                  id="chat-checklist-menu-btn"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setChecklistPanelOpen((v) => !v);
+                    setOptionsMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5 truncate">
+                    <ListChecks className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                    <span className="truncate">{copy.onboarding.title}</span>
+                  </span>
+                  <span className="font-mono tabular-nums text-[11px] text-slate-400">
+                    {onboardingDoneCount}/{onboardingSteps.length}
+                  </span>
+                </button>
+              )}
+
+              {onSaveProfile && (
+                <button
+                  id="chat-menu-wizard-btn"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setGuidedWizardOpen(true);
+                    setOptionsMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <UserCheck className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                  <span className="truncate">{menuCopy.guidedSetup}</span>
+                </button>
+              )}
+
+              {onStartVoiceInterview && (
+                <button
+                  id="chat-menu-voice-btn"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOptionsMenuOpen(false);
+                    onStartVoiceInterview();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <Mic className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                  <span className="truncate">{menuCopy.voiceInterview}</span>
+                </button>
+              )}
+
+              {onLoadDemo && onExitDemo && (
+                <button
+                  id="chat-menu-demo-btn"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOptionsMenuOpen(false);
+                    if (demoActive) {
+                      onExitDemo();
+                    } else {
+                      onLoadDemo();
+                    }
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                  <span className="truncate">
+                    {demoActive ? menuCopy.exitDemo : menuCopy.loadDemo}
+                  </span>
+                </button>
+              )}
+
+              <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
+              <button
+                id="chat-menu-reset-btn"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOptionsMenuOpen(false);
+                  onResetChat();
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                <span className="truncate">{copy.resetChat}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Guided Setup Modal + Active Demo Mode Bar Only (no idle banner clutter) */}
       {onLoadDemo && onExitDemo && onSaveProfile && onGoogleSignIn && onStartVoiceInterview && (
         <OnboardingWelcomeCard
           uiLang={uiLang}
@@ -280,49 +454,64 @@ export const ChatView: React.FC<ChatViewProps> = ({
           onGoogleSignIn={onGoogleSignIn}
           onStartVoiceInterview={onStartVoiceInterview}
           onNavigate={onNavigate}
+          externalWizardOpen={guidedWizardOpen}
+          onExternalWizardClose={() => setGuidedWizardOpen(false)}
+          hideInlineBanner={true}
         />
       )}
 
-      {/* Daily Today Action Queue (collapsed 1-line bar by default inside chat) */}
-      <TodayActionQueueCard
-        uiLang={uiLang}
-        dueFollowUps={dueFollowUps}
-        drafts={drafts}
-        savedJobs={savedJobs}
-        documents={documents}
-        scheduledCalendarEvents={scheduledCalendarEvents}
-        interviewingJobs={interviewingJobs}
-        defaultCollapsed={true}
-        onOpenOutreach={() =>
-          onOpenOutreach ? onOpenOutreach() : onNavigate('outreach')
-        }
-        onOpenDraftConfirm={onOpenDraftConfirm}
-        onOpenInterviewCalendar={() =>
-          onOpenInterviewCalendar
-            ? onOpenInterviewCalendar()
-            : onNavigate('interview')
-        }
-        onPrepJobInterview={(job) =>
-          onPrepJobInterview
-            ? onPrepJobInterview(job)
-            : onNavigate('interview')
-        }
-        onOpenJobApplicationKit={(job) =>
-          onOpenJobApplicationKit
-            ? onOpenJobApplicationKit(job)
-            : onNavigate('jobs')
-        }
-        onRunJobAtsMatch={(job) =>
-          onRunJobAtsMatch ? onRunJobAtsMatch(job) : onNavigate('documents')
-        }
-        onOpenSavedJobDrawer={(job) =>
-          onOpenSavedJobDrawer ? onOpenSavedJobDrawer(job) : onNavigate('jobs')
-        }
-        onNavigate={onNavigate}
-      />
+      {/* Optional Today Action Queue Drawer (only shown when opened from Menu) */}
+      {queuePanelOpen && (
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setQueuePanelOpen(false)}
+            aria-label={menuCopy.hidePanel}
+            className="absolute top-3 right-3 z-10 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+          <TodayActionQueueCard
+            uiLang={uiLang}
+            dueFollowUps={dueFollowUps}
+            drafts={drafts}
+            savedJobs={savedJobs}
+            documents={documents}
+            scheduledCalendarEvents={scheduledCalendarEvents}
+            interviewingJobs={interviewingJobs}
+            defaultCollapsed={false}
+            onOpenOutreach={() =>
+              onOpenOutreach ? onOpenOutreach() : onNavigate('outreach')
+            }
+            onOpenDraftConfirm={onOpenDraftConfirm}
+            onOpenInterviewCalendar={() =>
+              onOpenInterviewCalendar
+                ? onOpenInterviewCalendar()
+                : onNavigate('interview')
+            }
+            onPrepJobInterview={(job) =>
+              onPrepJobInterview
+                ? onPrepJobInterview(job)
+                : onNavigate('interview')
+            }
+            onOpenJobApplicationKit={(job) =>
+              onOpenJobApplicationKit
+                ? onOpenJobApplicationKit(job)
+                : onNavigate('jobs')
+            }
+            onRunJobAtsMatch={(job) =>
+              onRunJobAtsMatch ? onRunJobAtsMatch(job) : onNavigate('documents')
+            }
+            onOpenSavedJobDrawer={(job) =>
+              onOpenSavedJobDrawer ? onOpenSavedJobDrawer(job) : onNavigate('jobs')
+            }
+            onNavigate={onNavigate}
+          />
+        </div>
+      )}
 
-      {/* Collapsible Onboarding Progress Checklist (opened from header menu button) */}
-      {canShowOnboardingChecklist && checklistMenuOpen && (
+      {/* Optional Onboarding Checklist Drawer (only shown when opened from Menu) */}
+      {canShowOnboardingChecklist && checklistPanelOpen && (
         <section
           id="chat-onboarding-checklist"
           aria-label={copy.onboarding.title}
@@ -401,198 +590,227 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </section>
       )}
 
-      {/* Conversation Stream (guaranteed visible height) */}
-      <div className="flex-1 min-h-[260px] sm:min-h-[340px] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-5 space-y-4">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex flex-col ${
-              msg.role === 'user' ? 'items-end' : 'items-start'
-            }`}
-          >
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                {msg.role === 'user'
-                  ? profile.fullName ||
-                    (uiLang === 'az' ? 'Siz' : uiLang === 'ru' ? 'Вы' : 'You')
-                  : UI_COPY[uiLang].brandTitle}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">
-                {new Date(msg.timestamp).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </span>
-            </div>
+      {/* Streamlined, Borderless Conversation Canvas */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-1 sm:px-2 py-3">
+        <div className="max-w-3xl mx-auto w-full space-y-5">
+          {messages.map((msg, index) => {
+            const isUser = msg.role === 'user';
+            const prevSameRole =
+              index > 0 && messages[index - 1]?.role === msg.role;
+            const timeLabel = new Date(msg.timestamp).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            });
 
-            <div
-              className={`max-w-[88%] sm:max-w-[78%] rounded-lg px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
-                msg.role === 'user'
-                  ? 'bg-slate-900 dark:bg-teal-700 text-white'
-                  : 'bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
-              }`}
-            >
-              {msg.text}
-            </div>
+            if (isUser) {
+              return (
+                <div
+                  key={msg.id}
+                  className="group flex flex-col items-end gap-1"
+                >
+                  <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm bg-slate-900 dark:bg-teal-700 text-white px-4 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap shadow-xs">
+                    {msg.text}
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity px-1">
+                    {timeLabel}
+                  </span>
+                </div>
+              );
+            }
 
-            {/* Inline Tool Result Actions */}
-            {msg.toolEvents && msg.toolEvents.length > 0 && (
-              <div className="mt-2.5 space-y-2 w-full max-w-[88%] sm:max-w-[78%]">
-                {msg.toolEvents.map((ev, idx) => {
-                  if (ev.toolName === 'save_profile') {
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-3 px-3 py-2 bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 rounded-md text-xs"
-                      >
-                        <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
-                          <UserCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
-                          <span>
-                            {uiLang === 'az'
-                              ? 'Profil yeniləndi:'
-                              : uiLang === 'ru'
-                                ? 'Профиль обновлён:'
-                                : 'Profile updated:'}{' '}
-                            <strong className="font-semibold text-slate-900 dark:text-slate-100">{ev.summary}</strong>
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onNavigate('profile')}
-                          className="text-teal-700 dark:text-teal-400 font-semibold hover:underline whitespace-nowrap shrink-0"
-                        >
-                          {UI_COPY[uiLang].nav.profile}
-                        </button>
-                      </div>
-                    );
-                  }
+            return (
+              <div key={msg.id} className="group flex items-start gap-3">
+                <div className="w-7 h-7 rounded-full overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0 mt-0.5">
+                  {!portraitFailed ? (
+                    <img
+                      src={nigarPortraitImg}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center font-display text-xs font-bold text-teal-700 dark:text-teal-300">
+                      N
+                    </div>
+                  )}
+                </div>
 
-                  if (ev.toolName === 'generate_cv' && ev.payload) {
-                    const doc = ev.payload as GeneratedDocument;
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-3 px-3 py-2.5 bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 rounded-md text-xs"
-                      >
-                        <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100">
-                          <FileText className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
-                          <span className="font-semibold">{doc.title}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectDocument(doc.id);
-                            onNavigate('documents');
-                          }}
-                          className="px-2.5 py-1 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap shrink-0"
-                        >
-                          {copy.openInStudio}
-                        </button>
-                      </div>
-                    );
-                  }
+                <div className="flex-1 min-w-0 space-y-2">
+                  {!prevSameRole && (
+                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {UI_COPY[uiLang].brandTitle}
+                      </span>
+                      <span className="opacity-0 group-hover:opacity-100 transition-opacity font-mono tabular-nums text-[11px]">
+                        · {timeLabel}
+                      </span>
+                    </div>
+                  )}
 
-                  if (ev.toolName === 'search_jobs' && Array.isArray(ev.payload)) {
-                    const jobs = ev.payload as JobListing[];
-                    return (
-                      <div
-                        key={idx}
-                        className="p-3 bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 rounded-md space-y-2"
-                      >
-                        <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
-                            <Briefcase className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-                            {ev.summary}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onNavigate('jobs')}
-                            className="text-teal-700 dark:text-teal-400 font-semibold hover:underline whitespace-nowrap shrink-0"
-                          >
-                            {UI_COPY[uiLang].nav.jobs}
-                          </button>
-                        </div>
-                        {jobs.slice(0, 3).map((job) => (
-                          <div
-                            key={job.id}
-                            className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs"
-                          >
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                                {job.title}
-                              </div>
-                              <div className="text-slate-500 dark:text-slate-400 truncate">
-                                {job.company} · {job.location} · {job.sourceName}
-                              </div>
-                            </div>
-                            <a
-                              href={job.sourceUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-400 font-medium hover:underline whitespace-nowrap shrink-0"
+                  <div className="text-[14.5px] leading-[1.65] text-slate-800 dark:text-slate-100 whitespace-pre-wrap">
+                    {msg.text}
+                  </div>
+
+                  {/* Inline Tool Result Actions */}
+                  {msg.toolEvents && msg.toolEvents.length > 0 && (
+                    <div className="pt-1 space-y-2 max-w-xl">
+                      {msg.toolEvents.map((ev, idx) => {
+                        if (ev.toolName === 'save_profile') {
+                          return (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between gap-3 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs"
                             >
-                              <span>{UI_COPY[uiLang].jobs.openSource}</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  }
+                              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 min-w-0">
+                                <UserCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
+                                <span className="truncate">
+                                  {uiLang === 'az'
+                                    ? 'Profil yeniləndi:'
+                                    : uiLang === 'ru'
+                                      ? 'Профиль обновлён:'
+                                      : 'Profile updated:'}{' '}
+                                  <strong className="font-semibold text-slate-900 dark:text-slate-100">
+                                    {ev.summary}
+                                  </strong>
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => onNavigate('profile')}
+                                className="text-teal-700 dark:text-teal-400 font-semibold hover:underline whitespace-nowrap shrink-0"
+                              >
+                                {UI_COPY[uiLang].nav.profile}
+                              </button>
+                            </div>
+                          );
+                        }
 
-                  if (ev.toolName === 'draft_email' && ev.payload) {
-                    const draft = ev.payload as EmailDraft;
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-3 px-3 py-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md text-xs"
-                      >
-                        <div className="flex items-center gap-2 min-w-0 text-amber-950 dark:text-amber-200">
-                          <Mail className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-                          <span className="truncate">
-                            <strong>{draft.to}</strong> — {draft.subject}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onOpenDraftConfirm(draft)}
-                          className="px-2.5 py-1 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded hover:bg-teal-800 dark:hover:bg-teal-500 whitespace-nowrap shrink-0"
-                        >
-                          {copy.reviewDraft}
-                        </button>
-                      </div>
-                    );
-                  }
+                        if (ev.toolName === 'generate_cv' && ev.payload) {
+                          const doc = ev.payload as GeneratedDocument;
+                          return (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between gap-3 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs"
+                            >
+                              <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100 min-w-0">
+                                <FileText className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
+                                <span className="font-semibold truncate">{doc.title}</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSelectDocument(doc.id);
+                                  onNavigate('documents');
+                                }}
+                                className="px-2.5 py-1 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap shrink-0"
+                              >
+                                {copy.openInStudio}
+                              </button>
+                            </div>
+                          );
+                        }
 
-                  return null;
-                })}
+                        if (ev.toolName === 'search_jobs' && Array.isArray(ev.payload)) {
+                          const jobs = ev.payload as JobListing[];
+                          return (
+                            <div
+                              key={idx}
+                              className="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg space-y-2"
+                            >
+                              <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
+                                  <Briefcase className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                                  {ev.summary}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onNavigate('jobs')}
+                                  className="text-teal-700 dark:text-teal-400 font-semibold hover:underline whitespace-nowrap shrink-0"
+                                >
+                                  {UI_COPY[uiLang].nav.jobs}
+                                </button>
+                              </div>
+                              {jobs.slice(0, 3).map((job) => (
+                                <div
+                                  key={job.id}
+                                  className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                      {job.title}
+                                    </div>
+                                    <div className="text-slate-500 dark:text-slate-400 truncate">
+                                      {job.company} · {job.location} · {job.sourceName}
+                                    </div>
+                                  </div>
+                                  <a
+                                    href={job.sourceUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-400 font-medium hover:underline whitespace-nowrap shrink-0"
+                                  >
+                                    <span>{UI_COPY[uiLang].jobs.openSource}</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        }
+
+                        if (ev.toolName === 'draft_email' && ev.payload) {
+                          const draft = ev.payload as EmailDraft;
+                          return (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between gap-3 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg text-xs"
+                            >
+                              <div className="flex items-center gap-2 min-w-0 text-amber-950 dark:text-amber-200">
+                                <Mail className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                                <span className="truncate">
+                                  <strong>{draft.to}</strong> — {draft.subject}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => onOpenDraftConfirm(draft)}
+                                className="px-2.5 py-1 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded hover:bg-teal-800 dark:hover:bg-teal-500 whitespace-nowrap shrink-0"
+                              >
+                                {copy.reviewDraft}
+                              </button>
+                            </div>
+                          );
+                        }
+
+                        return null;
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
-        ))}
+            );
+          })}
 
-        {loading && (
-          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 py-2">
-            <span>{copy.thinking}</span>
-          </div>
-        )}
-        <div ref={scrollEndRef} />
+          {loading && (
+            <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 py-1 pl-9">
+              <span>{copy.thinking}</span>
+            </div>
+          )}
+          <div ref={scrollEndRef} />
+        </div>
       </div>
 
-      {/* Quick Prompts (compact single horizontal row when chat is fresh) */}
-      {messages.length <= 2 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 shrink-0">
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mr-1 whitespace-nowrap shrink-0">
-            {copy.quickPromptsTitle}:
-          </span>
+      {/* Starter Prompts (shown only before first reply, single clean row) */}
+      {messages.length <= 1 && (
+        <div className="max-w-3xl mx-auto w-full flex items-center gap-1.5 overflow-x-auto pb-0.5 shrink-0">
           {copy.quickPrompts.map((prompt) => (
             <button
               key={prompt}
               type="button"
               disabled={loading}
               onClick={() => onSendMessage(prompt)}
-              className="px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:border-teal-600 dark:hover:border-teal-500 hover:text-teal-800 dark:hover:text-teal-300 transition-colors whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:border-teal-600 dark:hover:border-teal-500 hover:text-teal-800 dark:hover:text-teal-300 transition-colors whitespace-nowrap shrink-0"
             >
               {prompt}
             </button>
@@ -600,10 +818,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      {/* Input Composer */}
+      {/* Clean Input Composer */}
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 shrink-0"
+        className="max-w-3xl mx-auto w-full flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-xl p-1.5 shadow-xs focus-within:border-teal-600 dark:focus-within:border-teal-500 transition-colors shrink-0"
       >
         <input
           type="text"
@@ -616,7 +834,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         <button
           type="submit"
           disabled={loading || !input.trim()}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-lg hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
         >
           <span>{copy.send}</span>
           <Send className="w-4 h-4" />

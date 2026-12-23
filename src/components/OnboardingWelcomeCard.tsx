@@ -22,6 +22,9 @@ interface OnboardingWelcomeCardProps {
   onGoogleSignIn: () => void;
   onStartVoiceInterview: () => void;
   onNavigate: (tab: WorkspaceTab) => void;
+  externalWizardOpen?: boolean;
+  onExternalWizardClose?: () => void;
+  hideInlineBanner?: boolean;
 }
 
 const COPY: Record<
@@ -166,9 +169,17 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
   onGoogleSignIn,
   onStartVoiceInterview,
   onNavigate,
+  externalWizardOpen = false,
+  onExternalWizardClose,
+  hideInlineBanner = false,
 }) => {
   const c = COPY[uiLang];
-  const [wizardOpen, setWizardOpen] = useState(false);
+  const [internalWizardOpen, setInternalWizardOpen] = useState(false);
+  const wizardOpen = internalWizardOpen || externalWizardOpen;
+  const closeWizard = () => {
+    setInternalWizardOpen(false);
+    onExternalWizardClose?.();
+  };
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [role, setRole] = useState(profile.targetRole || '');
   const [location, setLocation] = useState(
@@ -193,7 +204,7 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
     }
   });
 
-  if (demoActive) {
+  if (demoActive && !wizardOpen) {
     return (
       <div
         data-testid="demo-mode-banner"
@@ -227,7 +238,7 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
     );
   }
 
-  if ((!isEmpty || dismissed) && !wizardOpen) {
+  if ((hideInlineBanner || !isEmpty || dismissed) && !wizardOpen) {
     return null;
   }
 
@@ -256,14 +267,14 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
       workMode,
       updatedAt: new Date().toISOString(),
     });
-    setWizardOpen(false);
+    closeWizard();
     setStep(1);
     onNavigate('profile');
   };
 
   return (
     <>
-      {!dismissed && isEmpty && (
+      {!hideInlineBanner && !dismissed && isEmpty && !demoActive && (
         <section
           id="onboarding-welcome-card"
           className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0"
@@ -283,7 +294,7 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
               type="button"
               onClick={() => {
                 setStep(1);
-                setWizardOpen(true);
+                setInternalWizardOpen(true);
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 rounded transition-colors whitespace-nowrap"
             >
@@ -346,7 +357,7 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setWizardOpen(false)}
+                onClick={closeWizard}
                 className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded"
                 aria-label="Close"
               >

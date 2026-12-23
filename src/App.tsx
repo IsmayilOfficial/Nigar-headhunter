@@ -8,12 +8,13 @@ import {
   Mail,
   Compass,
   Command,
-  ChevronDown,
   ChevronUp,
   Download,
+  Home,
   LogOut,
   Menu,
   Moon,
+  MoreHorizontal,
   SlidersHorizontal,
   Sun,
   Trash2,
@@ -124,6 +125,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('chat');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarToolsOpen, setSidebarToolsOpen] = useState(false);
+  const sidebarDropdownRef = useRef<HTMLDivElement | null>(null);
+  const mobileDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const [workspace, setWorkspace] = useState<WorkspaceState>(() =>
     loadWorkspace()
@@ -407,6 +410,31 @@ export default function App() {
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!sidebarToolsOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const insideDesktop =
+        sidebarDropdownRef.current && sidebarDropdownRef.current.contains(target);
+      const insideMobile =
+        mobileDropdownRef.current && mobileDropdownRef.current.contains(target);
+      if (!insideDesktop && !insideMobile) {
+        setSidebarToolsOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSidebarToolsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sidebarToolsOpen]);
 
   const streakSummary = useMemo(
     () => getStreakSummary(streakState, new Date(clockTick)),
@@ -1478,12 +1506,12 @@ export default function App() {
           })}
         </nav>
 
-        {/* Daily Activity Streak Counter */}
-        <div className="px-3 pb-3">
+        {/* Daily Activity Streak Counter (compact 1-line strip) */}
+        <div className="px-3 pb-2.5">
           <SidebarStreakCard uiLang={uiLang} summary={streakSummary} />
         </div>
 
-        {/* Collapsible Menu Utility Actions + Quiet Profile Summary Footer inside Sidebar */}
+        {/* Hidden Backup File Input */}
         <input
           ref={backupFileInputRef}
           id="backup-restore-file-input"
@@ -1495,128 +1523,184 @@ export default function App() {
             void handleRestoreBackupFile(picked);
           }}
         />
-        <div className="px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
-          <button
-            id="sidebar-tools-toggle-btn"
-            type="button"
-            onClick={() => setSidebarToolsOpen((v) => !v)}
-            aria-expanded={sidebarToolsOpen}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          >
-            <span className="inline-flex items-center gap-2.5 truncate">
-              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                {uiLang === 'az'
-                  ? 'Menyu və məlumatlar'
-                  : uiLang === 'ru'
-                  ? 'Меню и данные'
-                  : 'Workspace Menu'}
-              </span>
-            </span>
-            {sidebarToolsOpen ? (
-              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-            )}
-          </button>
 
+        {/* Quiet Profile Footer + Clean Floating Dropdown for Workspace Utilities */}
+        <div
+          ref={sidebarDropdownRef}
+          className="relative px-3.5 py-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400"
+        >
           {sidebarToolsOpen && (
-            <div className="space-y-1 pt-1">
+            <div
+              role="menu"
+              aria-label={
+                uiLang === 'az'
+                  ? 'İş sahəsi seçimləri'
+                  : uiLang === 'ru'
+                  ? 'Опции рабочего пространства'
+                  : 'Workspace options'
+              }
+              className="absolute left-3 right-3 bottom-full mb-1.5 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl py-1.5"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setSidebarToolsOpen(false);
+                  setCommandPaletteOpen(true);
+                }}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              >
+                <span className="inline-flex items-center gap-2.5 truncate">
+                  <Command className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                  <span className="truncate">{copy.commandPalette.triggerLabel}</span>
+                </span>
+                <span className="font-mono text-[10px] text-slate-400">⌘K</span>
+              </button>
               <button
                 id="backup-export-btn"
                 type="button"
-                onClick={handleExportBackupJson}
-                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                role="menuitem"
+                onClick={() => {
+                  setSidebarToolsOpen(false);
+                  handleExportBackupJson();
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
               >
-                <Download className="w-4 h-4 shrink-0" />
+                <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                 <span className="truncate">{copy.backup.exportBtn}</span>
               </button>
               <button
                 id="backup-restore-btn"
                 type="button"
-                onClick={() => backupFileInputRef.current?.click()}
-                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                role="menuitem"
+                onClick={() => {
+                  setSidebarToolsOpen(false);
+                  backupFileInputRef.current?.click();
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
               >
-                <Upload className="w-4 h-4 shrink-0" />
+                <Upload className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                 <span className="truncate">{copy.backup.restoreBtn}</span>
               </button>
+              {!firebaseUser && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setSidebarToolsOpen(false);
+                    setShowLanding(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                >
+                  <Home className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                  <span className="truncate">
+                    {uiLang === 'ru'
+                      ? 'Обзор платформы'
+                      : uiLang === 'az'
+                        ? 'Əsas səhifə'
+                        : 'Landing Overview'}
+                  </span>
+                </button>
+              )}
+              <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
               <button
                 type="button"
-                onClick={() => setDeleteDataModalOpen(true)}
-                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
+                role="menuitem"
+                onClick={() => {
+                  setSidebarToolsOpen(false);
+                  setDeleteDataModalOpen(true);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
               >
-                <Trash2 className="w-4 h-4 shrink-0" />
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{copy.nav.deleteUserData}</span>
               </button>
             </div>
           )}
-        </div>
 
-        <div className="p-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 space-y-1">
-          <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-            {workspace.profile.fullName ||
-              (uiLang === 'az'
-                ? 'Yeni Namizəd'
-                : uiLang === 'ru'
-                  ? 'Новый кандидат'
-                  : 'New Candidate')}
-          </div>
-          <div className="truncate text-slate-500 dark:text-slate-400">
-            {workspace.profile.targetRole ||
-              (uiLang === 'az'
-                ? 'Hədəf seçilməyib'
-                : uiLang === 'ru'
-                  ? 'Роль не задана'
-                  : 'No target role set')}
-          </div>
-          <div className="font-mono tabular-nums text-slate-500 dark:text-slate-400 pt-1">
-            {workspace.documents.length} CV/Letter · {workspace.savedJobs.length}{' '}
-            Jobs
-          </div>
-          <div className="text-[10px] font-medium pt-0.5 text-slate-500 dark:text-slate-400">
-            {demoMode
-              ? uiLang === 'az'
-                ? 'Demo rejimi · lokal'
-                : uiLang === 'ru'
-                  ? 'Демо-режим · локально'
-                  : 'Demo mode · local'
-              : firebaseUser
-                ? cloudSyncStatus === 'syncing' || cloudSyncStatus === 'loading'
-                  ? uiLang === 'az'
-                    ? 'Bulud sinxronlanır…'
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 space-y-0.5">
+              <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {workspace.profile.fullName ||
+                  (uiLang === 'az'
+                    ? 'Yeni Namizəd'
                     : uiLang === 'ru'
-                      ? 'Синхронизация…'
-                      : 'Syncing to cloud…'
-                  : cloudSyncStatus === 'error'
-                    ? uiLang === 'az'
-                      ? 'Sinxron xətası (lokal yadda saxlanılır)'
-                      : uiLang === 'ru'
-                        ? 'Ошибка синхронизации (локально)'
-                        : 'Sync paused (saved locally)'
+                      ? 'Новый кандидат'
+                      : 'New Candidate')}
+              </div>
+              <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                {workspace.profile.targetRole ||
+                  (uiLang === 'az'
+                    ? 'Hədəf seçilməyib'
+                    : uiLang === 'ru'
+                      ? 'Роль не задана'
+                      : 'No target role set')}
+              </div>
+              <div className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
+                {workspace.documents.length} CV · {workspace.savedJobs.length} Jobs
+              </div>
+              <div className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                {demoMode
+                  ? uiLang === 'az'
+                    ? 'Demo rejimi · lokal'
+                    : uiLang === 'ru'
+                      ? 'Демо-режим · локально'
+                      : 'Demo mode · local'
+                  : firebaseUser
+                    ? cloudSyncStatus === 'syncing' || cloudSyncStatus === 'loading'
+                      ? uiLang === 'az'
+                        ? 'Bulud sinxronlanır…'
+                        : uiLang === 'ru'
+                          ? 'Синхронизация…'
+                          : 'Syncing to cloud…'
+                      : cloudSyncStatus === 'error'
+                        ? uiLang === 'az'
+                          ? 'Sinxron xətası (lokal)'
+                          : uiLang === 'ru'
+                            ? 'Ошибка синхронизации (локально)'
+                            : 'Sync paused (local)'
+                        : uiLang === 'az'
+                          ? 'Firestore sinxronu aktiv'
+                          : uiLang === 'ru'
+                            ? 'Синхронизировано с Firestore'
+                            : 'Synced with Firestore'
                     : uiLang === 'az'
-                      ? 'Firestore bulud sinxronu aktiv'
+                      ? 'Yalnız lokal yaddaş'
                       : uiLang === 'ru'
-                        ? 'Синхронизировано с Firestore'
-                        : 'Synced with Firestore'
-                : uiLang === 'az'
-                  ? 'Yalnız lokal yaddaş'
-                  : uiLang === 'ru'
-                    ? 'Локальное хранилище'
-                    : 'Local storage only'}
-          </div>
-          {!firebaseUser && (
+                        ? 'Локальное хранилище'
+                        : 'Local storage only'}
+              </div>
+            </div>
+
             <button
+              id="sidebar-tools-toggle-btn"
               type="button"
-              onClick={() => setShowLanding(true)}
-              className="mt-1.5 text-[11px] font-semibold text-teal-700 dark:text-teal-400 hover:underline"
+              onClick={() => setSidebarToolsOpen((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={sidebarToolsOpen}
+              title={
+                uiLang === 'az'
+                  ? 'Menyu və məlumatlar'
+                  : uiLang === 'ru'
+                  ? 'Меню и данные'
+                  : 'Workspace Menu'
+              }
+              aria-label={
+                uiLang === 'az'
+                  ? 'Menyu və məlumatlar'
+                  : uiLang === 'ru'
+                  ? 'Меню и данные'
+                  : 'Workspace Menu'
+              }
+              className={`p-1.5 rounded-md border transition-colors shrink-0 ${
+                sidebarToolsOpen
+                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-teal-700 dark:border-teal-700'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900 dark:bg-slate-800/70 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-800'
+              }`}
             >
-              {uiLang === 'ru'
-                ? '← Обзор платформы'
-                : uiLang === 'az'
-                  ? '← Əsas səhifə'
-                  : '← View Landing Page'}
+              <MoreHorizontal className="w-4 h-4" />
             </button>
-          )}
+          </div>
         </div>
       </aside>
 
@@ -1671,17 +1755,90 @@ export default function App() {
                 );
               })}
             </nav>
-            <div className="px-3 pb-3">
+            <div className="px-3 pb-2.5">
               <SidebarStreakCard uiLang={uiLang} summary={streakSummary} />
             </div>
-            <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-1">
+            <div
+              ref={mobileDropdownRef}
+              className="relative p-3 border-t border-slate-200 dark:border-slate-800"
+            >
+              {sidebarToolsOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-3 right-3 bottom-full mb-1.5 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl py-1.5"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setSidebarToolsOpen(false);
+                      setMobileMenuOpen(false);
+                      handleExportBackupJson();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <span>{copy.backup.exportBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setSidebarToolsOpen(false);
+                      setMobileMenuOpen(false);
+                      backupFileInputRef.current?.click();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <span>{copy.backup.restoreBtn}</span>
+                  </button>
+                  {!firebaseUser && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSidebarToolsOpen(false);
+                        setMobileMenuOpen(false);
+                        setShowLanding(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                    >
+                      <Home className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                      <span>
+                        {uiLang === 'ru'
+                          ? 'Обзор платформы'
+                          : uiLang === 'az'
+                            ? 'Əsas səhifə'
+                            : 'Landing Overview'}
+                      </span>
+                    </button>
+                  )}
+                  <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setSidebarToolsOpen(false);
+                      setMobileMenuOpen(false);
+                      setDeleteDataModalOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{copy.nav.deleteUserData}</span>
+                  </button>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => setSidebarToolsOpen((v) => !v)}
+                aria-haspopup="menu"
                 aria-expanded={sidebarToolsOpen}
-                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
-                <span className="inline-flex items-center gap-2.5 truncate">
+                <span className="inline-flex items-center gap-2 truncate">
                   <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">
                     {uiLang === 'az'
@@ -1691,50 +1848,8 @@ export default function App() {
                       : 'Workspace Menu'}
                   </span>
                 </span>
-                {sidebarToolsOpen ? (
-                  <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                )}
+                <ChevronUp className={`w-3.5 h-3.5 shrink-0 transition-transform ${sidebarToolsOpen ? '' : 'rotate-180'}`} />
               </button>
-
-              {sidebarToolsOpen && (
-                <div className="space-y-1 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      handleExportBackupJson();
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>{copy.backup.exportBtn}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      backupFileInputRef.current?.click();
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
-                  >
-                    <Upload className="w-4 h-4 shrink-0" />
-                    <span>{copy.backup.restoreBtn}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setDeleteDataModalOpen(true);
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
-                  >
-                    <Trash2 className="w-4 h-4 shrink-0" />
-                    <span>{copy.nav.deleteUserData}</span>
-                  </button>
-                </div>
-              )}
             </div>
           </aside>
         </div>
