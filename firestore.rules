@@ -134,7 +134,8 @@ service cloud.firestore {
         && data.job.company is string
         && data.job.company.size() <= 240
         && data.job.sourceUrl is string
-        && data.job.sourceUrl.size() <= 2000;
+        && data.job.sourceUrl.size() <= 2000
+        && (!('contacts' in data.job) || (data.job.contacts is list && data.job.contacts.size() <= 25));
     }
 
     // Core per-user workspace document (strict PII isolation: owner-only)

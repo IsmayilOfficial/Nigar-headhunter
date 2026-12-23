@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, AlertCircle, Sparkles, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Sparkles,
+  Wand2,
+  ArrowRight,
+  X,
+} from 'lucide-react';
 import type { JobListing, UiLanguage } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import {
@@ -8,15 +16,74 @@ import {
   type AtsMatchResult,
 } from '../lib/atsMatch.ts';
 
+export interface AtsFixDeltaReport {
+  beforeScore: number;
+  afterScore: number;
+  appliedKeywords: string[];
+  unverifiedCount: number;
+}
+
 interface CvAtsMatchPanelProps {
   uiLang: UiLanguage;
   documentContent: string;
   savedJobs: JobListing[];
   defaultCompany?: string;
   initialCustomText?: string;
+  fixing?: boolean;
+  lastFixReport?: AtsFixDeltaReport | null;
+  onOneClickAtsFix?: (
+    missingKeywords: string[],
+    job: JobListing | null,
+    customText: string
+  ) => void;
+  onLaunchApplicationKit?: (job: JobListing) => void;
   onTailorMissingKeywords: (missingKeywords: string[], targetCompany?: string) => void;
   onClose?: () => void;
 }
+
+const FIX_COPY: Record<
+  UiLanguage,
+  {
+    fixBtn: string;
+    fixingBtn: string;
+    scoreDelta: string;
+    appliedLabel: string;
+    noEvidence: string;
+    unverifiedSkipped: string;
+    openKitBtn: string;
+  }
+> = {
+  az: {
+    fixBtn: '1-klik ATS düzəliş',
+    fixingBtn: 'Tətbiq edilir...',
+    scoreDelta: 'ATS Balı',
+    appliedLabel: 'Profil faktlarından əlavə edildi:',
+    noEvidence:
+      'Çatışmayan açar sözlər profilinizdə tapılmadı — uydurma bacarıq əlavə edilmədi.',
+    unverifiedSkipped: 'təsdiqlənməyən açar söz buraxıldı (yalnız real faktlar).',
+    openKitBtn: '1-klik müraciət dəstini aç',
+  },
+  ru: {
+    fixBtn: '1-клик ATS фикс',
+    fixingBtn: 'Применяю...',
+    scoreDelta: 'ATS-балл',
+    appliedLabel: 'Добавлено из профиля:',
+    noEvidence:
+      'Недостающие слова не подтверждены фактами профиля — выдуманные навыки не добавлены.',
+    unverifiedSkipped: 'неподтверждённых слов пропущено (строго по фактам).',
+    openKitBtn: 'Открыть комплект отклика',
+  },
+  en: {
+    fixBtn: '1-Click ATS Fix',
+    fixingBtn: 'Applying...',
+    scoreDelta: 'ATS Score',
+    appliedLabel: 'Applied from profile facts:',
+    noEvidence:
+      'Missing keywords were not found in your profile — no unverified skills invented.',
+    unverifiedSkipped: 'unverified keywords skipped (strictly truthful).',
+    openKitBtn: 'Open 1-Click Application Kit',
+  },
+};
 
 function getTierColorClass(tier: AtsMatchResult['tier']): string {
   switch (tier) {
@@ -67,10 +134,15 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
   savedJobs,
   defaultCompany = '',
   initialCustomText = '',
+  fixing = false,
+  lastFixReport = null,
+  onOneClickAtsFix,
+  onLaunchApplicationKit,
   onTailorMissingKeywords,
   onClose,
 }) => {
   const copy = UI_COPY[uiLang].documents.atsMatch;
+  const fixCopy = FIX_COPY[uiLang];
 
   const matchedDefaultJobUrl = useMemo(() => {
     if (!savedJobs.length) return '';
@@ -140,6 +212,9 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
     { label: copy.sectionEducation, ok: sectionChecks.hasEducation },
   ];
 
+  const deltaPoints =
+    lastFixReport ? lastFixReport.afterScore - lastFixReport.beforeScore : 0;
+
   return (
     <section
       id="cv-ats-match-panel"
@@ -180,7 +255,19 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedJob && onLaunchApplicationKit && (
+            <button
+              id="ats-open-application-kit-btn"
+              type="button"
+              onClick={() => onLaunchApplicationKit(selectedJob)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 rounded whitespace-nowrap"
+            >
+              <span>{fixCopy.openKitBtn}</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          )}
+
           <div
             role="tablist"
             aria-label={copy.title}
@@ -262,6 +349,52 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
         />
       )}
 
+      {/* Before -> After Fix Delta Report */}
+      {lastFixReport && (
+        <div
+          data-testid="ats-fix-delta-banner"
+          className={`px-3.5 py-2.5 rounded-md border text-xs flex flex-wrap items-center justify-between gap-2 ${
+            lastFixReport.appliedKeywords.length > 0
+              ? 'border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-teal-950 dark:text-teal-200'
+              : 'border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-950 dark:text-amber-200'
+          }`}
+        >
+          <div className="space-y-0.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 font-semibold">
+              <span>{fixCopy.scoreDelta}:</span>
+              <span className="font-mono tabular-nums">
+                {lastFixReport.beforeScore}% → {lastFixReport.afterScore}%
+                {deltaPoints !== 0 &&
+                  ` (${deltaPoints > 0 ? '+' : ''}${deltaPoints}%)`}
+              </span>
+            </div>
+            {lastFixReport.appliedKeywords.length > 0 ? (
+              <p className="text-[11px] opacity-90">
+                {fixCopy.appliedLabel}{' '}
+                <strong className="font-semibold">
+                  {lastFixReport.appliedKeywords.join(', ')}
+                </strong>
+                {lastFixReport.unverifiedCount > 0 &&
+                  ` · ${lastFixReport.unverifiedCount} ${fixCopy.unverifiedSkipped}`}
+              </p>
+            ) : (
+              <p className="text-[11px] opacity-90">{fixCopy.noEvidence}</p>
+            )}
+          </div>
+
+          {selectedJob && onLaunchApplicationKit && (
+            <button
+              type="button"
+              onClick={() => onLaunchApplicationKit(selectedJob)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 rounded whitespace-nowrap shrink-0"
+            >
+              <span>{fixCopy.openKitBtn}</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Score bar + keywords */}
       {matchResult.totalKeywords > 0 ? (
         <div className="space-y-3">
@@ -308,7 +441,7 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{copy.missingLabel}</span>
@@ -318,20 +451,45 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
                 </div>
 
                 {matchResult.missingKeywords.length > 0 && (
-                  <button
-                    id="ats-tailor-missing-btn"
-                    type="button"
-                    onClick={() =>
-                      onTailorMissingKeywords(
-                        matchResult.missingKeywords.slice(0, 8),
-                        selectedJob?.company
-                      )
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-800 dark:text-teal-200 bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-800 rounded hover:bg-teal-50 dark:hover:bg-teal-950/60 transition-colors whitespace-nowrap"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>{copy.tailorMissingBtn}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {onOneClickAtsFix && (
+                      <button
+                        id="ats-one-click-fix-btn"
+                        type="button"
+                        disabled={fixing}
+                        onClick={() =>
+                          onOneClickAtsFix(
+                            matchResult.missingKeywords.slice(0, 10),
+                            selectedJob,
+                            customText
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 rounded disabled:opacity-60 transition-colors whitespace-nowrap"
+                      >
+                        {fixing ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Wand2 className="w-3 h-3" />
+                        )}
+                        <span>{fixing ? fixCopy.fixingBtn : fixCopy.fixBtn}</span>
+                      </button>
+                    )}
+
+                    <button
+                      id="ats-tailor-missing-btn"
+                      type="button"
+                      onClick={() =>
+                        onTailorMissingKeywords(
+                          matchResult.missingKeywords.slice(0, 8),
+                          selectedJob?.company
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-800 dark:text-teal-200 bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-800 rounded hover:bg-teal-50 dark:hover:bg-teal-950/60 transition-colors whitespace-nowrap"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>{copy.tailorMissingBtn}</span>
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -391,3 +549,4 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
     </section>
   );
 };
+

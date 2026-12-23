@@ -9,37 +9,32 @@ import {
   AlertCircle,
   User,
   Upload,
-  Lightbulb,
+  ArrowRight,
 } from 'lucide-react';
 import type {
   CandidateProfile,
   EducationItem,
   ExperienceItem,
-  GeneratedDocument,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
-import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
-import { CareerRoadmap } from './CareerRoadmap.tsx';
-import { CareerAdviceCard } from './CareerAdviceCard.tsx';
 import { SalaryExpectationSuggestInput } from './SalaryExpectationSuggestInput.tsx';
-import { DisclosureSection } from './DisclosureSection.tsx';
 
-type ProfileSubTab = 'details' | 'insights' | 'import';
+type ProfileSubTab = 'details' | 'import';
 
 interface ProfileViewProps {
   uiLang: UiLanguage;
   profile: CandidateProfile;
-  documents: GeneratedDocument[];
   onSaveProfile: (updated: CandidateProfile) => void;
+  onOpenInsights?: () => void;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   uiLang,
   profile,
-  documents,
   onSaveProfile,
+  onOpenInsights,
 }) => {
   const copy = UI_COPY[uiLang].profile;
   const [profileSubTab, setProfileSubTab] = useState<ProfileSubTab>('details');
@@ -216,111 +211,63 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
         </div>
 
-        <div
-          role="tablist"
-          aria-label={copy.pageTitle}
-          className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md"
-        >
-          <button
-            id="profile-subtab-details"
-            type="button"
-            role="tab"
-            aria-selected={profileSubTab === 'details'}
-            onClick={() => setProfileSubTab('details')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
-              profileSubTab === 'details'
-                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-            }`}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label={copy.pageTitle}
+            className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md"
           >
-            <User className="w-3.5 h-3.5" />
-            <span>{copy.subTabs.details}</span>
-          </button>
+            <button
+              id="profile-subtab-details"
+              type="button"
+              role="tab"
+              aria-selected={profileSubTab === 'details'}
+              onClick={() => setProfileSubTab('details')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+                profileSubTab === 'details'
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>{copy.subTabs.details}</span>
+            </button>
 
-          <button
-            id="profile-subtab-insights"
-            type="button"
-            role="tab"
-            aria-selected={profileSubTab === 'insights'}
-            onClick={() => setProfileSubTab('insights')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
-              profileSubTab === 'insights'
-                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-            }`}
-          >
-            <Lightbulb className="w-3.5 h-3.5" />
-            <span>
-              {uiLang === 'az'
-                ? 'Karyera Analitikası'
-                : uiLang === 'ru'
-                ? 'Аналитика карьеры'
-                : 'Career Insights'}
-            </span>
-          </button>
+            <button
+              id="profile-subtab-import"
+              type="button"
+              role="tab"
+              aria-selected={profileSubTab === 'import'}
+              onClick={() => setProfileSubTab('import')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+                profileSubTab === 'import'
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{copy.subTabs.import}</span>
+            </button>
+          </div>
 
-          <button
-            id="profile-subtab-import"
-            type="button"
-            role="tab"
-            aria-selected={profileSubTab === 'import'}
-            onClick={() => setProfileSubTab('import')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
-              profileSubTab === 'import'
-                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-            }`}
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>{copy.subTabs.import}</span>
-          </button>
+          {onOpenInsights && (
+            <button
+              type="button"
+              onClick={onOpenInsights}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:underline whitespace-nowrap"
+            >
+              <span>
+                {uiLang === 'az'
+                  ? 'Yol xəritəsi və Bacarıq xəritəsi'
+                  : uiLang === 'ru'
+                  ? 'Карта навыков и план роста'
+                  : 'Roadmap & Skill Heatmap'}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
-
-      {profileSubTab === 'insights' && (
-        <div className="space-y-5">
-          <CareerRoadmap
-            uiLang={uiLang}
-            profile={form}
-            onJumpToProfile={() => {
-              setProfileSubTab('details');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
-
-          <DisclosureSection
-            id="profile-advice-disclosure"
-            title={copy.subTabs.advice}
-            subtitle={
-              uiLang === 'az'
-                ? 'Hədəf rol üçün əsas 3 bacarıq boşluğu və tövsiyə olunan kurslar'
-                : uiLang === 'ru'
-                ? 'Топ-3 пробела в навыках и рекомендованные курсы'
-                : 'Top 3 skill gaps and curated learning recommendations'
-            }
-          >
-            <CareerAdviceCard
-              uiLang={uiLang}
-              profile={form}
-              documents={documents}
-            />
-          </DisclosureSection>
-
-          <DisclosureSection
-            id="profile-heatmap-disclosure"
-            title={copy.subTabs.heatmap}
-            subtitle={
-              uiLang === 'az'
-                ? 'Sahə × Vəzifə üzrə canlı vakansiya sıxlıq xəritəsi (D3)'
-                : uiLang === 'ru'
-                ? 'Тепловая карта спроса на навыки по отраслям (D3)'
-                : 'Interactive Industry × Role job posting density matrix (D3)'
-            }
-          >
-            <SkillMarketHeatmap uiLang={uiLang} profile={form} />
-          </DisclosureSection>
-        </div>
-      )}
 
       {profileSubTab === 'import' && (
         <div className="space-y-6">

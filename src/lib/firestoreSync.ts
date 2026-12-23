@@ -294,6 +294,9 @@ export async function saveCloudWorkspace(
           title: String(job.title || '').slice(0, 300),
           company: String(job.company || '').slice(0, 240),
           sourceUrl: String(job.sourceUrl || '').slice(0, 2000),
+          ...(Array.isArray(job.contacts)
+            ? { contacts: job.contacts.slice(0, 25) }
+            : {}),
         },
       });
       batch.set(doc(db, `users/${uid}/savedJobs/${safeId}`), jobPayload);

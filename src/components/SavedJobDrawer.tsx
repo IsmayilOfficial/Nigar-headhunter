@@ -26,6 +26,7 @@ import type {
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import { ensureDocumentVersions } from '../lib/storage.ts';
+import { SavedJobContactsSection } from './SavedJobContactsSection.tsx';
 
 interface SavedJobDrawerProps {
   open: boolean;
@@ -39,7 +40,7 @@ interface SavedJobDrawerProps {
     patch: Partial<
       Pick<
         JobListing,
-        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel'
+        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel' | 'contacts'
       >
     >
   ) => void;
@@ -544,6 +545,18 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Recruiter & Referral Contacts */}
+          <SavedJobContactsSection
+            uiLang={uiLang}
+            job={job}
+            onUpdateContacts={(nextContacts, activity) => {
+              onUpdateDetails(job.sourceUrl, { contacts: nextContacts });
+              if (activity) {
+                onAddActivityEntry(job.sourceUrl, activity);
+              }
+            }}
+          />
 
           {/* Activity Timeline Section */}
           <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">

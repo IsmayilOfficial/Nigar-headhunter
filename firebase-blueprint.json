@@ -133,7 +133,7 @@
         },
         "job": {
           "type": "object",
-          "description": "JobListing payload with status, notes, and activity log."
+          "description": "JobListing payload with status, notes, recruiter contacts (max 25), and activity log."
         }
       },
       "required": ["ownerId", "updatedAt", "job"]

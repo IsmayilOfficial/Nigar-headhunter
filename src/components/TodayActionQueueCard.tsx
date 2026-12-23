@@ -6,9 +6,12 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   FileSearch,
   Mail,
+  MessageSquareText,
   Sparkles,
 } from 'lucide-react';
 import type {
@@ -29,16 +32,24 @@ interface TodayActionQueueCardProps {
   documents: GeneratedDocument[];
   scheduledCalendarEvents: ScheduledJobEvent[];
   interviewingJobs: JobListing[];
+  defaultCollapsed?: boolean;
   onOpenOutreach: () => void;
   onOpenDraftConfirm: (draft: EmailDraft) => void;
   onOpenInterviewCalendar: () => void;
   onPrepJobInterview: (job: JobListing) => void;
   onOpenJobApplicationKit: (job: JobListing) => void;
   onRunJobAtsMatch: (job: JobListing) => void;
+  onOpenSavedJobDrawer?: (job: JobListing) => void;
   onNavigate: (tab: WorkspaceTab) => void;
 }
 
-type QueueCategory = 'follow_up' | 'interview' | 'draft' | 'apply_job' | 'ats_gap';
+type QueueCategory =
+  | 'follow_up'
+  | 'contact_bump'
+  | 'interview'
+  | 'draft'
+  | 'apply_job'
+  | 'ats_gap';
 
 interface ActionQueueItem {
   id: string;
@@ -58,6 +69,13 @@ function getTodayDateKey(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function diffDaysFromToday(dateStr: string): number {
+  const target = new Date(`${dateStr.slice(0, 10)}T00:00:00`);
+  const today = new Date(`${getTodayDateKey()}T00:00:00`);
+  if (Number.isNaN(target.getTime()) || Number.isNaN(today.getTime())) return 0;
+  return Math.round((today.getTime() - target.getTime()) / 86400000);
 }
 
 function readDoneIdsForToday(): Record<string, boolean> {
@@ -91,11 +109,15 @@ const COPY: Record<
     subtitle: string;
     doneCount: string;
     allCaughtUp: string;
+    openQueue: string;
+    hideQueue: string;
     showMore: string;
     showLess: string;
     markDoneAria: string;
     dueToday: string;
     overdueSuffix: string;
+    bumpDueToday: string;
+    bumpOverdueSuffix: string;
     pendingDraft: string;
     today: string;
     tomorrow: string;
@@ -110,19 +132,24 @@ const COPY: Record<
       openKit: string;
       atsMatch: string;
       openJob: string;
+      bumpContact: string;
     };
   }
 > = {
   az: {
     title: 'Günün Fəaliyyət Növbəsi',
-    subtitle: 'Vakansiyalar, cavab gözləyən izləmələr və müsahibələr üzrə prioritet addımlar',
+    subtitle: 'Vakansiyalar, rekruter pinqləri, izləmələr və müsahibələr üzrə prioritet addımlar',
     doneCount: 'tamamlandı',
     allCaughtUp: 'Bu gün üçün bütün prioritet tapşırıqlar tamamlandı.',
+    openQueue: 'Göstər',
+    hideQueue: 'Gizlət',
     showMore: 'Hamısını göstər',
     showLess: 'Daha az göstər',
     markDoneAria: 'Bu gün üçün tamamlandı kimi işarələ',
     dueToday: 'Bu gün vaxtıdır',
     overdueSuffix: 'g gecikib',
+    bumpDueToday: 'DM pinq vaxtıdır',
+    bumpOverdueSuffix: 'g gecikmiş pinq',
     pendingDraft: 'Göndərilməni gözləyir',
     today: 'Bu gün',
     tomorrow: 'Sabah',
@@ -137,18 +164,23 @@ const COPY: Record<
       openKit: '1-klik dəst',
       atsMatch: 'ATS yoxla',
       openJob: 'Vakansiyanı aç',
+      bumpContact: 'Rekrutere yaz',
     },
   },
   ru: {
     title: 'План действий на сегодня',
-    subtitle: 'Приоритетные шаги по вакансиям, follow-up и собеседованиям',
+    subtitle: 'Приоритетные шаги по вакансиям, пингам рекрутеров, follow-up и интервью',
     doneCount: 'выполнено',
     allCaughtUp: 'Все приоритетные задачи на сегодня выполнены.',
+    openQueue: 'Открыть',
+    hideQueue: 'Скрыть',
     showMore: 'Показать все',
     showLess: 'Свернуть',
     markDoneAria: 'Отметить выполненным на сегодня',
     dueToday: 'Срок сегодня',
     overdueSuffix: 'д просрочено',
+    bumpDueToday: 'Пора напомнить в DM',
+    bumpOverdueSuffix: 'д просрочен пинг',
     pendingDraft: 'Ожидает отправки',
     today: 'Сегодня',
     tomorrow: 'Завтра',
@@ -163,18 +195,23 @@ const COPY: Record<
       openKit: 'Комплект отклика',
       atsMatch: 'ATS-проверка',
       openJob: 'Открыть вакансию',
+      bumpContact: 'Пинг контакта',
     },
   },
   en: {
     title: 'Today Action Queue',
-    subtitle: 'Prioritized next steps across your saved jobs, follow-ups, and interviews',
+    subtitle: 'Prioritized next steps across saved jobs, recruiter pings, follow-ups, and interviews',
     doneCount: 'done today',
     allCaughtUp: 'All priority actions for today are completed.',
+    openQueue: 'Open',
+    hideQueue: 'Hide',
     showMore: 'Show all',
     showLess: 'Show fewer',
     markDoneAria: 'Mark done for today',
     dueToday: 'Due today',
     overdueSuffix: 'd overdue',
+    bumpDueToday: 'DM bump due today',
+    bumpOverdueSuffix: 'd overdue DM bump',
     pendingDraft: 'Awaiting send',
     today: 'Today',
     tomorrow: 'Tomorrow',
@@ -189,6 +226,7 @@ const COPY: Record<
       openKit: '1-Click Kit',
       atsMatch: 'ATS Match',
       openJob: 'View Job',
+      bumpContact: 'Bump Contact',
     },
   },
 };
@@ -201,18 +239,21 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
   documents,
   scheduledCalendarEvents,
   interviewingJobs,
+  defaultCollapsed = false,
   onOpenOutreach,
   onOpenDraftConfirm,
   onOpenInterviewCalendar,
   onPrepJobInterview,
   onOpenJobApplicationKit,
   onRunJobAtsMatch,
+  onOpenSavedJobDrawer,
   onNavigate,
 }) => {
   const c = COPY[uiLang];
   const [doneMap, setDoneMap] = useState<Record<string, boolean>>(() =>
     readDoneIdsForToday()
   );
+  const [panelOpen, setPanelOpen] = useState(!defaultCollapsed);
   const [expanded, setExpanded] = useState(false);
 
   const formatEventWhen = (iso: string): string => {
@@ -243,8 +284,33 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
   const items = useMemo<ActionQueueItem[]>(() => {
     const list: ActionQueueItem[] = [];
     const nowMs = Date.now();
+    const todayKey = getTodayDateKey();
 
-    // 1. Overdue / Due today follow-ups
+    // 1. Overdue / Due today recruiter contact DM bumps
+    for (const job of savedJobs) {
+      for (const contact of job.contacts || []) {
+        if (contact.status === 'replied' || contact.status === 'referred') continue;
+        if (!contact.nextBumpAt) continue;
+        const bumpKey = contact.nextBumpAt.slice(0, 10);
+        if (bumpKey > todayKey) continue;
+        const overdueDays = Math.max(0, diffDaysFromToday(bumpKey));
+        list.push({
+          id: `bump:${job.sourceUrl}:${contact.id}`,
+          category: 'contact_bump',
+          urgent: overdueDays > 0,
+          title: `${job.company} · ${contact.name}${contact.roleTitle ? ` (${contact.roleTitle})` : ''}`,
+          meta:
+            overdueDays > 0
+              ? `${overdueDays}${c.bumpOverdueSuffix} · ${contact.channel.toUpperCase()}`
+              : `${c.bumpDueToday} · ${contact.channel.toUpperCase()}`,
+          primaryLabel: c.actions.bumpContact,
+          onPrimary: () =>
+            onOpenSavedJobDrawer ? onOpenSavedJobDrawer(job) : onNavigate('jobs'),
+        });
+      }
+    }
+
+    // 2. Overdue / Due today email follow-ups
     for (const item of dueFollowUps.slice(0, 4)) {
       list.push({
         id: `fu:${item.record.id}`,
@@ -260,7 +326,7 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
       });
     }
 
-    // 2. Upcoming scheduled calendar events (next 7 days)
+    // 3. Upcoming scheduled calendar events (next 7 days)
     const upcomingEvents = scheduledCalendarEvents
       .filter((ev) => {
         const ts = new Date(ev.startIso).getTime();
@@ -297,7 +363,7 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
       });
     }
 
-    // 3. Interviewing jobs without a calendar block yet
+    // 4. Interviewing jobs without a calendar block yet
     if (upcomingEvents.length === 0) {
       for (const job of interviewingJobs.slice(0, 3)) {
         list.push({
@@ -312,7 +378,7 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
       }
     }
 
-    // 4. Pending email drafts waiting for confirmation
+    // 5. Pending email drafts waiting for confirmation
     const pendingDrafts = drafts
       .filter((d) => d.status === 'pending_confirmation')
       .slice(0, 3);
@@ -330,7 +396,7 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
       });
     }
 
-    // 5. Saved jobs awaiting application / CV tailoring
+    // 6. Saved jobs awaiting application / CV tailoring
     const unappliedJobs = savedJobs
       .filter(
         (j) => !j.applicationStatus || j.applicationStatus === 'saved'
@@ -397,6 +463,17 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
         />
       );
     }
+    if (category === 'contact_bump') {
+      return (
+        <MessageSquareText
+          className={`w-3.5 h-3.5 shrink-0 ${
+            urgent
+              ? 'text-amber-700 dark:text-amber-400'
+              : 'text-teal-700 dark:text-teal-400'
+          }`}
+        />
+      );
+    }
     if (category === 'interview') {
       return <Award className="w-3.5 h-3.5 shrink-0 text-teal-700 dark:text-teal-400" />;
     }
@@ -409,12 +486,51 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
     return <Briefcase className="w-3.5 h-3.5 shrink-0 text-slate-700 dark:text-slate-300" />;
   };
 
+  if (!panelOpen) {
+    return (
+      <section
+        id="chat-todays-priorities"
+        data-testid="today-action-queue"
+        aria-label={c.title}
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2 flex items-center justify-between gap-3 shrink-0"
+      >
+        <div className="flex items-center gap-2 min-w-0 text-xs">
+          <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+            {c.title}
+          </span>
+          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+            ·
+          </span>
+          <span className="font-mono tabular-nums text-[11px] font-semibold text-teal-800 dark:text-teal-300 whitespace-nowrap">
+            {doneCount}/{items.length} {c.doneCount}
+          </span>
+          {activeItems[0] && (
+            <span className="hidden sm:inline text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[260px]">
+              · {activeItems[0].title}
+            </span>
+          )}
+        </div>
+
+        <button
+          id="today-queue-toggle-btn"
+          type="button"
+          onClick={() => setPanelOpen(true)}
+          aria-expanded="false"
+          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/50 whitespace-nowrap shrink-0"
+        >
+          <span>{c.openQueue}</span>
+          <ChevronDown className="w-3.5 h-3.5" />
+        </button>
+      </section>
+    );
+  }
+
   return (
     <section
       id="chat-todays-priorities"
       data-testid="today-action-queue"
       aria-label={c.title}
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 space-y-2.5 shrink-0"
+      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 space-y-2.5 shrink-0 max-h-64 overflow-y-auto"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
@@ -450,6 +566,16 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
           >
             <span>{c.actions.openJob}</span>
             <ArrowRight className="w-3 h-3" />
+          </button>
+          <button
+            id="today-queue-toggle-btn"
+            type="button"
+            onClick={() => setPanelOpen(false)}
+            aria-expanded="true"
+            className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+          >
+            <span>{c.hideQueue}</span>
+            <ChevronUp className="w-3 h-3" />
           </button>
         </div>
       </div>
@@ -550,3 +676,4 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
     </section>
   );
 };
+

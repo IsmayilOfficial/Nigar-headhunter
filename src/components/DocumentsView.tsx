@@ -26,12 +26,16 @@ import { UI_COPY } from '../lib/i18n.ts';
 import { apiFetch, apiJson } from '../lib/apiClient.ts';
 import { computeLineDiff } from '../lib/textDiff.ts';
 import { recordDailyActivity } from '../lib/activityStreak.ts';
-import type { AtsTemplateId } from '../lib/atsMatch.ts';
+import { computeAtsKeywordMatch, type AtsTemplateId } from '../lib/atsMatch.ts';
+import {
+  applyDeterministicProfileAtsFix,
+  findProfileEvidenceForMissingKeywords,
+} from '../lib/atsProfileFix.ts';
 import {
   CvVersionDiffViewer,
   CvVersionHistoryPanel,
 } from './CvVersionHistoryPanel.tsx';
-import { CvAtsMatchPanel } from './CvAtsMatchPanel.tsx';
+import { CvAtsMatchPanel, type AtsFixDeltaReport } from './CvAtsMatchPanel.tsx';
 import { LinkedInOptimizerCard } from './LinkedInOptimizerCard.tsx';
 import { LinkedInPostGeneratorCard } from './LinkedInPostGeneratorCard.tsx';
 
@@ -55,6 +59,7 @@ interface DocumentsViewProps {
   onChangeLinkedinPosts?: (posts: LinkedInPostDraft[]) => void;
   isSignedIn?: boolean;
   onGoogleSignIn?: () => void;
+  onOpenApplicationKitForJob?: (job: JobListing) => void;
 }
 
 function stripOuterCodeFences(markdown: string): string {
@@ -265,6 +270,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   onChangeLinkedinPosts = () => {},
   isSignedIn = false,
   onGoogleSignIn = () => {},
+  onOpenApplicationKitForJob,
 }) => {
   const copy = UI_COPY[uiLang].documents;
   const [docType, setDocType] = useState<'cv' | 'cover_letter'>('cv');
@@ -319,6 +325,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
   const [diffFromVersionId, setDiffFromVersionId] = useState<string>('');
   const [diffToVersionId, setDiffToVersionId] = useState<string>('');
+  const [atsFixing, setAtsFixing] = useState(false);
+  const [lastAtsFixReport, setLastAtsFixReport] = useState<AtsFixDeltaReport | null>(null);
   const previewCardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -364,6 +372,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     setPdfError('');
     setPdfSuccessNotice('');
     setPreviewVersionId(null);
+    setLastAtsFixReport(null);
     setPreviewMode((prev) => (prev === 'diff' ? 'formatted' : prev));
   }, [activeDoc?.id]);
 
@@ -582,6 +591,139 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       );
     } finally {
       setCreatingRevision(false);
+    }
+  };
+
+  const handleOneClickAtsFix = async (
+    missingKeywords: string[],
+    job: JobListing | null,
+    customText: string
+  ) => {
+    if (!activeDoc || atsFixing) return;
+    setAtsFixing(true);
+    try {
+      const beforeResult = computeAtsKeywordMatch({
+        documentContent: activeContent,
+        job,
+        customJobText: customText,
+      });
+      const evidence = findProfileEvidenceForMissingKeywords(
+        missingKeywords,
+        profile
+      );
+
+      if (evidence.groundedKeywords.length === 0) {
+        setLastAtsFixReport({
+          beforeScore: beforeResult.score,
+          afterScore: beforeResult.score,
+          appliedKeywords: [],
+          unverifiedCount: evidence.unverifiedKeywords.length,
+        });
+        return;
+      }
+
+      let updatedContent = '';
+      let usedAi = false;
+
+      if (isSignedIn) {
+        try {
+          const evidenceSummary = [
+            `Grounded keywords allowed to weave in: ${evidence.groundedKeywords.join(', ')}`,
+            evidence.matchedSkills.length > 0
+              ? `Verified profile skills: ${evidence.matchedSkills.join(', ')}`
+              : '',
+            evidence.matchedHighlights.length > 0
+              ? `Verified profile highlights: ${evidence.matchedHighlights.join(' | ')}`
+              : '',
+            evidence.unverifiedKeywords.length > 0
+              ? `DO NOT ADD OR INVENT these unverified terms: ${evidence.unverifiedKeywords.join(', ')}`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+
+          const data = await apiJson<{ document?: GeneratedDocument }>(
+            '/api/cv/generate',
+            {
+              method: 'POST',
+              uiLang,
+              body: {
+                docType: activeDoc.type,
+                language: activeDoc.language,
+                profile,
+                targetRole: job?.title || activeDoc.targetRole,
+                targetCompany: job?.company || activeDoc.targetCompany,
+                baseContent: activeContent,
+                revisionNote: `Perform a targeted ATS keyword upgrade using ONLY verified candidate facts below.\n${evidenceSummary}`,
+              },
+            }
+          );
+          if (data.document?.content?.trim()) {
+            updatedContent = data.document.content.trim();
+            usedAi = true;
+          }
+        } catch {
+          // Fall back cleanly to deterministic profile-grounded updater
+        }
+      }
+
+      if (!updatedContent) {
+        const det = applyDeterministicProfileAtsFix(
+          activeContent,
+          missingKeywords,
+          profile,
+          activeDoc.language
+        );
+        updatedContent = det.updatedContent;
+      }
+
+      const afterResult = computeAtsKeywordMatch({
+        documentContent: updatedContent,
+        job,
+        customJobText: customText,
+      });
+
+      const baseVersions = getNormalizedVersions(activeDoc);
+      const maxNum = baseVersions.reduce(
+        (max, v) => Math.max(max, v.versionNumber),
+        0
+      );
+      const nextNum = maxNum + 1;
+      const newVerId = `${activeDoc.id}_v${nextNum}_${Date.now()}`;
+      const diff = computeLineDiff(activeContent, updatedContent);
+      const newVersion: DocumentVersion = {
+        id: newVerId,
+        versionNumber: nextNum,
+        label: `ATS Fix (${beforeResult.score}% → ${afterResult.score}%)`,
+        content: updatedContent,
+        targetRole: activeDoc.targetRole,
+        targetCompany: job?.company || activeDoc.targetCompany,
+        language: activeDoc.language,
+        createdAt: new Date().toISOString(),
+        source: usedAi ? 'ai_revision' : 'manual',
+        linesAdded: diff.linesAdded,
+        linesRemoved: diff.linesRemoved,
+        changedSections: diff.changedSections,
+      };
+
+      onUpdateDocument({
+        ...activeDoc,
+        content: updatedContent,
+        targetCompany: job?.company || activeDoc.targetCompany,
+        activeVersionId: newVerId,
+        versions: [newVersion, ...baseVersions],
+      });
+      setPreviewVersionId(null);
+      setDiffFromVersionId(activeVersionId);
+      setDiffToVersionId(newVerId);
+      setLastAtsFixReport({
+        beforeScore: beforeResult.score,
+        afterScore: afterResult.score,
+        appliedKeywords: evidence.groundedKeywords,
+        unverifiedCount: evidence.unverifiedKeywords.length,
+      });
+    } finally {
+      setAtsFixing(false);
     }
   };
 
@@ -940,6 +1082,12 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                   displayedVersionObj?.targetCompany || activeDoc.targetCompany
                 }
                 initialCustomText={jobDescription}
+                fixing={atsFixing}
+                lastFixReport={lastAtsFixReport}
+                onOneClickAtsFix={(missing, job, custom) =>
+                  void handleOneClickAtsFix(missing, job, custom)
+                }
+                onLaunchApplicationKit={onOpenApplicationKitForJob}
                 onTailorMissingKeywords={(missingKeywords, company) => {
                   const kwList = missingKeywords.join(', ');
                   const prompt =

@@ -96,7 +96,7 @@ interface JobsViewProps {
     patch: Partial<
       Pick<
         JobListing,
-        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel'
+        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel' | 'contacts'
       >
     >
   ) => void;

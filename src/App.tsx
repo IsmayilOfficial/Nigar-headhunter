@@ -8,10 +8,13 @@ import {
   Mail,
   Compass,
   Command,
+  ChevronDown,
+  ChevronUp,
   Download,
   LogOut,
   Menu,
   Moon,
+  SlidersHorizontal,
   Sun,
   Trash2,
   Upload,
@@ -120,6 +123,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('chat');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarToolsOpen, setSidebarToolsOpen] = useState(false);
 
   const [workspace, setWorkspace] = useState<WorkspaceState>(() =>
     loadWorkspace()
@@ -1173,7 +1177,7 @@ export default function App() {
     patch: Partial<
       Pick<
         JobListing,
-        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel'
+        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel' | 'contacts'
       >
     >
   ) => {
@@ -1479,7 +1483,7 @@ export default function App() {
           <SidebarStreakCard uiLang={uiLang} summary={streakSummary} />
         </div>
 
-        {/* Menu Utility Actions + Quiet Profile Summary Footer inside Sidebar */}
+        {/* Collapsible Menu Utility Actions + Quiet Profile Summary Footer inside Sidebar */}
         <input
           ref={backupFileInputRef}
           id="backup-restore-file-input"
@@ -1491,33 +1495,61 @@ export default function App() {
             void handleRestoreBackupFile(picked);
           }}
         />
-        <div className="px-3 py-3 border-t border-slate-200 dark:border-slate-800 space-y-1">
+        <div className="px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
           <button
-            id="backup-export-btn"
+            id="sidebar-tools-toggle-btn"
             type="button"
-            onClick={handleExportBackupJson}
-            className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+            onClick={() => setSidebarToolsOpen((v) => !v)}
+            aria-expanded={sidebarToolsOpen}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
-            <Download className="w-4 h-4 shrink-0" />
-            <span className="truncate">{copy.backup.exportBtn}</span>
+            <span className="inline-flex items-center gap-2.5 truncate">
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {uiLang === 'az'
+                  ? 'Menyu və məlumatlar'
+                  : uiLang === 'ru'
+                  ? 'Меню и данные'
+                  : 'Workspace Menu'}
+              </span>
+            </span>
+            {sidebarToolsOpen ? (
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            )}
           </button>
-          <button
-            id="backup-restore-btn"
-            type="button"
-            onClick={() => backupFileInputRef.current?.click()}
-            className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
-          >
-            <Upload className="w-4 h-4 shrink-0" />
-            <span className="truncate">{copy.backup.restoreBtn}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeleteDataModalOpen(true)}
-            className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
-          >
-            <Trash2 className="w-4 h-4 shrink-0" />
-            <span className="truncate">{copy.nav.deleteUserData}</span>
-          </button>
+
+          {sidebarToolsOpen && (
+            <div className="space-y-1 pt-1">
+              <button
+                id="backup-export-btn"
+                type="button"
+                onClick={handleExportBackupJson}
+                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span className="truncate">{copy.backup.exportBtn}</span>
+              </button>
+              <button
+                id="backup-restore-btn"
+                type="button"
+                onClick={() => backupFileInputRef.current?.click()}
+                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              >
+                <Upload className="w-4 h-4 shrink-0" />
+                <span className="truncate">{copy.backup.restoreBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteDataModalOpen(true)}
+                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span className="truncate">{copy.nav.deleteUserData}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 space-y-1">
@@ -1645,37 +1677,64 @@ export default function App() {
             <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-1">
               <button
                 type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  handleExportBackupJson();
-                }}
-                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                onClick={() => setSidebarToolsOpen((v) => !v)}
+                aria-expanded={sidebarToolsOpen}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
-                <Download className="w-4 h-4 shrink-0" />
-                <span>{copy.backup.exportBtn}</span>
+                <span className="inline-flex items-center gap-2.5 truncate">
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {uiLang === 'az'
+                      ? 'Menyu və məlumatlar'
+                      : uiLang === 'ru'
+                      ? 'Меню и данные'
+                      : 'Workspace Menu'}
+                  </span>
+                </span>
+                {sidebarToolsOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                )}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  backupFileInputRef.current?.click();
-                }}
-                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
-              >
-                <Upload className="w-4 h-4 shrink-0" />
-                <span>{copy.backup.restoreBtn}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setDeleteDataModalOpen(true);
-                }}
-                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
-              >
-                <Trash2 className="w-4 h-4 shrink-0" />
-                <span>{copy.nav.deleteUserData}</span>
-              </button>
+
+              {sidebarToolsOpen && (
+                <div className="space-y-1 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      handleExportBackupJson();
+                    }}
+                    className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{copy.backup.exportBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      backupFileInputRef.current?.click();
+                    }}
+                    className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                  >
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span>{copy.backup.restoreBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setDeleteDataModalOpen(true);
+                    }}
+                    className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-400 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
+                  >
+                    <Trash2 className="w-4 h-4 shrink-0" />
+                    <span>{copy.nav.deleteUserData}</span>
+                  </button>
+                </div>
+              )}
             </div>
           </aside>
         </div>
@@ -1926,6 +1985,10 @@ export default function App() {
               }}
               onOpenJobApplicationKit={(job) => setApplicationKitJob(job)}
               onRunJobAtsMatch={handleAtsMatchForJob}
+              onOpenSavedJobDrawer={(job) => {
+                setInitialDrawerJobUrl(job.sourceUrl);
+                setActiveTab('jobs');
+              }}
               onSendMessage={handleSendChat}
               onResetChat={handleResetChat}
               onNavigate={setActiveTab}
@@ -1954,11 +2017,11 @@ export default function App() {
             <ProfileView
               uiLang={uiLang}
               profile={workspace.profile}
-              documents={workspace.documents}
               onSaveProfile={(updated) => {
                 recordDailyActivity('profile');
                 setWorkspace((prev) => ({ ...prev, profile: updated }));
               }}
+              onOpenInsights={() => setActiveTab('insights')}
             />
           )}
 
@@ -2006,6 +2069,7 @@ export default function App() {
               }}
               isSignedIn={Boolean(firebaseUser)}
               onGoogleSignIn={handleGoogleSignIn}
+              onOpenApplicationKitForJob={(job) => setApplicationKitJob(job)}
             />
           )}
 
@@ -2400,6 +2464,100 @@ export default function App() {
             ...prev,
             drafts: [draft, ...prev.drafts],
           }));
+        }}
+        onCompleteApplyLoop={({
+          job,
+          cvDocId,
+          cvVersionId,
+          cvVersionLabel,
+          markApplied,
+          startFollowUp,
+          emailTo,
+        }) => {
+          recordDailyActivity('job');
+          const nowIso = new Date().toISOString();
+          const day3Date = new Date();
+          day3Date.setDate(day3Date.getDate() + 3);
+          const stageLabels = UI_COPY[uiLang].jobs.statusFilter;
+          const drawerLabels = UI_COPY[uiLang].jobs.activityDrawer.kindLabels;
+
+          setWorkspace((prev) => {
+            const existsIdx = prev.savedJobs.findIndex(
+              (j) => j.sourceUrl === job.sourceUrl
+            );
+            const targetJob = existsIdx >= 0 ? prev.savedJobs[existsIdx] : { ...job, saved: true };
+            const prevStatus = targetJob.applicationStatus || 'saved';
+            const nextStatus: SavedJobApplicationStatus =
+              markApplied && prevStatus === 'saved' ? 'applied' : prevStatus;
+
+            let nextLog = appendJobActivity(
+              targetJob,
+              {
+                kind: 'cv_linked',
+                summary: `${drawerLabels.cv_linked}: ${cvVersionLabel}`,
+              },
+              nowIso
+            );
+            if (nextStatus !== prevStatus) {
+              nextLog = appendJobActivity(
+                { ...targetJob, activityLog: nextLog },
+                {
+                  kind: 'status_change',
+                  summary: `${stageLabels[prevStatus]} → ${stageLabels[nextStatus]}`,
+                  status: nextStatus,
+                },
+                nowIso
+              );
+            }
+
+            const updatedJob: JobListing = {
+              ...targetJob,
+              saved: true,
+              linkedDocId: cvDocId,
+              linkedVersionId: cvVersionId,
+              linkedVersionLabel: cvVersionLabel,
+              applicationStatus: nextStatus,
+              savedAt: targetJob.savedAt || nowIso,
+              statusUpdatedAt:
+                nextStatus !== prevStatus ? nowIso : targetJob.statusUpdatedAt,
+              activityLog: nextLog,
+            };
+
+            const nextSavedJobs =
+              existsIdx >= 0
+                ? prev.savedJobs.map((j, i) => (i === existsIdx ? updatedJob : j))
+                : [updatedJob, ...prev.savedJobs];
+
+            let nextFollowUps = prev.followUps;
+            if (startFollowUp) {
+              const alreadyTracked = prev.followUps.some(
+                (f) =>
+                  f.company.toLowerCase() === job.company.toLowerCase() &&
+                  f.role.toLowerCase() === job.title.toLowerCase()
+              );
+              if (!alreadyTracked) {
+                nextFollowUps = [
+                  {
+                    id: `fu_${Date.now()}`,
+                    company: job.company,
+                    role: job.title,
+                    recipientEmail: emailTo,
+                    appliedAt: nowIso,
+                    nextFollowUpDate: day3Date.toISOString(),
+                    followUpsSent: 0,
+                    status: 'waiting',
+                  },
+                  ...prev.followUps,
+                ];
+              }
+            }
+
+            return {
+              ...prev,
+              savedJobs: nextSavedJobs,
+              followUps: nextFollowUps,
+            };
+          });
         }}
       />
       <PWAInstallBanner uiLang={uiLang} />

@@ -9,6 +9,7 @@ import {
   ExternalLink,
   CheckCircle2,
   Circle,
+  ListChecks,
   X,
 } from 'lucide-react';
 import type {
@@ -52,6 +53,7 @@ interface ChatViewProps {
   onPrepJobInterview?: (job: JobListing) => void;
   onOpenJobApplicationKit?: (job: JobListing) => void;
   onRunJobAtsMatch?: (job: JobListing) => void;
+  onOpenSavedJobDrawer?: (job: JobListing) => void;
   isSignedIn?: boolean;
   demoActive?: boolean;
   onLoadDemo?: () => void;
@@ -87,6 +89,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onPrepJobInterview,
   onOpenJobApplicationKit,
   onRunJobAtsMatch,
+  onOpenSavedJobDrawer,
   isSignedIn = false,
   demoActive = false,
   onLoadDemo,
@@ -99,6 +102,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [input, setInput] = useState('');
   const [portraitFailed, setPortraitFailed] = useState(false);
   const [skylineFailed, setSkylineFailed] = useState(false);
+  const [checklistMenuOpen, setChecklistMenuOpen] = useState(false);
   const [checklistDismissed, setChecklistDismissed] = useState(() => {
     try {
       return window.localStorage.getItem(ONBOARDING_DISMISSED_KEY) === '1';
@@ -110,6 +114,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const handleDismissChecklist = () => {
     setChecklistDismissed(true);
+    setChecklistMenuOpen(false);
     try {
       window.localStorage.setItem(ONBOARDING_DISMISSED_KEY, '1');
     } catch {
@@ -170,12 +175,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
   ];
 
   const onboardingDoneCount = onboardingSteps.filter((s) => s.done).length;
-  const showOnboardingChecklist =
+  const canShowOnboardingChecklist =
     !checklistDismissed && onboardingDoneCount < onboardingSteps.length;
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-7.75rem)] md:h-[calc(100vh-4rem)] max-w-5xl mx-auto w-full px-4 sm:px-6 py-4 gap-4">
-      {/* Editorial Header Banner with Nigar Portrait & Baku Skyline */}
+    <div className="flex flex-col h-[calc(100dvh-7.75rem)] md:h-[calc(100vh-4rem)] max-w-5xl mx-auto w-full px-4 sm:px-6 py-3 gap-2.5">
+      {/* Compact Editorial Header Banner */}
       <section className="relative overflow-hidden border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-900 text-white shrink-0">
         {!skylineFailed ? (
           <img
@@ -183,7 +188,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             alt="Baku business skyline"
             referrerPolicy="no-referrer"
             onError={() => setSkylineFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover opacity-40"
+            className="absolute inset-0 w-full h-full object-cover opacity-35"
           />
         ) : null}
         <div
@@ -191,9 +196,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
           aria-hidden="true"
         />
 
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg overflow-hidden border border-white/25 bg-slate-800 shrink-0">
+        <div className="relative z-10 flex items-center justify-between gap-3 p-3 sm:px-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg overflow-hidden border border-white/25 bg-slate-800 shrink-0">
               {!portraitFailed ? (
                 <img
                   src={nigarPortraitImg}
@@ -203,17 +208,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center font-display text-xl font-bold text-teal-300">
+                <div className="w-full h-full flex items-center justify-center font-display text-lg font-bold text-teal-300">
                   N
                 </div>
               )}
             </div>
-            <div>
-              <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
+            <div className="min-w-0">
+              <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-white truncate">
                 {copy.pageTitle}
               </h1>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 mt-1">
-                <span>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
+                <span className="truncate max-w-[180px]">
                   {profile.targetRole ||
                     (uiLang === 'az'
                       ? 'Hədəf vəzifə seçilməyib'
@@ -222,27 +227,44 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       : 'No target role set')}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">
-                  {uiLang === 'az'
-                    ? `Profil: ${completedFields}/6 bölmə`
-                    : uiLang === 'ru'
-                    ? `Профиль: ${completedFields}/6 полей`
-                    : `Profile: ${completedFields}/6 fields`}
+                <span className="font-mono tabular-nums whitespace-nowrap">
+                  {completedFields}/6
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>{profile.location || 'Bakı'}</span>
+                <span className="truncate">{profile.location || 'Bakı'}</span>
               </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onResetChat}
-            className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-100 bg-white/10 border border-white/20 rounded-md hover:bg-white/20 transition-colors self-start sm:self-center whitespace-nowrap shrink-0"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>{copy.resetChat}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {canShowOnboardingChecklist && (
+              <button
+                id="chat-checklist-menu-btn"
+                type="button"
+                onClick={() => setChecklistMenuOpen((v) => !v)}
+                aria-expanded={checklistMenuOpen}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                  checklistMenuOpen
+                    ? 'bg-teal-600/30 border-teal-400/50 text-white'
+                    : 'bg-white/10 border-white/20 text-slate-100 hover:bg-white/20'
+                }`}
+              >
+                <ListChecks className="w-3.5 h-3.5" />
+                <span className="font-mono tabular-nums">
+                  {onboardingDoneCount}/{onboardingSteps.length}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onResetChat}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-100 bg-white/10 border border-white/20 rounded-md hover:bg-white/20 transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{copy.resetChat}</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -261,7 +283,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         />
       )}
 
-      {/* Daily Today Action Queue across jobs, drafts, follow-ups & interviews */}
+      {/* Daily Today Action Queue (collapsed 1-line bar by default inside chat) */}
       <TodayActionQueueCard
         uiLang={uiLang}
         dueFollowUps={dueFollowUps}
@@ -270,6 +292,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         documents={documents}
         scheduledCalendarEvents={scheduledCalendarEvents}
         interviewingJobs={interviewingJobs}
+        defaultCollapsed={true}
         onOpenOutreach={() =>
           onOpenOutreach ? onOpenOutreach() : onNavigate('outreach')
         }
@@ -292,11 +315,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
         onRunJobAtsMatch={(job) =>
           onRunJobAtsMatch ? onRunJobAtsMatch(job) : onNavigate('documents')
         }
+        onOpenSavedJobDrawer={(job) =>
+          onOpenSavedJobDrawer ? onOpenSavedJobDrawer(job) : onNavigate('jobs')
+        }
         onNavigate={onNavigate}
       />
 
-      {/* Compact Onboarding Progress Checklist */}
-      {showOnboardingChecklist && (
+      {/* Collapsible Onboarding Progress Checklist (opened from header menu button) */}
+      {canShowOnboardingChecklist && checklistMenuOpen && (
         <section
           id="chat-onboarding-checklist"
           aria-label={copy.onboarding.title}
@@ -375,8 +401,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </section>
       )}
 
-      {/* Conversation Stream */}
-      <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 space-y-5">
+      {/* Conversation Stream (guaranteed visible height) */}
+      <div className="flex-1 min-h-[260px] sm:min-h-[340px] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-5 space-y-4">
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -554,10 +580,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
         <div ref={scrollEndRef} />
       </div>
 
-      {/* Quick Prompts (shown smoothly when chat is fresh) */}
+      {/* Quick Prompts (compact single horizontal row when chat is fresh) */}
       {messages.length <= 2 && (
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 shrink-0">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mr-1 whitespace-nowrap shrink-0">
             {copy.quickPromptsTitle}:
           </span>
           {copy.quickPrompts.map((prompt) => (
@@ -566,7 +592,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               type="button"
               disabled={loading}
               onClick={() => onSendMessage(prompt)}
-              className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:border-teal-600 dark:hover:border-teal-500 hover:text-teal-800 dark:hover:text-teal-300 transition-colors whitespace-nowrap"
+              className="px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:border-teal-600 dark:hover:border-teal-500 hover:text-teal-800 dark:hover:text-teal-300 transition-colors whitespace-nowrap shrink-0"
             >
               {prompt}
             </button>

@@ -107,6 +107,28 @@ export interface SavedJobActivityEntry {
   status?: SavedJobApplicationStatus;
 }
 
+export type SavedJobContactChannel = 'linkedin' | 'email' | 'phone' | 'other';
+
+export type SavedJobContactStatus =
+  | 'to_reach_out'
+  | 'reached_out'
+  | 'bumped'
+  | 'replied'
+  | 'referred';
+
+export interface SavedJobContact {
+  id: string;
+  name: string;
+  roleTitle?: string;
+  channel: SavedJobContactChannel;
+  handleOrEmail?: string;
+  status: SavedJobContactStatus;
+  lastContactedAt?: string;
+  nextBumpAt?: string;
+  bumpCount: number;
+  notes?: string;
+}
+
 export interface JobListing {
   id: string;
   title: string;
@@ -131,6 +153,7 @@ export interface JobListing {
   linkedVersionId?: string;
   linkedVersionLabel?: string;
   activityLog?: SavedJobActivityEntry[];
+  contacts?: SavedJobContact[];
 }
 
 export interface QuickImportJobResult {

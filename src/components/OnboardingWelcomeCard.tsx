@@ -185,22 +185,25 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
     profile.experience.length === 0 &&
     profile.skills.length === 0;
 
+  const [dismissed, setDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('nigar_welcome_bar_dismissed_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+
   if (demoActive) {
     return (
       <div
         data-testid="demo-mode-banner"
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-2.5 rounded-lg border border-teal-200 dark:border-teal-800/80 bg-teal-50/90 dark:bg-teal-950/50 text-xs shrink-0"
+        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg border border-teal-200 dark:border-teal-800/80 bg-teal-50/90 dark:bg-teal-950/50 text-xs shrink-0"
       >
-        <div className="flex items-start sm:items-center gap-2 min-w-0">
-          <Sparkles className="w-4 h-4 text-teal-700 dark:text-teal-300 shrink-0 mt-0.5 sm:mt-0" />
-          <div className="min-w-0">
-            <span className="font-semibold text-teal-950 dark:text-teal-100">
-              {c.demoBannerTitle}
-            </span>
-            <span className="hidden sm:inline text-teal-800 dark:text-teal-300 ml-2">
-              {c.demoBannerDesc}
-            </span>
-          </div>
+        <div className="flex items-center gap-2 min-w-0">
+          <Sparkles className="w-3.5 h-3.5 text-teal-700 dark:text-teal-300 shrink-0" />
+          <span className="font-semibold text-teal-950 dark:text-teal-100 truncate">
+            {c.demoBannerTitle}
+          </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {!isSignedIn && (
@@ -224,9 +227,18 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
     );
   }
 
-  if (!isEmpty && !wizardOpen) {
+  if ((!isEmpty || dismissed) && !wizardOpen) {
     return null;
   }
+
+  const handleDismiss = () => {
+    setDismissed(true);
+    try {
+      window.localStorage.setItem('nigar_welcome_bar_dismissed_v1', '1');
+    } catch {
+      // ignore
+    }
+  };
 
   const handleFinishWizard = () => {
     const parsedSkills = skillsText
@@ -251,24 +263,21 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
 
   return (
     <>
-      <section
-        id="onboarding-welcome-card"
-        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3.5 shrink-0"
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1 max-w-xl">
-            <div className="text-[11px] font-semibold tracking-wide uppercase text-teal-700 dark:text-teal-400">
+      {!dismissed && isEmpty && (
+        <section
+          id="onboarding-welcome-card"
+          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-teal-700 dark:text-teal-400 shrink-0">
               {c.badge}
-            </div>
-            <h2 className="text-base sm:text-lg font-display font-bold text-slate-900 dark:text-slate-100">
+            </span>
+            <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">
               {c.title}
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              {c.subtitle}
-            </p>
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <button
               id="onboarding-start-wizard-btn"
               type="button"
@@ -276,9 +285,9 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
                 setStep(1);
                 setWizardOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 rounded-md transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 rounded transition-colors whitespace-nowrap"
             >
-              <UserCheck className="w-3.5 h-3.5" />
+              <UserCheck className="w-3 h-3" />
               <span>{c.setupBtn}</span>
             </button>
 
@@ -286,9 +295,9 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
               id="onboarding-load-demo-btn"
               type="button"
               onClick={onLoadDemo}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 rounded transition-colors whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              <Sparkles className="w-3 h-3 text-teal-700 dark:text-teal-400" />
               <span>{c.demoBtn}</span>
             </button>
 
@@ -296,28 +305,23 @@ export const OnboardingWelcomeCard: React.FC<OnboardingWelcomeCardProps> = ({
               id="onboarding-voice-interview-btn"
               type="button"
               onClick={onStartVoiceInterview}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded transition-colors whitespace-nowrap"
             >
-              <Mic className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              <Mic className="w-3 h-3 text-teal-700 dark:text-teal-400" />
               <span>{c.voiceBtn}</span>
             </button>
-          </div>
-        </div>
 
-        {!isSignedIn && (
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>{c.signInBtn}</span>
             <button
               type="button"
-              onClick={onGoogleSignIn}
-              className="inline-flex items-center gap-1 font-semibold text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap"
+              onClick={handleDismiss}
+              aria-label="Dismiss quick start"
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded"
             >
-              <span>Google Sign-In</span>
-              <ArrowRight className="w-3 h-3" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
       {wizardOpen && (
         <div

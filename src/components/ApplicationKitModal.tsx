@@ -30,6 +30,16 @@ interface ApplicationKitModalProps {
   onGoogleSignIn: () => void;
   onSaveDocument: (doc: GeneratedDocument) => void;
   onSaveDraft: (draft: EmailDraft) => void;
+  onCompleteApplyLoop?: (payload: {
+    job: JobListing;
+    cvDocId: string;
+    cvVersionId: string;
+    cvVersionLabel: string;
+    markApplied: boolean;
+    startFollowUp: boolean;
+    emailSubject: string;
+    emailTo: string;
+  }) => void;
 }
 
 interface KitOutput {
@@ -246,6 +256,7 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
   onGoogleSignIn,
   onSaveDocument,
   onSaveDraft,
+  onCompleteApplyLoop,
 }) => {
   const [kitLang, setKitLang] = useState<DocLanguage>(uiLang);
   const [generating, setGenerating] = useState(false);
@@ -254,6 +265,8 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
   const [activeTab, setActiveTab] = useState<'cv' | 'cover' | 'email' | 'linkedin'>('cv');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [markApplied, setMarkApplied] = useState(true);
+  const [startFollowUp, setStartFollowUp] = useState(true);
 
   const trial = useMemo(() => getGuestTrialState(), [open, output]);
 
@@ -262,6 +275,8 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
     setError('');
     setSavedSuccess(false);
     setActiveTab('cv');
+    setMarkApplied(true);
+    setStartFollowUp(true);
   }, [job?.sourceUrl, open]);
 
   if (!open || !job) return null;
@@ -384,10 +399,15 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
   };
 
   const handleSaveAll = () => {
-    if (!output) return;
+    if (!output || !job) return;
     const now = new Date().toISOString();
     const cvId = `kit_cv_${Date.now()}`;
+    const cvVersionId = `${cvId}_v1`;
     const coverId = `kit_cover_${Date.now() + 1}`;
+    const resolvedEmailTo =
+      output.emailTo ||
+      `hr@${job.company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'}.az`;
+
     onSaveDocument({
       id: cvId,
       type: 'cv',
@@ -397,6 +417,20 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
       targetCompany: job.company,
       content: output.cvContent,
       createdAt: now,
+      activeVersionId: cvVersionId,
+      versions: [
+        {
+          id: cvVersionId,
+          versionNumber: 1,
+          label: job.company ? `${job.company} · v1` : 'v1',
+          content: output.cvContent,
+          targetRole: job.title,
+          targetCompany: job.company,
+          language: kitLang,
+          createdAt: now,
+          source: output.generatedBy === 'ai' ? 'ai_revision' : 'initial',
+        },
+      ],
     });
     onSaveDocument({
       id: coverId,
@@ -410,11 +444,25 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
     });
     onSaveDraft({
       id: `kit_draft_${Date.now()}`,
-      to: output.emailTo || `hr@${job.company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'}.az`,
+      to: resolvedEmailTo,
       subject: output.emailSubject,
       body: output.emailBody,
+      company: job.company,
+      role: job.title,
+      attachedDocId: cvId,
+      attachedDocTitle: output.cvTitle,
       status: 'pending_confirmation',
       createdAt: now,
+    });
+    onCompleteApplyLoop?.({
+      job,
+      cvDocId: cvId,
+      cvVersionId,
+      cvVersionLabel: `${output.cvTitle} · v1`,
+      markApplied,
+      startFollowUp,
+      emailSubject: output.emailSubject,
+      emailTo: resolvedEmailTo,
     });
     setSavedSuccess(true);
   };
@@ -766,13 +814,52 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
                 </pre>
               )}
 
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-4 text-xs text-slate-700 dark:text-slate-300">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    id="appkit-mark-applied-checkbox"
+                    type="checkbox"
+                    checked={markApplied}
+                    onChange={(e) => setMarkApplied(e.target.checked)}
+                    className="rounded border-slate-300 dark:border-slate-600 text-teal-700 focus:ring-teal-700"
+                  />
+                  <span>
+                    {uiLang === 'ru'
+                      ? 'Отметить «Отклик отправлен» и привязать CV'
+                      : uiLang === 'az'
+                      ? '«Müraciət edildi» et və CV-ni bağla'
+                      : 'Mark job as Applied & link CV'}
+                  </span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    id="appkit-start-followup-checkbox"
+                    type="checkbox"
+                    checked={startFollowUp}
+                    onChange={(e) => setStartFollowUp(e.target.checked)}
+                    className="rounded border-slate-300 dark:border-slate-600 text-teal-700 focus:ring-teal-700"
+                  />
+                  <span>
+                    {uiLang === 'ru'
+                      ? 'Запустить трекер follow-up (3/7/14 дней)'
+                      : uiLang === 'az'
+                      ? '3/7/14 günlük izləmə cədvəlini başlat'
+                      : 'Start Day 3/7/14 follow-up tracker'}
+                  </span>
+                </label>
+              </div>
+
               {savedSuccess && (
-                <div className="text-xs font-medium text-teal-800 dark:text-teal-300">
+                <div
+                  data-testid="appkit-saved-success"
+                  className="text-xs font-medium text-teal-800 dark:text-teal-300"
+                >
                   {uiLang === 'ru'
-                    ? 'Сохранено: 2 документа (Документы) и 1 черновик (Рассылка).'
+                    ? 'Сохранено: документы, черновик, статус отклика и follow-up обновлены.'
                     : uiLang === 'az'
-                    ? 'Yadda saxlandı: 2 sənəd (Sənədlər) və 1 qaralama (Yazışma).'
-                    : 'Saved: 2 documents in Documents and 1 draft in Outreach.'}
+                    ? 'Yadda saxlandı: sənədlər, qaralama, müraciət statusu və izləmə yeniləndi.'
+                    : 'Saved: documents, draft, job status, and follow-up loop updated.'}
                 </div>
               )}
             </div>
