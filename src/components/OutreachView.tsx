@@ -34,6 +34,7 @@ import { apiJson } from '../lib/apiClient.ts';
 import { recordDailyActivity } from '../lib/activityStreak.ts';
 import { GoogleSignInButton } from './GoogleSignInButton.tsx';
 import { FollowUpTemplatesCard } from './FollowUpTemplatesCard.tsx';
+import { FollowUpCadenceCard } from './FollowUpCadenceCard.tsx';
 
 interface OutreachViewProps {
   uiLang: UiLanguage;
@@ -768,6 +769,14 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
       {/* Follow-up Tracker & AZ/RU/EN Templates Sub-tab Panel */}
       {outreachSubTab === 'followups' && (
         <div className="space-y-6">
+          <FollowUpCadenceCard
+            uiLang={uiLang}
+            profile={profile}
+            savedJobs={savedJobs}
+            onAddDraft={onAddDraft}
+            onAddFollowUp={onAddFollowUp}
+          />
+
           <FollowUpTemplatesCard
             uiLang={uiLang}
             profile={profile}

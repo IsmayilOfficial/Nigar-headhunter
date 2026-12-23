@@ -18,10 +18,11 @@ export interface AtsMatchResult {
   missingKeywords: string[];
   totalKeywords: number;
   sectionChecks: AtsSectionChecks;
+  matchedViaSynonym: Record<string, string>;
 }
 
 const STOPWORDS = new Set([
-  // English
+  // English (core + JD/commentary prose noise)
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'has', 'are', 'was',
   'were', 'will', 'would', 'shall', 'should', 'can', 'could', 'may', 'might', 'must',
   'our', 'your', 'their', 'about', 'into', 'over', 'under', 'between', 'after', 'before',
@@ -35,12 +36,18 @@ const STOPWORDS = new Set([
   'full', 'time', 'part', 'remote', 'hybrid', 'onsite', 'office', 'baku', 'azerbaijan',
   'job', 'position', 'candidate', 'looking', 'join', 'new', 'help', 'build', 'drive',
   'ensure', 'support', 'manage', 'management', 'develop', 'development', 'business',
+  'direct', 'match', 'matches', 'slight', 'stretch', 'record', 'track', 'wins', 'win',
+  'background', 'exposure', 'managing', 'reports', 'report', 'local', 'people', 'fluent',
+  'async', 'ecosystem', 'on', 'in', 'at', 'to', 'by', 'of', 'or', 'an', 'as', 'is', 'it',
+  'be', 'proven', 'hands', 'ability', 'solid', 'deep', 'wide', 'minimum', 'bonus',
+  'nice', 'ideal', 'great', 'fast', 'paced', 'dynamic', 'ability', 'must', 'need',
   // Azerbaijani
   'və', 'ile', 'ilə', 'üçün', 'olan', 'olaraq', 'kimi', 'daha', 'həm', 'lakin', 'amma',
   'tələblər', 'vəzifə', 'öhdəliklər', 'təcrübə', 'bacarıqlar', 'şirkət', 'komanda',
   'iş', 'üzrə', 'haqqında', 'qədər', 'sonra', 'əvvəl', 'bütün', 'hər', 'çox', 'əsas',
   'yüksək', 'yaxşı', 'bilik', 'bilikləri', 'təhsil', 'ali', 'işçi', 'namizəd', 'bakı',
   'azərbaycan', 'tələb', 'olunur', 'sahəsində', 'minimum', 'ən', 'az', 'il', 'ay',
+  'uyğun', 'güclü', 'səlis', 'üstünlükdür', 'verilir',
   // Russian
   'и', 'в', 'во', 'не', 'что', 'он', 'на', 'я', 'с', 'со', 'как', 'а', 'то', 'все',
   'она', 'так', 'его', 'но', 'да', 'ты', 'к', 'у', 'же', 'вы', 'за', 'бы', 'по',
@@ -51,13 +58,44 @@ const STOPWORDS = new Set([
   'навыки', 'требования', 'обязанности', 'команда', 'компания', 'баку', 'азербайджан',
   'умение', 'готовность', 'высшее', 'образование', 'уровень', 'владение', 'работа',
   'задачи', 'условия', 'плюсом', 'будет', 'приветствуется', 'отличное', 'хорошее',
+  'сильный', 'сильные', 'подтверждённый', 'свободный', 'прямое', 'совпадение',
 ]);
+
+// Deterministic synonym equivalence groups (case-insensitive)
+const SYNONYM_GROUPS: string[][] = [
+  ['pm', 'product manager', 'product management'],
+  ['a/b testing', 'a/b tests', 'experimentation', 'ab testing'],
+  ['sql', 'postgresql', 'mysql', 'sql server'],
+  ['js', 'javascript'],
+  ['ts', 'typescript'],
+  ['k8s', 'kubernetes'],
+  ['ci/cd', 'cicd', 'github actions', 'gitlab ci', 'jenkins'],
+  ['bi', 'business intelligence', 'power bi', 'tableau', 'looker'],
+  ['ml', 'machine learning'],
+  ['dl', 'deep learning'],
+  ['okr', 'okrs'],
+  ['kpi', 'kpis', 'metrics'],
+  ['hr', 'human resources', 'talent acquisition'],
+  ['qa', 'quality assurance', 'automated testing'],
+  ['api', 'rest api', 'apis', 'openapi'],
+  ['b2b', 'enterprise', 'merchant'],
+  ['saas', 'software as a service', 'cloud platform'],
+  ['english', 'eng', 'c1', 'c2', 'b2'],
+  ['azerbaijani', 'azərbaycan', 'az/en'],
+  ['funnel', 'onboarding', 'activation', 'retention'],
+  ['agile', 'scrum', 'kanban', 'pspo'],
+  ['roadmap', 'roadmapping', 'product strategy'],
+  ['analytics', 'data analysis', 'funnel analytics'],
+  ['stakeholder management', 'stakeholders', 'cross-functional'],
+  ['risk', 'compliance', 'regulatory'],
+];
 
 const KNOWN_PHRASES = [
   'power bi',
   'google analytics',
   'project management',
   'product management',
+  'product manager',
   'data analysis',
   'machine learning',
   'deep learning',
@@ -70,6 +108,7 @@ const KNOWN_PHRASES = [
   'customer success',
   'a/b testing',
   'rest api',
+  'open banking',
   'node.js',
   'next.js',
   'vue.js',
@@ -129,6 +168,7 @@ const KNOWN_PHRASES = [
   'seo',
   'sem',
   'ppc',
+  'plg',
 ];
 
 function normalizeForSearch(text: string): string {
@@ -143,7 +183,7 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function keywordMatchesText(keyword: string, normalizedDoc: string): boolean {
+function directKeywordMatchesText(keyword: string, normalizedDoc: string): boolean {
   const target = keyword.toLowerCase().trim();
   if (!target) return false;
   if (target.includes(' ') || target.includes('+') || target.includes('#') || target.includes('/')) {
@@ -161,6 +201,45 @@ function keywordMatchesText(keyword: string, normalizedDoc: string): boolean {
   return false;
 }
 
+function matchKeywordWithSynonyms(
+  keyword: string,
+  normalizedDoc: string
+): { matched: boolean; via?: string } {
+  if (directKeywordMatchesText(keyword, normalizedDoc)) {
+    return { matched: true };
+  }
+  const lower = keyword.toLowerCase().trim();
+  // Composite slash language tokens like "AZ/EN"
+  if (lower.includes('/')) {
+    const parts = lower.split('/').map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 2 && parts.every((p) => p.length >= 2)) {
+      const partHits = parts.map((p) => matchKeywordWithSynonyms(p, normalizedDoc));
+      if (partHits.every((h) => h.matched)) {
+        return { matched: true, via: partHits.map((h, i) => h.via || parts[i].toUpperCase()).join(' + ') };
+      }
+    }
+  }
+  for (const group of SYNONYM_GROUPS) {
+    if (!group.includes(lower)) continue;
+    for (const candidate of group) {
+      if (candidate === lower) continue;
+      if (directKeywordMatchesText(candidate, normalizedDoc)) {
+        return { matched: true, via: candidate };
+      }
+    }
+  }
+  return { matched: false };
+}
+
+function isNoisyToken(token: string): boolean {
+  const key = token.toLowerCase().trim();
+  if (!key || key.length < 2) return true;
+  // Skip bare numbers and "5+", "3+" style year counts
+  if (/^\d+\+?$/.test(key) || /^\d+[-\d]*$/.test(key)) return true;
+  if (/^https?:/.test(key)) return true;
+  return STOPWORDS.has(key);
+}
+
 export function extractTargetKeywords(options: {
   job?: JobListing | null;
   customJobText?: string;
@@ -170,6 +249,7 @@ export function extractTargetKeywords(options: {
   const parts: string[] = [];
 
   if (options.job) {
+    // Only extract from factual job fields — NEVER from whyItFits commentary
     if (options.job.title) parts.push(options.job.title);
     if (Array.isArray(options.job.requirements)) {
       parts.push(options.job.requirements.join('\n'));
@@ -177,7 +257,6 @@ export function extractTargetKeywords(options: {
     if (Array.isArray(options.job.missingGaps)) {
       parts.push(options.job.missingGaps.join('\n'));
     }
-    if (options.job.whyItFits) parts.push(options.job.whyItFits);
   }
 
   if (options.customJobText?.trim()) {
@@ -192,10 +271,8 @@ export function extractTargetKeywords(options: {
 
   const addCandidate = (rawToken: string, weight: number) => {
     const clean = rawToken.trim().replace(/^[,.;:()[\]{}"'«»-]+|[,.;:()[\]{}"'«»-]+$/g, '');
-    if (!clean) return;
+    if (!clean || isNoisyToken(clean)) return;
     const key = clean.toLowerCase();
-    if (key.length < 2 || /^\d+$/.test(key)) return;
-    if (STOPWORDS.has(key)) return;
     const existing = scored.get(key);
     if (existing) {
       existing.weight += weight;
@@ -207,41 +284,64 @@ export function extractTargetKeywords(options: {
     }
   };
 
-  // 1. Prioritize known technical/domain phrases found in the JD
+  // 1. Prioritize known technical/domain phrases found in factual JD fields
   for (const phrase of KNOWN_PHRASES) {
-    if (keywordMatchesText(phrase, normalizedSource)) {
+    if (directKeywordMatchesText(phrase, normalizedSource)) {
       const display = phrase.length <= 4 ? phrase.toUpperCase() : phrase;
       addCandidate(display, 5);
     }
   }
 
-  // 2. Boost explicit missingGaps from the saved job (already extracted by search)
+  // 2. Keep concise gap terms (<= 3 words) directly; longer gap sentences contribute via tokenization below
   if (options.job && Array.isArray(options.job.missingGaps)) {
     for (const gap of options.job.missingGaps) {
       const trimmed = gap.trim();
-      if (trimmed.length >= 2 && trimmed.length <= 36) {
+      const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
+      if (wordCount >= 1 && wordCount <= 3 && trimmed.length >= 2 && trimmed.length <= 32) {
         addCandidate(trimmed, 4);
       }
     }
   }
 
-  // 3. Extract meaningful words/acronyms from the text (Unicode-aware for AZ & RU)
+  // 3. Extract meaningful words/acronyms (Unicode-aware for AZ & RU)
   const rawTokens = combinedRaw.match(/[\p{L}\p{N}][+\-#/.\p{L}\p{N}]{1,28}/gu) || [];
   for (const token of rawTokens) {
+    if (isNoisyToken(token)) continue;
     const lower = token.toLowerCase();
-    if (STOPWORDS.has(lower)) continue;
-    // Skip URLs or long dashed IDs
-    if (/^https?:/.test(lower) || /^\d+[-\d]*$/.test(lower)) continue;
     const isAcronym = /^[A-Z0-9]{2,6}$/.test(token);
     const hasTechPunct = /[+#.]/.test(token);
     const weight = isAcronym ? 3 : hasTechPunct ? 3 : lower.length >= 5 ? 1.4 : 0.8;
     addCandidate(token, weight);
   }
 
-  return [...scored.values()]
-    .sort((a, b) => b.weight - a.weight || a.display.localeCompare(b.display))
-    .slice(0, maxKeywords)
-    .map((item) => item.display);
+  const sorted = [...scored.values()].sort(
+    (a, b) => b.weight - a.weight || a.display.localeCompare(b.display)
+  );
+
+  // Track multi-word phrases first so sub-words don't double-count the same JD phrase
+  const selectedPhrases: string[] = [];
+  for (const item of sorted) {
+    if (item.display.includes(' ')) {
+      selectedPhrases.push(item.display.toLowerCase());
+    }
+  }
+
+  let residualSource = normalizedSource;
+  for (const phrase of selectedPhrases) {
+    residualSource = residualSource.replace(new RegExp(escapeRegExp(phrase), 'g'), ' ');
+  }
+
+  const deduped = sorted.filter((item) => {
+    const lower = item.display.toLowerCase();
+    if (lower.includes(' ')) return true;
+    const isSubwordOfPhrase = selectedPhrases.some((phrase) =>
+      phrase.split(/\s+/).includes(lower)
+    );
+    if (!isSubwordOfPhrase) return true;
+    return directKeywordMatchesText(lower, residualSource);
+  });
+
+  return deduped.slice(0, maxKeywords).map((item) => item.display);
 }
 
 export function analyzeDocumentSections(content: string): AtsSectionChecks {
@@ -285,16 +385,22 @@ export function computeAtsKeywordMatch(options: {
       missingKeywords: [],
       totalKeywords: 0,
       sectionChecks,
+      matchedViaSynonym: {},
     };
   }
 
   const normalizedDoc = normalizeForSearch(docContent);
   const matchedKeywords: string[] = [];
   const missingKeywords: string[] = [];
+  const matchedViaSynonym: Record<string, string> = {};
 
   for (const kw of keywords) {
-    if (keywordMatchesText(kw, normalizedDoc)) {
+    const result = matchKeywordWithSynonyms(kw, normalizedDoc);
+    if (result.matched) {
       matchedKeywords.push(kw);
+      if (result.via) {
+        matchedViaSynonym[kw] = result.via;
+      }
     } else {
       missingKeywords.push(kw);
     }
@@ -311,5 +417,6 @@ export function computeAtsKeywordMatch(options: {
     missingKeywords,
     totalKeywords: keywords.length,
     sectionChecks,
+    matchedViaSynonym,
   };
 }

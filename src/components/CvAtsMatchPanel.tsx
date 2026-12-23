@@ -284,14 +284,23 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
               </div>
               {matchResult.matchedKeywords.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {matchResult.matchedKeywords.map((kw) => (
-                    <span
-                      key={kw}
-                      className="px-2 py-0.5 text-[11px] font-medium text-teal-900 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded"
-                    >
-                      {kw}
-                    </span>
-                  ))}
+                  {matchResult.matchedKeywords.map((kw) => {
+                    const syn = matchResult.matchedViaSynonym[kw];
+                    return (
+                      <span
+                        key={kw}
+                        title={syn ? `Matched via "${syn}"` : undefined}
+                        className="px-2 py-0.5 text-[11px] font-medium text-teal-900 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded"
+                      >
+                        {kw}
+                        {syn && (
+                          <span className="ml-1 font-normal text-[10px] text-teal-700/80 dark:text-teal-300/80">
+                            ≈ {syn}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
                 </div>
               ) : (
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">—</span>
