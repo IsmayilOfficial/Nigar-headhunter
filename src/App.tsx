@@ -115,6 +115,7 @@ export default function App() {
     role?: string;
     company?: string;
     jobDesc?: string;
+    initialSubTab?: 'create' | 'ats';
   }>({});
   const [interviewPrefill, setInterviewPrefill] = useState<{
     role?: string;
@@ -936,6 +937,7 @@ export default function App() {
       role: job.title,
       company: job.company,
       jobDesc: `${job.title} at ${job.company} (${job.location}). Key requirements/gaps: ${job.missingGaps.join(', ')}`,
+      initialSubTab: 'create',
     });
     setActiveTab('documents');
   };
@@ -946,6 +948,7 @@ export default function App() {
       role: job.title,
       company: job.company,
       jobDesc: `${job.title} at ${job.company} (${job.location}). ${job.whyItFits} Key requirements/gaps: ${job.missingGaps.join(', ')}`,
+      initialSubTab: 'ats',
     });
     setActiveTab('documents');
   };
@@ -1428,6 +1431,7 @@ export default function App() {
               prefillRole={docPrefill.role}
               prefillCompany={docPrefill.company}
               prefillJobDesc={docPrefill.jobDesc}
+              initialSubTab={docPrefill.initialSubTab}
               onSelectDoc={setSelectedDocId}
               onDocumentCreated={(doc) => {
                 recordDailyActivity('document');

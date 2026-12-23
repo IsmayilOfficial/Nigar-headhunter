@@ -8,6 +8,7 @@ import {
   Download,
   Edit3,
   GitBranch,
+  History,
   RotateCcw,
   Target,
 } from 'lucide-react';
@@ -41,6 +42,7 @@ interface DocumentsViewProps {
   prefillRole?: string;
   prefillCompany?: string;
   prefillJobDesc?: string;
+  initialSubTab?: 'create' | 'ats' | 'history';
   onSelectDoc: (id: string | null) => void;
   onDocumentCreated: (doc: GeneratedDocument) => void;
   onUpdateDocument: (doc: GeneratedDocument) => void;
@@ -246,6 +248,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   prefillRole,
   prefillCompany,
   prefillJobDesc,
+  initialSubTab,
   onSelectDoc,
   onDocumentCreated,
   onUpdateDocument,
@@ -278,8 +281,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     }
     return 'classic';
   });
-  const [showAtsMatch, setShowAtsMatch] = useState<boolean>(
-    () => savedJobs.length > 0 || Boolean(prefillJobDesc)
+  const [studioSubTab, setStudioSubTab] = useState<'create' | 'ats' | 'history'>(
+    initialSubTab || 'create'
   );
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -310,10 +313,12 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     if (prefillRole) setTargetRole(prefillRole);
     if (prefillCompany) setTargetCompany(prefillCompany);
     if (prefillJobDesc) setJobDescription(prefillJobDesc);
-    if (prefillCompany || prefillJobDesc) {
-      setShowAtsMatch(true);
+    if (initialSubTab) {
+      setStudioSubTab(initialSubTab);
+    } else if (prefillCompany || prefillJobDesc) {
+      setStudioSubTab('ats');
     }
-  }, [prefillRole, prefillCompany, prefillJobDesc]);
+  }, [prefillRole, prefillCompany, prefillJobDesc, initialSubTab]);
 
   const activeDoc =
     documents.find((d) => d.id === selectedDocId) || documents[0] || null;
@@ -788,14 +793,241 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6 print:max-w-none print:p-0 print:m-0 print:space-y-0">
-      <div className="pb-4 border-b border-slate-200 dark:border-slate-800 no-print">
-        <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
-          {copy.pageTitle}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{copy.pageSubtitle}</p>
+      <div className="pb-4 border-b border-slate-200 dark:border-slate-800 space-y-4 no-print">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
+            {copy.pageTitle}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{copy.pageSubtitle}</p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label={copy.pageTitle}
+          className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md overflow-x-auto max-w-full"
+        >
+          <button
+            id="documents-subtab-create"
+            type="button"
+            role="tab"
+            aria-selected={studioSubTab === 'create'}
+            onClick={() => setStudioSubTab('create')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+              studioSubTab === 'create'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.create}</span>
+            <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
+              {documents.length}
+            </span>
+          </button>
+
+          <button
+            id="documents-subtab-ats"
+            type="button"
+            role="tab"
+            aria-selected={studioSubTab === 'ats'}
+            onClick={() => setStudioSubTab('ats')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+              studioSubTab === 'ats'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <Target className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.ats}</span>
+          </button>
+
+          <button
+            id="documents-subtab-history"
+            type="button"
+            role="tab"
+            aria-selected={studioSubTab === 'history'}
+            onClick={() => setStudioSubTab('history')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+              studioSubTab === 'history'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.history}</span>
+            {activeDoc && (
+              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                {activeVersions.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start print:block">
+      {/* Document selector strip shared by ATS Match and History tabs */}
+      {studioSubTab !== 'create' && documents.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 no-print">
+          {documents.map((doc) => {
+            const isSelected = activeDoc?.id === doc.id;
+            const docVerCount = getNormalizedVersions(doc).length;
+            return (
+              <button
+                key={doc.id}
+                type="button"
+                onClick={() => {
+                  onSelectDoc(doc.id);
+                  setPreviewVersionId(null);
+                }}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-md border transition-colors whitespace-nowrap max-w-full ${
+                  isSelected
+                    ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-300 dark:border-teal-700 text-teal-900 dark:text-teal-200 font-semibold'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                <span className="truncate max-w-[200px]">{doc.title}</span>
+                <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                  {doc.language.toUpperCase()} · v{docVerCount}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* SUB-TAB 2: ATS Match */}
+      {studioSubTab === 'ats' && (
+        <div
+          id="documents-panel-ats"
+          role="tabpanel"
+          aria-labelledby="documents-subtab-ats"
+          className="no-print"
+        >
+          {activeDoc ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+              <CvAtsMatchPanel
+                uiLang={uiLang}
+                documentContent={displayedContent}
+                savedJobs={savedJobs}
+                defaultCompany={
+                  displayedVersionObj?.targetCompany || activeDoc.targetCompany
+                }
+                initialCustomText={jobDescription}
+                onTailorMissingKeywords={(missingKeywords, company) => {
+                  const kwList = missingKeywords.join(', ');
+                  const prompt =
+                    uiLang === 'az'
+                      ? `Yalnız real təcrübəmə əsaslanaraq bu açar sözləri uyğun yerlərdə əlavə et: ${kwList}`
+                      : `Опираясь строго на мой реальный опыт, органично интегрируй эти ключевые слова: ${kwList}`;
+                  setRevisionPrompt(prompt);
+                  if (company) {
+                    setRevisionCompany(company);
+                  }
+                  setStudioSubTab('create');
+                  setEditMode('ai');
+                }}
+              />
+            </div>
+          ) : (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-12 text-center space-y-3">
+              <Target className="w-8 h-8 text-slate-400 dark:text-slate-500 mx-auto" />
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {copy.emptyTitle}
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                {copy.emptyDesc}
+              </p>
+              <button
+                type="button"
+                onClick={() => setStudioSubTab('create')}
+                className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500"
+              >
+                {copy.subTabs.create}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUB-TAB 3: Version History & Diff */}
+      {studioSubTab === 'history' && (
+        <div
+          id="documents-panel-history"
+          role="tabpanel"
+          aria-labelledby="documents-subtab-history"
+          className="space-y-6 no-print"
+        >
+          {activeDoc ? (
+            <>
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+                <CvVersionHistoryPanel
+                  uiLang={uiLang}
+                  versions={activeVersions}
+                  activeVersionId={activeVersionId}
+                  previewVersionId={previewVersionId}
+                  compareFromVersionId={diffFromVersionId || null}
+                  compareTargetVersionId={diffToVersionId || null}
+                  downloadingPdf={downloadingPdf}
+                  onPreviewVersion={(ver) => {
+                    handlePreviewVersion(ver);
+                    setStudioSubTab('create');
+                  }}
+                  onCompareVersion={(fromVer, toVer) => {
+                    handleCompareVersion(fromVer, toVer);
+                  }}
+                  onCompareWithCurrent={handleCompareWithCurrent}
+                  onCompareLatest={handleCompareLatest}
+                  onDownloadVersionPdf={(ver) =>
+                    void handleDownloadAtsPdf(activeDoc, ver)
+                  }
+                  onRestoreVersion={(ver) => {
+                    handleRestoreVersion(ver);
+                    setStudioSubTab('create');
+                  }}
+                />
+              </div>
+
+              {activeVersions.length > 1 && (
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+                  <CvVersionDiffViewer
+                    uiLang={uiLang}
+                    versions={activeVersions}
+                    fromVersionId={diffFromVersionId}
+                    toVersionId={diffToVersionId}
+                    onChangeFromVersionId={setDiffFromVersionId}
+                    onChangeToVersionId={setDiffToVersionId}
+                  />
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-12 text-center space-y-3">
+              <History className="w-8 h-8 text-slate-400 dark:text-slate-500 mx-auto" />
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {copy.emptyTitle}
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                {copy.emptyDesc}
+              </p>
+              <button
+                type="button"
+                onClick={() => setStudioSubTab('create')}
+                className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500"
+              >
+                {copy.subTabs.create}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUB-TAB 1: Create & Live Preview */}
+      {studioSubTab === 'create' && (
+      <div
+        id="documents-panel-create"
+        role="tabpanel"
+        aria-labelledby="documents-subtab-create"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start print:block"
+      >
         {/* Left Column: Generator & Saved List */}
         <div className="lg:col-span-4 space-y-5 no-print">
           <form
@@ -1109,7 +1341,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 </div>
               </div>
 
-              {/* PDF Design Template & ATS Match Bar */}
+              {/* PDF Design Template Bar */}
               <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 no-print">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1145,43 +1377,13 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 <button
                   id="cv-ats-match-toggle-btn"
                   type="button"
-                  aria-expanded={showAtsMatch}
-                  onClick={() => setShowAtsMatch((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
-                    showAtsMatch
-                      ? 'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200'
-                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
-                  }`}
+                  onClick={() => setStudioSubTab('ats')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
                 >
                   <Target className="w-3.5 h-3.5" />
                   <span>{copy.atsMatch.toggleBtn}</span>
                 </button>
               </div>
-
-              {showAtsMatch && (
-                <CvAtsMatchPanel
-                  uiLang={uiLang}
-                  documentContent={displayedContent}
-                  savedJobs={savedJobs}
-                  defaultCompany={
-                    displayedVersionObj?.targetCompany || activeDoc.targetCompany
-                  }
-                  initialCustomText={jobDescription}
-                  onTailorMissingKeywords={(missingKeywords, company) => {
-                    const kwList = missingKeywords.join(', ');
-                    const prompt =
-                      uiLang === 'az'
-                        ? `Yalnız real təcrübəmə əsaslanaraq bu açar sözləri uyğun yerlərdə əlavə et: ${kwList}`
-                        : `Опираясь строго на мой реальный опыт, органично интегрируй эти ключевые слова: ${kwList}`;
-                    setRevisionPrompt(prompt);
-                    if (company) {
-                      setRevisionCompany(company);
-                    }
-                    setEditMode('ai');
-                  }}
-                  onClose={() => setShowAtsMatch(false)}
-                />
-              )}
 
               {pdfError && (
                 <div className="px-6 py-2.5 bg-red-50 dark:bg-red-950/40 border-b border-red-200 dark:border-red-900 text-xs text-red-800 dark:text-red-300 flex flex-wrap items-center justify-between gap-2 no-print">
@@ -1368,29 +1570,6 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 />
               )}
 
-              {/* Version History Timeline */}
-              <CvVersionHistoryPanel
-                uiLang={uiLang}
-                versions={activeVersions}
-                activeVersionId={activeVersionId}
-                previewVersionId={previewVersionId}
-                compareFromVersionId={
-                  previewMode === 'diff' ? diffFromVersionId : null
-                }
-                compareTargetVersionId={
-                  previewMode === 'diff' ? diffToVersionId : null
-                }
-                downloadingPdf={downloadingPdf}
-                onPreviewVersion={handlePreviewVersion}
-                onCompareVersion={handleCompareVersion}
-                onCompareWithCurrent={handleCompareWithCurrent}
-                onCompareLatest={handleCompareLatest}
-                onDownloadVersionPdf={(ver) =>
-                  void handleDownloadAtsPdf(activeDoc, ver)
-                }
-                onRestoreVersion={handleRestoreVersion}
-              />
-
               <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-xs text-slate-500 dark:text-slate-400 no-print">
                 {copy.atsReadyNote}
               </div>
@@ -1408,6 +1587,16 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
           )}
         </div>
       </div>
+      )}
+
+      {/* Print-only fallback sheet when user prints while on ATS or History sub-tab */}
+      {studioSubTab !== 'create' && activeDoc && (
+        <AtsFormattedDocument
+          content={displayedContent}
+          template={pdfTemplate}
+          className="hidden print:block cv-print-sheet"
+        />
+      )}
     </div>
   );
 };

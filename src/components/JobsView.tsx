@@ -58,6 +58,7 @@ import { LocationOfferSalaryCard } from './LocationOfferSalaryCard.tsx';
 import { CareerHealthScoreCard } from './CareerHealthScoreCard.tsx';
 import { AddSavedJobModal } from './AddSavedJobModal.tsx';
 import { SavedJobsKanbanBoard } from './SavedJobsKanbanBoard.tsx';
+import { OfferComparatorCard } from './OfferComparatorCard.tsx';
 import {
   SalaryRangeFilterSlider,
   SALARY_BOUNDS,
@@ -66,7 +67,9 @@ import {
 } from './SalaryRangeFilterSlider.tsx';
 import type { DesktopNotificationPermission } from '../lib/followUpNotifications.ts';
 
-type JobsSubTab = 'pipeline' | 'alerts' | 'salary';
+type JobsSubTab = 'pipeline' | 'compare' | 'alerts' | 'salary';
+
+const SAVED_LAYOUT_STORAGE_KEY = 'nigar_jobs_saved_layout_v1';
 
 interface JobsViewProps {
   uiLang: UiLanguage;
@@ -248,7 +251,26 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [quickImportOpen, setQuickImportOpen] = useState(false);
   const [criteriaSavedNotice, setCriteriaSavedNotice] = useState(false);
   const [showPipelineAnalytics, setShowPipelineAnalytics] = useState(false);
-  const [savedViewLayout, setSavedViewLayout] = useState<'list' | 'board'>('list');
+  const [savedViewLayout, setSavedViewLayout] = useState<'list' | 'board'>(
+    () => {
+      try {
+        const stored = window.localStorage.getItem(SAVED_LAYOUT_STORAGE_KEY);
+        if (stored === 'board' || stored === 'list') return stored;
+      } catch {
+        // Ignore storage failures
+      }
+      return 'list';
+    }
+  );
+
+  const handleChangeSavedLayout = (next: 'list' | 'board') => {
+    setSavedViewLayout(next);
+    try {
+      window.localStorage.setItem(SAVED_LAYOUT_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage failures
+    }
+  };
   const [expandedDetailsByUrl, setExpandedDetailsByUrl] = useState<
     Record<string, boolean>
   >({});
@@ -648,6 +670,27 @@ export const JobsView: React.FC<JobsViewProps> = ({
           </button>
 
           <button
+            id="jobs-subtab-compare"
+            type="button"
+            role="tab"
+            aria-selected={jobsSubTab === 'compare'}
+            onClick={() => setJobsSubTab('compare')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+              jobsSubTab === 'compare'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.compare}</span>
+            {savedJobs.length >= 2 && (
+              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                {Math.min(4, savedJobs.length)}
+              </span>
+            )}
+          </button>
+
+          <button
             id="jobs-subtab-alerts"
             type="button"
             role="tab"
@@ -809,7 +852,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
                   type="button"
                   onClick={() => {
                     setViewMode('saved');
-                    setSavedViewLayout('list');
+                    handleChangeSavedLayout('list');
                   }}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                     viewMode === 'saved' && savedViewLayout === 'list'
@@ -825,7 +868,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
                   type="button"
                   onClick={() => {
                     setViewMode('saved');
-                    setSavedViewLayout('board');
+                    handleChangeSavedLayout('board');
                   }}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                     viewMode === 'saved' && savedViewLayout === 'board'
@@ -1456,6 +1499,24 @@ export const JobsView: React.FC<JobsViewProps> = ({
             onRemoveScheduledEvent={onRemoveScheduledEvent}
             quickTriggerJob={calendarTriggerJob}
             quickTriggerVersion={calendarTriggerVersion}
+          />
+        </div>
+      )}
+
+      {/* SUB-TAB 2: Side-by-Side Offer Comparator */}
+      {jobsSubTab === 'compare' && (
+        <div role="tabpanel" aria-labelledby="jobs-subtab-compare" className="space-y-6">
+          <OfferComparatorCard
+            uiLang={uiLang}
+            profile={profile}
+            savedJobs={savedJobs}
+            defaultCurrency={salaryCurrency}
+            onPrepInterviewForJob={onPrepInterviewForJob}
+            onNegotiateSalaryForJob={onNegotiateSalaryForJob}
+            onGoToPipeline={() => {
+              setJobsSubTab('pipeline');
+              setViewMode('saved');
+            }}
           />
         </div>
       )}
