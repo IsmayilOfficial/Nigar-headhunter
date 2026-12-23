@@ -112,6 +112,8 @@ export async function requireFirebaseAuth(
       error:
         lang === 'ru'
           ? 'Требуется вход через Google для доступа к API (401).'
+          : lang === 'en'
+          ? 'Google sign-in is required to access the API (401).'
           : 'API xidmətlərindən istifadə etmək üçün Google hesabınızla daxil olun (401).',
     });
     return;
@@ -130,6 +132,8 @@ export async function requireFirebaseAuth(
       error:
         lang === 'ru'
           ? 'Сессия истекла или токен недействителен. Войдите через Google заново (401).'
+          : lang === 'en'
+          ? 'Your session has expired or the token is invalid. Please sign in with Google again (401).'
           : 'Sessiya müddəti bitib və ya token etibarsızdır. Yenidən Google ilə daxil olun (401).',
     });
   }
@@ -203,6 +207,8 @@ export function corsErrorHandler(
       error:
         lang === 'ru'
           ? 'Доступ с данного домена запрещён политикой CORS.'
+          : lang === 'en'
+          ? 'Access from this origin is blocked by CORS policy.'
           : 'Bu domendən sorğu göndərmək CORS siyasəti ilə məhdudlaşdırılıb.',
     });
     return;
@@ -277,6 +283,8 @@ export const generalApiLimiter = rateLimit({
       error:
         lang === 'ru'
           ? `Слишком много запросов (лимит 30/мин). Повторите попытку через ${retryAfterSec} сек.`
+          : lang === 'en'
+          ? `Too many requests (limit 30/min). Please try again in ${retryAfterSec}s.`
           : `Çox sayda sorğu göndərildi (limit 30/dəq). Zəhmət olmasa ${retryAfterSec} saniyə sonra yenidən cəhd edin.`,
     });
   },
@@ -299,6 +307,8 @@ export const searchGroundedLimiter = rateLimit({
       error:
         lang === 'ru'
           ? `Превышен лимит поисковых запросов (10/мин). Повторите через ${retryAfterSec} сек.`
+          : lang === 'en'
+          ? `Search-grounded request rate limit reached (10/min). Please retry in ${retryAfterSec}s.`
           : `Veb-axtarış əsaslı sorğu limiti dolub (10/dəq). Zəhmət olmasa ${retryAfterSec} saniyə sonra cəhd edin.`,
     });
   },
@@ -410,6 +420,8 @@ export function requireDailyGeminiBudget(
         error:
           lang === 'ru'
             ? `Дневной лимит AI-запросов (${DAILY_GEMINI_BUDGET_PER_USER}/день) исчерпан. Повторите завтра.`
+            : lang === 'en'
+            ? `Daily AI request budget (${DAILY_GEMINI_BUDGET_PER_USER}/day) reached. Please try again tomorrow.`
             : `Gündəlik AI sorğu büdcəsi (${DAILY_GEMINI_BUDGET_PER_USER}/gün) dolub. Sabah yenidən cəhd edin.`,
       });
       return;

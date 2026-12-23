@@ -7,6 +7,7 @@ import {
   Award,
   Mail,
   Compass,
+  Command,
   Download,
   LogOut,
   Menu,
@@ -25,6 +26,7 @@ import type {
   FollowUpRecord,
   GeneratedDocument,
   JobListing,
+  SavedJobActivityEntry,
   SavedJobApplicationStatus,
   ThemeMode,
   UiLanguage,
@@ -94,6 +96,7 @@ import { JobsView } from './components/JobsView.tsx';
 import { InterviewPrepView } from './components/InterviewPrepView.tsx';
 import { OutreachView } from './components/OutreachView.tsx';
 import { InsightsView } from './components/InsightsView.tsx';
+import { CommandPaletteModal } from './components/CommandPaletteModal.tsx';
 
 export default function App() {
   const [uiLang, setUiLang] = useState<UiLanguage>(() => loadLanguage());
@@ -123,6 +126,9 @@ export default function App() {
     initialSubTab?: 'prep' | 'negotiation' | 'calendar';
     jobId?: string;
   }>({});
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [initialDrawerJobUrl, setInitialDrawerJobUrl] = useState<string | null>(null);
+  const [focusWeeklyReportVersion, setFocusWeeklyReportVersion] = useState(0);
 
   // Firebase / Gmail Auth state (access token cached in memory only)
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
@@ -231,6 +237,17 @@ export default function App() {
   }, []);
 
   useEffect(() => subscribeActivityStreak(setStreakState), []);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
 
   const streakSummary = useMemo(
     () => getStreakSummary(streakState, new Date(clockTick)),
@@ -740,7 +757,9 @@ export default function App() {
         text:
           uiLang === 'az'
             ? `Xəta baş verdi: ${err instanceof Error ? err.message : 'Naməlum xəta'}`
-            : `Произошла ошибка: ${err instanceof Error ? err.message : 'Неизвестная ошибка'}`,
+            : uiLang === 'ru'
+              ? `Произошла ошибка: ${err instanceof Error ? err.message : 'Неизвестная ошибка'}`
+              : `An error occurred: ${err instanceof Error ? err.message : 'Unknown error'}`,
         timestamp: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -843,9 +862,56 @@ export default function App() {
     }
   };
 
+  const appendJobActivity = (
+    job: JobListing,
+    entry: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>,
+    timestamp: string = new Date().toISOString()
+  ): SavedJobActivityEntry[] => {
+    const newEntry: SavedJobActivityEntry = {
+      id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp,
+      ...entry,
+    };
+    return [newEntry, ...(job.activityLog || [])].slice(0, 100);
+  };
+
+  const handleAddSavedJobActivity = (
+    sourceUrl: string,
+    entry: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>
+  ) => {
+    recordDailyActivity('job');
+    const nowIso = new Date().toISOString();
+    setWorkspace((prev) => ({
+      ...prev,
+      savedJobs: prev.savedJobs.map((j) =>
+        j.sourceUrl === sourceUrl
+          ? {
+              ...j,
+              activityLog: appendJobActivity(j, entry, nowIso),
+            }
+          : j
+      ),
+    }));
+  };
+
+  const handleRemoveSavedJobActivity = (sourceUrl: string, entryId: string) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      savedJobs: prev.savedJobs.map((j) =>
+        j.sourceUrl === sourceUrl
+          ? {
+              ...j,
+              activityLog: (j.activityLog || []).filter((e) => e.id !== entryId),
+            }
+          : j
+      ),
+    }));
+  };
+
   const handleToggleSaveJob = (job: JobListing) => {
     recordDailyActivity('job');
     const nowIso = new Date().toISOString();
+    const drawerLabels = UI_COPY[uiLang].jobs.activityDrawer.kindLabels;
     setWorkspace((prev) => {
       const exists = prev.savedJobs.some((s) => s.sourceUrl === job.sourceUrl);
       return {
@@ -859,6 +925,18 @@ export default function App() {
                 applicationStatus: job.applicationStatus || 'saved',
                 savedAt: job.savedAt || nowIso,
                 statusUpdatedAt: job.statusUpdatedAt || nowIso,
+                activityLog:
+                  job.activityLog && job.activityLog.length > 0
+                    ? job.activityLog
+                    : appendJobActivity(
+                        job,
+                        {
+                          kind: 'saved',
+                          summary: drawerLabels.saved,
+                          status: job.applicationStatus || 'saved',
+                        },
+                        nowIso
+                      ),
               },
               ...prev.savedJobs,
             ],
@@ -872,18 +950,33 @@ export default function App() {
   ) => {
     recordDailyActivity('job');
     const nowIso = new Date().toISOString();
+    const stageLabels = UI_COPY[uiLang].jobs.statusFilter;
+    const statusLabel = stageLabels[status];
     setWorkspace((prev) => ({
       ...prev,
-      savedJobs: prev.savedJobs.map((j) =>
-        j.sourceUrl === sourceUrl
-          ? {
-              ...j,
-              applicationStatus: status,
-              savedAt: j.savedAt || nowIso,
-              statusUpdatedAt: nowIso,
-            }
-          : j
-      ),
+      savedJobs: prev.savedJobs.map((j) => {
+        if (j.sourceUrl !== sourceUrl) return j;
+        const prevStatus = j.applicationStatus || 'saved';
+        const activityLog =
+          prevStatus !== status
+            ? appendJobActivity(
+                j,
+                {
+                  kind: 'status_change',
+                  summary: `${stageLabels[prevStatus]} → ${statusLabel}`,
+                  status,
+                },
+                nowIso
+              )
+            : j.activityLog;
+        return {
+          ...j,
+          applicationStatus: status,
+          savedAt: j.savedAt || nowIso,
+          statusUpdatedAt: nowIso,
+          activityLog,
+        };
+      }),
     }));
   };
 
@@ -897,23 +990,69 @@ export default function App() {
     >
   ) => {
     recordDailyActivity('job');
+    const nowIso = new Date().toISOString();
+    const drawerLabels = UI_COPY[uiLang].jobs.activityDrawer.kindLabels;
     setWorkspace((prev) => ({
       ...prev,
-      savedJobs: prev.savedJobs.map((j) =>
-        j.sourceUrl === sourceUrl ? { ...j, ...patch } : j
-      ),
+      savedJobs: prev.savedJobs.map((j) => {
+        if (j.sourceUrl !== sourceUrl) return j;
+        let nextLog = j.activityLog;
+        if (
+          patch.notes !== undefined &&
+          patch.notes.trim() &&
+          patch.notes.trim() !== (j.notes || '').trim()
+        ) {
+          nextLog = appendJobActivity(
+            { ...j, activityLog: nextLog },
+            {
+              kind: 'note_updated',
+              summary: drawerLabels.note_updated,
+              detail: patch.notes.trim().slice(0, 240),
+            },
+            nowIso
+          );
+        }
+        if (
+          patch.linkedVersionLabel !== undefined &&
+          patch.linkedVersionLabel !== j.linkedVersionLabel &&
+          patch.linkedVersionLabel
+        ) {
+          nextLog = appendJobActivity(
+            { ...j, activityLog: nextLog },
+            {
+              kind: 'cv_linked',
+              summary: `${drawerLabels.cv_linked}: ${patch.linkedVersionLabel}`,
+            },
+            nowIso
+          );
+        }
+        return { ...j, ...patch, activityLog: nextLog };
+      }),
     }));
   };
 
   const handleAddSavedJob = (job: JobListing) => {
     recordDailyActivity('job');
     const nowIso = new Date().toISOString();
+    const drawerLabels = UI_COPY[uiLang].jobs.activityDrawer.kindLabels;
     const enriched: JobListing = {
       ...job,
       saved: true,
       applicationStatus: job.applicationStatus || 'saved',
       savedAt: job.savedAt || nowIso,
       statusUpdatedAt: job.statusUpdatedAt || nowIso,
+      activityLog:
+        job.activityLog && job.activityLog.length > 0
+          ? job.activityLog
+          : appendJobActivity(
+              job,
+              {
+                kind: 'saved',
+                summary: drawerLabels.saved,
+                status: job.applicationStatus || 'saved',
+              },
+              nowIso
+            ),
     };
     setWorkspace((prev) => {
       const existingIndex = prev.savedJobs.findIndex(
@@ -931,8 +1070,28 @@ export default function App() {
     });
   };
 
+  const logJobWorkflowAction = (sourceUrl: string, label: string) => {
+    const nowIso = new Date().toISOString();
+    setWorkspace((prev) => ({
+      ...prev,
+      savedJobs: prev.savedJobs.map((j) =>
+        j.sourceUrl === sourceUrl
+          ? {
+              ...j,
+              activityLog: appendJobActivity(
+                j,
+                { kind: 'action', summary: label },
+                nowIso
+              ),
+            }
+          : j
+      ),
+    }));
+  };
+
   const handleTailorCvForJob = (job: JobListing) => {
     recordDailyActivity('job');
+    logJobWorkflowAction(job.sourceUrl, UI_COPY[uiLang].jobs.tailorCv);
     setDocPrefill({
       role: job.title,
       company: job.company,
@@ -944,6 +1103,7 @@ export default function App() {
 
   const handleAtsMatchForJob = (job: JobListing) => {
     recordDailyActivity('job');
+    logJobWorkflowAction(job.sourceUrl, UI_COPY[uiLang].jobs.kanban.atsMatchBtn);
     setDocPrefill({
       role: job.title,
       company: job.company,
@@ -955,6 +1115,7 @@ export default function App() {
 
   const handlePrepInterviewForJob = (job: JobListing) => {
     recordDailyActivity('job');
+    logJobWorkflowAction(job.sourceUrl, UI_COPY[uiLang].jobs.prepInterview);
     setInterviewPrefill({
       role: job.title,
       industry: workspace.profile.industry || '',
@@ -965,6 +1126,10 @@ export default function App() {
 
   const handleNegotiateSalaryForJob = (job: JobListing) => {
     recordDailyActivity('job');
+    logJobWorkflowAction(
+      job.sourceUrl,
+      UI_COPY[uiLang].jobs.kanban.negotiateSalaryBtn
+    );
     setInterviewPrefill({
       industry: workspace.profile.industry || '',
       initialSubTab: 'negotiation',
@@ -975,6 +1140,7 @@ export default function App() {
 
   const handleDraftEmailForJob = (job: JobListing) => {
     recordDailyActivity('outreach');
+    logJobWorkflowAction(job.sourceUrl, UI_COPY[uiLang].jobs.draftEmail);
     const draft: EmailDraft = {
       id: `draft_${Date.now()}`,
       to: '',
@@ -982,7 +1148,9 @@ export default function App() {
       body:
         uiLang === 'az'
           ? `Hörmətli ${job.company} komandası,\n\n${job.title} vakansiyası ilə bağlı müraciət etmək istəyirəm. ${job.whyItFits}\n\nCV-mi nəzərdən keçirməyinizi xahiş edirəm.\n\nHörmətlə,\n${workspace.profile.fullName || ''}`
-          : `Здравствуйте, команда ${job.company},\n\nОткликаюсь на позицию ${job.title}. ${job.whyItFits}\n\nБуду рад(а) обсудить мой опыт на собеседовании.\n\nС уважением,\n${workspace.profile.fullName || ''}`,
+          : uiLang === 'ru'
+            ? `Здравствуйте, команда ${job.company},\n\nОткликаюсь на позицию ${job.title}. ${job.whyItFits}\n\nБуду рад(а) обсудить мой опыт на собеседовании.\n\nС уважением,\n${workspace.profile.fullName || ''}`
+            : `Dear ${job.company} hiring team,\n\nI am writing to apply for the ${job.title} position. ${job.whyItFits}\n\nPlease find my CV attached for your consideration.\n\nBest regards,\n${workspace.profile.fullName || ''}`,
       company: job.company,
       role: job.title,
       status: 'pending_confirmation',
@@ -1002,7 +1170,9 @@ export default function App() {
       body:
         uiLang === 'az'
           ? `Hörmətli işə qəbul komandası,\n\n${new Date(record.appliedAt).toLocaleDateString()} tarixində ${record.company} şirkətindəki ${record.role} vəzifəsi üzrə göndərdiyim müraciətlə bağlı qısa olaraq maraqlanmaq istəyirdim. Vakansiya üzrə əlavə məlumat tələb olunarsa, məmnuniyyətlə təqdim edərəm.\n\nHörmətlə,\n${workspace.profile.fullName || ''}`
-          : `Здравствуйте,\n\nХотелось бы вежливо уточнить статус моего отклика на позицию ${record.role} в компании ${record.company}, отправленного ${new Date(record.appliedAt).toLocaleDateString()}. Буду рад(а) предоставить любую дополнительную информацию.\n\nС уважением,\n${workspace.profile.fullName || ''}`,
+          : uiLang === 'ru'
+            ? `Здравствуйте,\n\nХотелось бы вежливо уточнить статус моего отклика на позицию ${record.role} в компании ${record.company}, отправленного ${new Date(record.appliedAt).toLocaleDateString()}. Буду рад(а) предоставить любую дополнительную информацию.\n\nС уважением,\n${workspace.profile.fullName || ''}`
+            : `Hello,\n\nI wanted to kindly follow up on my application for the ${record.role} role at ${record.company}, submitted on ${new Date(record.appliedAt).toLocaleDateString()}. Please let me know if any additional details would be helpful.\n\nBest regards,\n${workspace.profile.fullName || ''}`,
       company: record.company,
       role: record.role,
       isFollowUp: true,
@@ -1114,11 +1284,19 @@ export default function App() {
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 space-y-1">
           <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
             {workspace.profile.fullName ||
-              (uiLang === 'az' ? 'Yeni Namizəd' : 'Новый кандидат')}
+              (uiLang === 'az'
+                ? 'Yeni Namizəd'
+                : uiLang === 'ru'
+                  ? 'Новый кандидат'
+                  : 'New Candidate')}
           </div>
           <div className="truncate text-slate-500 dark:text-slate-400">
             {workspace.profile.targetRole ||
-              (uiLang === 'az' ? 'Hədəf seçilməyib' : 'Роль не задана')}
+              (uiLang === 'az'
+                ? 'Hədəf seçilməyib'
+                : uiLang === 'ru'
+                  ? 'Роль не задана'
+                  : 'No target role set')}
           </div>
           <div className="font-mono tabular-nums text-slate-500 dark:text-slate-400 pt-1">
             {workspace.documents.length} CV/Letter · {workspace.savedJobs.length}{' '}
@@ -1216,19 +1394,19 @@ export default function App() {
       {/* Main Content Shell */}
       <div className="flex-1 md:pl-64 print:pl-0 flex flex-col min-w-0">
         {/* Top Bar (3 clean zones per SaaS Dashboard contract) */}
-        <header className="h-16 bg-white border-b border-slate-200 dark:bg-slate-900 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-20 no-print">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-16 bg-white border-b border-slate-200 dark:bg-slate-900 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20 no-print">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+              className="md:hidden p-1.5 -ml-1 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 shrink-0"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="text-sm font-medium text-slate-500 dark:text-slate-400 truncate">
-              <span>{copy.brandTitle}</span>
-              <span className="mx-2" aria-hidden="true">
+            <div className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate min-w-0">
+              <span className="hidden sm:inline">{copy.brandTitle}</span>
+              <span className="hidden sm:inline mx-2" aria-hidden="true">
                 /
               </span>
               <span className="text-slate-900 dark:text-slate-100 font-semibold">
@@ -1237,7 +1415,23 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {/* Quick AI Command Palette Trigger */}
+            <button
+              id="command-palette-trigger"
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              aria-label={copy.commandPalette.triggerAria}
+              title={copy.commandPalette.triggerAria}
+              className="inline-flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <Command className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              <span className="hidden sm:inline">{copy.commandPalette.triggerLabel}</span>
+              <span className="hidden md:inline font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                ⌘K
+              </span>
+            </button>
+
             {/* Dark / Light Theme Toggle */}
             <button
               id="theme-toggle-button"
@@ -1254,7 +1448,7 @@ export default function App() {
                   ? copy.topbar.switchToLight
                   : copy.topbar.switchToDark
               }
-              className="p-2 rounded-md border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 shrink-0"
+              className="p-1.5 sm:p-2 rounded-md border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 shrink-0"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" />
@@ -1263,7 +1457,7 @@ export default function App() {
               )}
             </button>
 
-            {/* Bilingual Switcher AZ | RU */}
+            {/* Language Switcher AZ | RU | EN */}
             <div
               className="flex items-center p-0.5 bg-slate-100 border border-slate-200 dark:bg-slate-800 dark:border-slate-700 rounded-md"
               role="group"
@@ -1272,7 +1466,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleLanguageChange('az')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors ${
+                className={`px-1.5 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded transition-colors ${
                   uiLang === 'az'
                     ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -1283,7 +1477,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleLanguageChange('ru')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors ${
+                className={`px-1.5 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded transition-colors ${
                   uiLang === 'ru'
                     ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -1294,7 +1488,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleLanguageChange('en')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors ${
+                className={`px-1.5 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded transition-colors ${
                   uiLang === 'en'
                     ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -1539,6 +1733,10 @@ export default function App() {
               monitorStatusMessage={monitorStatusMessage}
               monitorStatusKind={monitorStatusKind}
               onCheckJobMatchesNow={() => runJobMatchCheck('manual')}
+              onAddSavedJobActivity={handleAddSavedJobActivity}
+              onRemoveSavedJobActivity={handleRemoveSavedJobActivity}
+              initialDrawerJobUrl={initialDrawerJobUrl}
+              onClearInitialDrawerJob={() => setInitialDrawerJobUrl(null)}
             />
           )}
 
@@ -1647,6 +1845,7 @@ export default function App() {
                 }));
               }}
               onNavigate={setActiveTab}
+              focusWeeklyReportVersion={focusWeeklyReportVersion}
             />
           )}
         </main>
@@ -1668,6 +1867,72 @@ export default function App() {
         deleting={deletingUserData}
         onCancel={() => setDeleteDataModalOpen(false)}
         onConfirm={handleConfirmDeleteUserData}
+      />
+
+      {/* Quick AI Command Palette (Cmd+K / Ctrl+K) */}
+      <CommandPaletteModal
+        open={commandPaletteOpen}
+        uiLang={uiLang}
+        theme={theme}
+        savedJobs={workspace.savedJobs}
+        onClose={() => setCommandPaletteOpen(false)}
+        onNavigate={setActiveTab}
+        onToggleTheme={handleToggleTheme}
+        onChangeLanguage={handleLanguageChange}
+        onTriggerDraftEmail={(job) => {
+          if (job) {
+            handleDraftEmailForJob(job);
+          } else {
+            setActiveTab('outreach');
+          }
+        }}
+        onTriggerAtsMatch={(job) => {
+          if (job) {
+            handleAtsMatchForJob(job);
+          } else {
+            setDocPrefill({ initialSubTab: 'ats' });
+            setActiveTab('documents');
+          }
+        }}
+        onTriggerTailorCv={(job) => {
+          if (job) {
+            handleTailorCvForJob(job);
+          } else {
+            setDocPrefill({ initialSubTab: 'create' });
+            setActiveTab('documents');
+          }
+        }}
+        onTriggerInterviewPrep={(job) => {
+          if (job) {
+            handlePrepInterviewForJob(job);
+          } else {
+            setInterviewPrefill({
+              role: workspace.profile.targetRole || '',
+              industry: workspace.profile.industry || '',
+              initialSubTab: 'prep',
+            });
+            setActiveTab('interview');
+          }
+        }}
+        onTriggerNegotiateSalary={(job) => {
+          if (job) {
+            handleNegotiateSalaryForJob(job);
+          } else {
+            setInterviewPrefill({
+              industry: workspace.profile.industry || '',
+              initialSubTab: 'negotiation',
+            });
+            setActiveTab('interview');
+          }
+        }}
+        onOpenWeeklyReport={() => {
+          setActiveTab('insights');
+          setFocusWeeklyReportVersion((v) => v + 1);
+        }}
+        onOpenJobTimeline={(job) => {
+          setInitialDrawerJobUrl(job.sourceUrl);
+          setActiveTab('jobs');
+        }}
       />
     </div>
   );

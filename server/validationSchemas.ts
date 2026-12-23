@@ -122,6 +122,37 @@ const JobListingSchema = z
     linkedDocId: z.string().max(200).optional(),
     linkedVersionId: z.string().max(200).optional(),
     linkedVersionLabel: z.string().max(240).optional(),
+    activityLog: z
+      .array(
+        z
+          .object({
+            id: z.string().max(120),
+            timestamp: z.string().max(64),
+            kind: z.enum([
+              'saved',
+              'status_change',
+              'note_updated',
+              'cv_linked',
+              'action',
+              'custom',
+            ]),
+            summary: z.string().max(400),
+            detail: z.string().max(2000).optional(),
+            status: z
+              .enum([
+                'saved',
+                'applied',
+                'interviewing',
+                'offer',
+                'rejected',
+                'withdrawn',
+              ])
+              .optional(),
+          })
+          .strict()
+      )
+      .max(100)
+      .optional(),
   })
   .strict();
 
@@ -623,9 +654,13 @@ export function validateBody<T>(schema: z.ZodType<T>) {
       const detail = isUnknownKey
         ? lang === 'ru'
           ? `Запрос содержит недопустимые поля: ${firstIssue.keys.join(', ')}.`
+          : lang === 'en'
+          ? `Request contains unsupported fields: ${firstIssue.keys.join(', ')}.`
           : `Sorğuda icazə verilməyən sahələr var: ${firstIssue.keys.join(', ')}.`
         : lang === 'ru'
         ? `Некорректные данные запроса${pathHint}: ${firstIssue?.message || 'проверьте поля'}`
+        : lang === 'en'
+        ? `Invalid request data${pathHint}: ${firstIssue?.message || 'please check the fields'}`
         : `Sorğu məlumatları yanlışdır${pathHint}: ${firstIssue?.message || 'sahələri yoxlayın'}`;
 
       res.status(400).json({

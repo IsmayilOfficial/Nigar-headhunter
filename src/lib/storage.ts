@@ -529,6 +529,18 @@ function normalizeBackupJob(raw: unknown, idx: number): JobListing | null {
       typeof raw.linkedVersionLabel === 'string' && raw.linkedVersionLabel.trim()
         ? raw.linkedVersionLabel.trim().slice(0, 240)
         : undefined,
+    activityLog: Array.isArray(raw.activityLog)
+      ? raw.activityLog
+          .filter(
+            (entry): entry is NonNullable<JobListing['activityLog']>[number] =>
+              isPlainRecord(entry) &&
+              typeof entry.id === 'string' &&
+              typeof entry.timestamp === 'string' &&
+              typeof entry.kind === 'string' &&
+              typeof entry.summary === 'string'
+          )
+          .slice(0, 100)
+      : undefined,
   };
 }
 

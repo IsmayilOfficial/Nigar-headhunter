@@ -163,6 +163,8 @@ app.use(
         error:
           lang === 'ru'
             ? 'Размер запроса превышает допустимый лимит (1 МБ).'
+            : lang === 'en'
+            ? 'Request payload exceeds the 1 MB limit.'
             : 'Sorğunun ölçüsü icazə verilən 1 MB limitini aşır.',
       });
       return;
@@ -173,6 +175,8 @@ app.use(
         error:
           lang === 'ru'
             ? 'Некорректный JSON в теле запроса.'
+            : lang === 'en'
+            ? 'Malformed JSON in request body.'
             : 'Sorğu gövdəsində yanlış JSON formatı var.',
       });
       return;
@@ -195,22 +199,30 @@ function formatGeminiError(err: unknown, uiLang: UiLanguage = 'az'): string {
   if (err instanceof DailyBudgetExceededError) {
     return uiLang === 'ru'
       ? 'Дневной лимит AI-запросов исчерпан. Повторите завтра.'
+      : uiLang === 'en'
+      ? 'Daily AI request limit reached. Please try again tomorrow.'
       : 'Gündəlik AI sorğu büdcəsi dolub. Sabah yenidən cəhd edin.';
   }
   const status = getErrorStatus(err);
   if (status === 429) {
     return uiLang === 'ru'
       ? 'Превышена квота или лимит запросов Gemini API (429). Подождите немного и повторите попытку или подключите API-ключ с биллингом в Settings > Secrets.'
+      : uiLang === 'en'
+      ? 'Gemini API rate limit or quota reached (429). Please wait a moment and try again or configure a billed API key in Settings > Secrets.'
       : 'Gemini API sorğu limiti və ya kvotası dolub (429). Bir az gözləyib yenidən cəhd edin və ya Settings > Secrets bölməsində ödənişli API açarı seçin.';
   }
   if (status === 503) {
     return uiLang === 'ru'
       ? 'Серверы модели временно перегружены (503). Пожалуйста, повторите запрос через несколько секунд.'
+      : uiLang === 'en'
+      ? 'Model servers are temporarily overloaded (503). Please try again in a few seconds.'
       : 'Model serverlərində müvəqqəti yüksək yüklənmə var (503). Zəhmət olmasa bir neçə saniyə sonra yenidən cəhd edin.';
   }
   if (status === 403 || status === 400) {
     return uiLang === 'ru'
       ? 'Ошибка ключа Gemini API. Проверьте выбранный ключ в панели Settings > Secrets.'
+      : uiLang === 'en'
+      ? 'Gemini API key error. Please check your selected key in Settings > Secrets.'
       : 'Gemini API açarı ilə bağlı xəta baş verdi. Settings > Secrets bölməsində açarı yoxlayın.';
   }
   return redactSensitiveText(
@@ -494,7 +506,9 @@ async function runRealJobSearch(
       summaryNote:
         uiLang === 'az'
           ? 'Hazırda canlı vakansiya mənbələrinə qoşulmaq mümkün olmadı. Zəhmət olmasa bir az sonra yenidən cəhd edin.'
-          : 'Сейчас не удалось получить список вакансий от внешних площадок. Попробуйте ещё раз чуть позже.',
+          : uiLang === 'ru'
+          ? 'Сейчас не удалось получить список вакансий от внешних площадок. Попробуйте ещё раз чуть позже.'
+          : 'Could not reach live job sources right now. Please try again in a moment.',
     };
   }
 
@@ -556,7 +570,7 @@ STRICT RULES:
 - You MUST copy "sourceUrl" EXACTLY from the provided list. NEVER modify or invent a URL.
 ${salaryRuleLine}
 - If none of the fetched vacancies are relevant to "${query}" or meet the salary expectation, return "selectedJobs": [] and explain honestly in "summaryNote".
-- Write "summaryNote", "whyItFits", "missingGaps", and "scamWarning" in ${uiLang === 'az' ? 'Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : 'Russian'}.
+- Write "summaryNote", "whyItFits", "missingGaps", and "scamWarning" in ${uiLang === 'az' ? 'Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : uiLang === 'ru' ? 'Russian' : 'natural professional English'}.
 - Screen for scam indicators (vague company, unrealistic claims, suspicious phrasing).
 
 REAL LIVE VACANCIES POOL:
@@ -663,7 +677,7 @@ Classify the email into one of:
 - spam_or_scam
 
 Check carefully for scam red flags (upfront fee, passport/bank card requests, suspicious Telegram-only contact, unrealistic salary, vague company).
-Write summary and nextAction in ${uiLang === 'az' ? 'Azerbaijani' : 'Russian'}.
+Write summary and nextAction in ${uiLang === 'az' ? 'Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : uiLang === 'ru' ? 'Russian' : 'natural professional English'}.
 Write draftReplySubject and draftReplyBody in the SAME language as the incoming email (Azerbaijani, Russian, or English), 100% professional.
 `.trim();
 
@@ -1004,6 +1018,8 @@ async function importProfileFromLinkedInUrl(
         error:
           uiLang === 'ru'
             ? 'Укажите ссылку на личный профиль LinkedIn в формате https://www.linkedin.com/in/username.'
+            : uiLang === 'en'
+            ? 'Please provide a personal LinkedIn profile URL formatted as https://www.linkedin.com/in/username.'
             : 'Zəhmət olmasa şəxsi LinkedIn profil linkini https://www.linkedin.com/in/username formatında daxil edin.',
       };
     }
@@ -1012,6 +1028,8 @@ async function importProfileFromLinkedInUrl(
       error:
         uiLang === 'ru'
           ? 'Некорректная ссылка. Разрешены только публичные URL профиля linkedin.com/in/...'
+          : uiLang === 'en'
+          ? 'Invalid URL format. Only public linkedin.com/in/... profile URLs are supported.'
           : 'Yanlış URL formatı. Yalnız rəsmi linkedin.com/in/... profil linkləri qəbul olunur.',
     };
   }
@@ -1147,6 +1165,8 @@ STRICT RULES:
       error:
         uiLang === 'ru'
           ? 'LinkedIn ограничил автоматический доступ к этому профилю (защита от ботов / Authwall). Откройте ваш профиль в LinkedIn → «Ещё (More)» → «Сохранить в PDF» и вставьте текст в импорт резюме ниже — Нигар разберёт его за секунду.'
+          : uiLang === 'en'
+          ? 'LinkedIn restricted automated access to this profile (Authwall / bot check). Open your LinkedIn profile -> More -> Save to PDF and paste the text into the CV importer below — NIGAR will extract every field automatically.'
           : 'LinkedIn bu profilə avtomatik girişi məhdudlaşdırıb (Authwall / 999 qoruması). LinkedIn profilinizdə «More → Save to PDF» edib mətni aşağıdakı CV hissəsinə yapışdırın — Nigar bütün sahələri avtomatik dolduracaq.',
     };
   }
@@ -1751,7 +1771,9 @@ app.post(
       finalReply =
         uiLang === 'az'
           ? 'Əməliyyat tamamlandı. Növbəti addımı seçin.'
-          : 'Действие выполнено. Выберите следующий шаг.';
+          : uiLang === 'ru'
+          ? 'Действие выполнено. Выберите следующий шаг.'
+          : 'Action completed. Choose your next step.';
     }
 
     res.json({
@@ -2007,6 +2029,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Добавьте хотя бы один навык или целевую должность для анализа тепловой карты.'
+            : lang === 'en'
+            ? 'Add at least one skill or target role to build your market heatmap.'
             : 'İstilik xəritəsini qurmaq üçün ən azı bir bacarıq və ya hədəf vəzifə daxil edin.',
       });
       return;
@@ -2026,6 +2050,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Сейчас не удалось загрузить активные вакансии для тепловой карты. Попробуйте позже.'
+            : lang === 'en'
+            ? 'Could not load active vacancies for the skill heatmap right now. Please try again shortly.'
             : 'Hazırda istilik xəritəsi üçün canlı vakansiya mənbələrinə qoşulmaq mümkün olmadı. Bir az sonra yenidən cəhd edin.',
       });
       return;
@@ -2070,7 +2096,7 @@ Prior Roles: ${expRoles.join(', ') || 'Not specified'}
 
 Instructions:
 1. Identify 5 distinct, concise "industries" (rows) and 5 distinct, concise "roles" (columns) where the candidate's skillset intersects with real market job postings (include "${cleanRole}" or the closest real role family if relevant, and prioritize industries visible in the live pool plus ${cleanLocation} market demand).
-2. Write industry names, role names, "topOpportunity", and "summary" in ${lang === 'az' ? 'Azerbaijani (proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : 'Russian'}.
+2. Write industry names, role names, "topOpportunity", and "summary" in ${lang === 'az' ? 'Azerbaijani (proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : lang === 'ru' ? 'Russian' : 'natural professional English'}.
 3. For every (industry, role) pair (25 cells total):
    - "postingCount": realistic integer count of matching postings (>= 0) reflecting how strongly that intersection appears in the live pool + regional market.
    - "densityScore": integer 0–100 reflecting relative posting density & skill-match concentration (0 = no match, 100 = highest concentration).
@@ -2145,6 +2171,8 @@ ${JSON.stringify(prioritizedPool, null, 2)}
         error:
           lang === 'ru'
             ? 'Не удалось построить матрицу отраслей и ролей. Повторите попытку.'
+            : lang === 'en'
+            ? 'Could not build the industry-by-role heatmap matrix. Please try again.'
             : 'Sahə və rol matrisini qurmaq mümkün olmadı. Yenidən cəhd edin.',
       });
       return;
@@ -2249,6 +2277,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Укажите целевую должность (Target Role) в профиле, чтобы получить карьерный совет.'
+            : lang === 'en'
+            ? 'Enter your Target Role in your profile first to get tailored career advice.'
             : 'Karyera məsləhəti almaq üçün profilinizdə Hədəf vəzifəni daxil edin.',
       });
       return;
@@ -2283,6 +2313,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Добавьте текст резюме, опыт работы или навыки в профиль, чтобы AI мог определить пробелы.'
+            : lang === 'en'
+            ? 'Add resume text, experience, or skills to your profile so we can identify concrete skill gaps.'
             : 'Boşluqları təhlil etmək üçün profilə CV mətni, iş təcrübəsi və ya bacarıqlar əlavə edin.',
       });
       return;
@@ -2315,7 +2347,9 @@ app.post(
     const outputLanguage =
       lang === 'az'
         ? 'Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ)'
-        : 'Russian';
+        : lang === 'ru'
+        ? 'Russian'
+        : 'natural professional English';
 
     const prompt = `
 You are NIGAR, a senior career strategist and executive headhunter.
@@ -2442,6 +2476,8 @@ STRICT RULES:
         error:
           lang === 'ru'
             ? 'Не удалось сформировать рекомендации по пробелам. Повторите запрос.'
+            : lang === 'en'
+            ? 'Could not generate skill gap recommendations right now. Please try again.'
             : 'Bacarıq boşluqları üzrə tövsiyə hazırlamaq mümkün olmadı. Yenidən cəhd edin.',
       });
       return;
@@ -2569,7 +2605,7 @@ INSTRUCTIONS:
 2. Using current hiring trends in "${resolvedIndustry}" for "${resolvedRole}" (globally and in Azerbaijan/remote markets), recommend 4 to 6 SPECIFIC, concrete skills/tools/methodologies to learn next (avoid generic filler like "communication").
 3. Explain WHY each skill strengthens their specific Career Health Score bottleneck and include a concrete learning step.
 4. Provide 3 tactical actionPlan steps tied directly to Career Health metrics ("successRate" | "interviewFrequency" | "outreachConsistency" | "pipelineMomentum").
-5. Respond in ${lang === 'az' ? 'Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : 'Russian'} (keep standard English technical tool names like SQL, Python, dbt, Power BI, Product Discovery, Terraform, etc.).
+5. Respond in ${lang === 'az' ? 'Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : lang === 'ru' ? 'Russian' : 'natural executive English'} (keep standard English technical tool names like SQL, Python, dbt, Power BI, Product Discovery, Terraform, etc.).
 
 Output strictly as a single JSON object (no markdown fences):
 {
@@ -2756,6 +2792,8 @@ Output strictly as a single JSON object (no markdown fences):
           error:
             lang === 'ru'
               ? 'Не удалось сформировать рекомендации по карьерному росту. Повторите запрос.'
+              : lang === 'en'
+              ? 'Could not generate career growth recommendations right now. Please try again.'
               : 'Karyera inkişafı tövsiyələrini hazırlamaq mümkün olmadı. Yenidən cəhd edin.',
         });
         return;
@@ -2887,6 +2925,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Укажите целевую должность для проверки подходящих вакансий.'
+            : lang === 'en'
+            ? 'Please enter a target role to check matching job alerts.'
             : 'Uyğun vakansiyaları yoxlamaq üçün hədəf vəzifəni daxil edin.',
       });
       return;
@@ -2949,14 +2989,16 @@ app.post(
       const subject =
         lang === 'ru'
           ? `NIGAR: ${newJobs.length} новых вакансий — ${roleQuery} (${locQuery})`
+          : lang === 'en'
+          ? `NIGAR: ${newJobs.length} new job matches — ${roleQuery} (${locQuery})`
           : `NİQAR: ${newJobs.length} yeni vakansiya — ${roleQuery} (${locQuery})`;
 
       const lines = newJobs.map((job, idx) => {
         const parts = [
           `${idx + 1}. ${job.title} — ${job.company}`,
-          `   ${lang === 'ru' ? 'Локация' : 'Məkan'}: ${job.location}${job.salary ? ` | ${job.salary}` : ''}`,
-          `   ${lang === 'ru' ? 'Почему подходит' : 'Uyğunluq'}: ${job.whyItFits}`,
-          `   ${lang === 'ru' ? 'Ссылка' : 'Keçid'}: ${job.sourceUrl}`,
+          `   ${lang === 'ru' ? 'Локация' : lang === 'en' ? 'Location' : 'Məkan'}: ${job.location}${job.salary ? ` | ${job.salary}` : ''}`,
+          `   ${lang === 'ru' ? 'Почему подходит' : lang === 'en' ? 'Why it fits' : 'Uyğunluq'}: ${job.whyItFits}`,
+          `   ${lang === 'ru' ? 'Ссылка' : lang === 'en' ? 'Link' : 'Keçid'}: ${job.sourceUrl}`,
         ];
         return parts.join('\n');
       });
@@ -2964,6 +3006,8 @@ app.post(
       const body =
         lang === 'ru'
           ? `Здравствуйте${profile?.fullName ? `, ${profile.fullName}` : ''}!\n\nНайдены новые реальные вакансии по вашему профилю (${roleQuery}, ${locQuery}):\n\n${lines.join('\n\n')}\n\nОткройте раздел «Поиск вакансий» в NIGAR, чтобы адаптировать резюме или подготовиться к собеседованию в Баку.`
+          : lang === 'en'
+          ? `Hello${profile?.fullName ? ` ${profile.fullName}` : ''},\n\nWe found new live job matches for your target profile (${roleQuery}, ${locQuery}):\n\n${lines.join('\n\n')}\n\nOpen Jobs in NIGAR to tailor your CV or start interview preparation.`
           : `Salam${profile?.fullName ? `, ${profile.fullName}` : ''}!\n\nProfilinizə (${roleQuery}, ${locQuery}) uyğun yeni real vakansiyalar tapıldı:\n\n${lines.join('\n\n')}\n\nCV-nizi uyğunlaşdırmaq və ya müsahibəyə hazırlaşmaq üçün NİQAR platformasında «Vakansiya Axtarışı» bölməsinə keçin.`;
 
       try {
@@ -3022,6 +3066,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Укажите целевую должность для расчёта вилки зарплат.'
+            : lang === 'en'
+            ? 'Please enter a target role to calculate salary benchmarks.'
             : 'Maaş aralığını yoxlamaq üçün hədəf vəzifəni daxil edin.',
       });
       return;
@@ -3038,19 +3084,19 @@ Look up real, up-to-date salary ranges and hiring demand data in "${targetLocati
 Normalize monthly salary figures consistently into ${targetCurrency} (unless annual is standard in that market, in which case state clearly in "period" and include formatted strings in "rangeAzn").
 Provide numeric estimates "minAmount" and "maxAmount" for Junior, Mid-level, and Senior tiers (integers in ${targetCurrency}) alongside formatted display string "rangeAzn" (e.g. "1,800 – 3,000 ${targetCurrency}").
 NEVER invent fake statistics or URLs.
-Respond in ${lang === 'az' ? 'Azerbaijani (proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : 'Russian'}.
+Respond in ${lang === 'az' ? 'Azerbaijani (proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : lang === 'ru' ? 'Russian' : 'natural professional English'}.
 
 Output strictly as a single JSON object (no extra prose outside JSON):
 {
   "currency": "${targetCurrency}",
-  "period": "${lang === 'az' ? 'Aylıq (Net / Gross)' : 'В месяц (Net / Gross)'}",
+  "period": "${lang === 'az' ? 'Aylıq (Net / Gross)' : lang === 'ru' ? 'В месяц (Net / Gross)' : 'Monthly (Net / Gross)'}",
   "demandLevel": "high | moderate | niche",
   "demandSummary": "1 concise sentence on current hiring demand in ${targetLocation} for this role.",
   "topPayingSectors": ["Sector 1", "Sector 2", "Sector 3"],
   "tiers": [
-    { "level": "junior", "label": "${lang === 'az' ? 'Junior (0–2 il)' : 'Junior (0–2 года)'}", "minAmount": 900, "maxAmount": 1500, "rangeAzn": "900 – 1,500 ${targetCurrency}", "notes": "Brief market context" },
-    { "level": "mid", "label": "${lang === 'az' ? 'Mid-level (2–5 il)' : 'Middle (2–5 лет)'}", "minAmount": 1800, "maxAmount": 3000, "rangeAzn": "1,800 – 3,000 ${targetCurrency}", "notes": "Brief market context" },
-    { "level": "senior", "label": "${lang === 'az' ? 'Senior (5+ il)' : 'Senior (5+ лет)'}", "minAmount": 3200, "maxAmount": 5500, "rangeAzn": "3,200 – 5,500+ ${targetCurrency}", "notes": "Brief market context" }
+    { "level": "junior", "label": "${lang === 'az' ? 'Junior (0–2 il)' : lang === 'ru' ? 'Junior (0–2 года)' : 'Junior (0–2 yrs)'}", "minAmount": 900, "maxAmount": 1500, "rangeAzn": "900 – 1,500 ${targetCurrency}", "notes": "Brief market context" },
+    { "level": "mid", "label": "${lang === 'az' ? 'Mid-level (2–5 il)' : lang === 'ru' ? 'Middle (2–5 лет)' : 'Mid-level (2–5 yrs)'}", "minAmount": 1800, "maxAmount": 3000, "rangeAzn": "1,800 – 3,000 ${targetCurrency}", "notes": "Brief market context" },
+    { "level": "senior", "label": "${lang === 'az' ? 'Senior (5+ il)' : lang === 'ru' ? 'Senior (5+ лет)' : 'Senior (5+ yrs)'}", "minAmount": 3200, "maxAmount": 5500, "rangeAzn": "3,200 – 5,500+ ${targetCurrency}", "notes": "Brief market context" }
   ],
   "marketInsight": "2-3 concise sentences explaining current salary drivers, industry differences, and location compensation trends in ${targetLocation} based on search results.",
   "negotiationTip": "1 practical salary negotiation tip tailored to employers in ${targetLocation} for this role."
@@ -3146,7 +3192,7 @@ Output strictly as a single JSON object (no extra prose outside JSON):
       currency: parsed.currency || targetCurrency,
       period:
         parsed.period ||
-        (lang === 'az' ? 'Aylıq' : 'В месяц'),
+        (lang === 'az' ? 'Aylıq' : lang === 'ru' ? 'В месяц' : 'Monthly'),
       demandLevel,
       demandSummary: parsed.demandSummary ? String(parsed.demandSummary) : undefined,
       topPayingSectors: Array.isArray(parsed.topPayingSectors)
@@ -3211,6 +3257,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Укажите должность и локацию для поиска средней рыночной зарплаты.'
+            : lang === 'en'
+            ? 'Please provide both a job role and location to look up average market pay.'
             : 'Orta bazar maaşını öyrənmək üçün vəzifəni və məkanı daxil edin.',
       });
       return;
@@ -3231,7 +3279,7 @@ INSTRUCTIONS:
 2. Convert or normalize all figures consistently into ${chosenCurrency} on a ${chosenPeriod} basis.
 3. Provide realistic numeric estimates where minSalary <= medianSalary <= maxSalary and minSalary <= averageSalary <= maxSalary.
 4. NEVER fabricate URLs or sources. Base every conclusion strictly on retrieved search context.
-5. Write "marketSummary", "offerEvaluationChecklist", and "offerGuidance" in ${lang === 'az' ? 'Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : 'Russian'}.
+5. Write "marketSummary", "offerEvaluationChecklist", and "offerGuidance" in ${lang === 'az' ? 'Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : lang === 'ru' ? 'Russian' : 'natural professional English'}.
 
 Output strictly as a single JSON object (no markdown code fences or prose outside JSON):
 {
@@ -3324,6 +3372,8 @@ Output strictly as a single JSON object (no markdown code fences or prose outsid
         error:
           lang === 'ru'
             ? 'Не удалось извлечь числовые рыночные данные из результатов поиска. Уточните должность или локацию и повторите попытку.'
+            : lang === 'en'
+            ? 'Could not extract numeric salary benchmarks from search results. Try refining the role or location.'
             : 'Axtarış nəticələrindən rəqəmsal bazar maaşı göstəricilərini çıxarmaq mümkün olmadı. Vəzifə və ya məkanı dəqiqləşdirib yenidən cəhd edin.',
       });
       return;
@@ -3444,6 +3494,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Выберите вакансию для сравнения зарплатных ожиданий.'
+            : lang === 'en'
+            ? 'Select a job posting to compare salary expectations.'
             : 'Müqayisə üçün vakansiya seçin.',
       });
       return;
@@ -3454,6 +3506,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Укажите корректную ожидаемую сумму зарплаты (минимум не должен превышать максимум).'
+            : lang === 'en'
+            ? 'Enter a valid expected salary range (minimum cannot exceed maximum).'
             : 'Düzgün maaş gözləntisi daxil edin (minimum maksimumdan böyük olmamalıdır).',
       });
       return;
@@ -3500,7 +3554,7 @@ ${salarySamples.length > 0 ? `Live Vacancy Salary Samples:\n${JSON.stringify(sal
 
 Compare the candidate's expected ${effMin}–${effMax} ${chosenCurrency}/month against regional and industry compensation norms (including Azerbaijan / Baku job portals like boss.az, hh.az, busy.az, jobsearch.az, or international remote benchmarks if remote).
 Be candid, realistic, and practical for the candidate. NEVER fabricate citations.
-Respond in ${lang === 'az' ? 'Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : 'Russian'}.
+Respond in ${lang === 'az' ? 'Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : lang === 'ru' ? 'Russian' : 'natural professional English'}.
 
 Output strictly as a single JSON object (no markdown fences or prose outside JSON):
 {
@@ -3681,6 +3735,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Укажите целевую должность для построения графика динамики зарплат.'
+            : lang === 'en'
+            ? 'Please enter a target role to build the salary trend chart.'
             : 'Maaş dinamikası diaqramı üçün hədəf vəzifəni daxil edin.',
       });
       return;
@@ -3720,7 +3776,7 @@ ${salarySamples.length > 0 ? `Live Vacancy Salary Samples:\n${JSON.stringify(sal
 
 Estimate realistic historical-to-current market compensation progression across 8 quarters (2025 Q1, 2025 Q2, 2025 Q3, 2025 Q4, 2026 Q1, 2026 Q2, 2026 Q3, 2026 Q4) reflecting regional hiring cycles, inflation/demand adjustments in ${cleanLocation}, and sector pay standards for ${cleanIndustry || cleanRole}.
 Each point must have integer monthly amounts in ${chosenCurrency} with minSalary <= medianSalary <= maxSalary.
-Respond in ${lang === 'az' ? 'Azerbaijani (proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : 'Russian'} for trendSummary.
+Respond in ${lang === 'az' ? 'Azerbaijani (proper diacritics: ə, ı, ö, ü, ş, ç, ğ)' : lang === 'ru' ? 'Russian' : 'natural professional English'} for trendSummary.
 
 Output strictly as a single JSON object (no markdown fences):
 {
@@ -3837,6 +3893,8 @@ Output strictly as a single JSON object (no markdown fences):
         error:
           lang === 'ru'
             ? 'Не удалось сформировать точки тренда зарплат. Повторите запрос.'
+            : lang === 'en'
+            ? 'Could not generate salary trend data points right now. Please try again.'
             : 'Maaş dinamikası məlumatlarını çıxarmaq mümkün olmadı. Yenidən cəhd edin.',
       });
       return;
@@ -3844,7 +3902,13 @@ Output strictly as a single JSON object (no markdown fences):
 
     const result: SalaryTrendsResult = {
       role: cleanRole,
-      industry: cleanIndustry || (lang === 'az' ? 'Ümumi sektor' : 'Общий сектор'),
+      industry:
+        cleanIndustry ||
+        (lang === 'az'
+          ? 'Ümumi sektor'
+          : lang === 'ru'
+          ? 'Общий сектор'
+          : 'General sector'),
       location: cleanLocation,
       currency: chosenCurrency,
       yoyChangePercent: parsed.yoyChangePercent
@@ -3890,6 +3954,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Выберите сохранённую вакансию для генерации скрипта переговоров.'
+            : lang === 'en'
+            ? 'Select a saved job to generate a tailored salary negotiation script.'
             : 'Danışıq skripti yaratmaq üçün yadda saxlanılan vakansiya seçin.',
       });
       return;
@@ -3970,7 +4036,9 @@ app.post(
     const outputLangName =
       lang === 'az'
         ? 'Azerbaijani (proper diacritics: ə, ı, ö, ü, ş, ç, ğ)'
-        : 'Russian';
+        : lang === 'ru'
+        ? 'Russian'
+        : 'natural professional English';
 
     const prompt = `
 You are NIGAR, an elite career coach and compensation strategist in Baku, Azerbaijan.
@@ -4248,6 +4316,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Выберите хотя бы одну сохранённую вакансию для планирования.'
+            : lang === 'en'
+            ? 'Select at least one saved job to plan calendar sessions.'
             : 'Planlamaq üçün ən azı bir yadda saxlanılan vakansiya seçin.',
       });
       return;
@@ -4258,6 +4328,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Выберите хотя бы один тип сессии (подготовка или follow-up).'
+            : lang === 'en'
+            ? 'Select at least one session type (interview prep or follow-up).'
             : 'Ən azı bir sessiya növü seçin (müsahibə hazırlığı və ya izləmə).',
       });
       return;
@@ -4308,6 +4380,8 @@ app.post(
         const summary =
           lang === 'ru'
             ? `Подготовка к интервью: ${cleanTitle} — ${cleanCompany}`
+            : lang === 'en'
+            ? `Interview Prep: ${cleanTitle} — ${cleanCompany}`
             : `Müsahibə Hazırlığı: ${cleanTitle} — ${cleanCompany}`;
 
         const descriptionLines =
@@ -4323,6 +4397,19 @@ app.post(
                   ? `\nТемы и пробелы для проработки:\n- ${gapsList.join('\n- ')}`
                   : '',
                 safeUrl ? `\nСсылка на вакансию: ${safeUrl}` : '',
+              ]
+            : lang === 'en'
+            ? [
+                `Interview preparation session (NIGAR Career Platform)`,
+                `Role: ${cleanTitle}`,
+                `Company: ${cleanCompany}`,
+                cleanLocation ? `Location: ${cleanLocation}` : '',
+                job.salary ? `Listed salary: ${job.salary}` : '',
+                whyItFits ? `\nKey fit highlights: ${whyItFits}` : '',
+                gapsList.length > 0
+                  ? `\nTopics & gaps to prepare:\n- ${gapsList.join('\n- ')}`
+                  : '',
+                safeUrl ? `\nJob link: ${safeUrl}` : '',
               ]
             : [
                 `Müsahibəyə hazırlıq sessiyası (NIGAR Career Platform)`,
@@ -4369,6 +4456,8 @@ app.post(
         const summary =
           lang === 'ru'
             ? `Follow-up по отклику: ${cleanTitle} — ${cleanCompany}`
+            : lang === 'en'
+            ? `Application Follow-up: ${cleanTitle} — ${cleanCompany}`
             : `Müraciət İzləməsi (Follow-up): ${cleanTitle} — ${cleanCompany}`;
 
         const descriptionLines =
@@ -4382,6 +4471,17 @@ app.post(
                 `- Проверить статус отклика во входящих Gmail`,
                 `- Отправить вежливое follow-up письмо рекрутеру (если нет ответа 5–7 рабочих дней)`,
                 safeUrl ? `\nСсылка на вакансию: ${safeUrl}` : '',
+              ]
+            : lang === 'en'
+            ? [
+                `Application follow-up reminder (NIGAR Career Platform)`,
+                `Role: ${cleanTitle}`,
+                `Company: ${cleanCompany}`,
+                cleanLocation ? `Location: ${cleanLocation}` : '',
+                `\nChecklist:`,
+                `- Check Gmail inbox for any recruiter reply`,
+                `- Send a polite follow-up note if no response after 5–7 business days`,
+                safeUrl ? `\nJob link: ${safeUrl}` : '',
               ]
             : [
                 `Vakansiya üzrə müraciət izləmə (follow-up) xatırlatması (NIGAR Career Platform)`,
@@ -4669,6 +4769,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Укажите целевую должность, чтобы подготовить вопросы для интервью в Баку.'
+            : lang === 'en'
+            ? 'Please enter a target role to generate tailored interview prep questions.'
             : 'Bakı bazarı üzrə müsahibə sualları hazırlamaq üçün hədəf vəzifəni daxil edin.',
       });
       return;
@@ -4922,6 +5024,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Введите черновик вашего ответа по STAR для оценки.'
+            : lang === 'en'
+            ? 'Enter your draft STAR answer to receive AI feedback.'
             : 'Təhlil üçün STAR cavab qaralamanızı daxil edin.',
       });
       return;
@@ -5022,6 +5126,8 @@ app.post(
         error:
           lang === 'ru'
             ? 'Опишите, как прошло интервью, какие вопросы задавали и где были сложности.'
+            : lang === 'en'
+            ? 'Describe how the interview went, what questions were asked, and any tricky points.'
             : 'Müsahibənin necə keçdiyini, hansı sualların verildiyini və qeydlərinizi daxil edin.',
       });
       return;
@@ -5183,6 +5289,8 @@ app.post(
           error:
             lang === 'ru'
               ? 'Укажите вопрос интервьюера и ваш ответ для анализа.'
+              : lang === 'en'
+              ? 'Provide both the interviewer question and your answer for analysis.'
               : 'Təhlil üçün müsahibə sualını və cavabınızı daxil edin.',
         });
         return;
@@ -5388,6 +5496,8 @@ app.post(
           error:
             lang === 'ru'
               ? 'Укажите реплику рекрутера и ваш ответ для оценки.'
+              : lang === 'en'
+              ? 'Provide both the recruiter prompt and your reply for evaluation.'
               : 'Qiymətləndirmə üçün işəgötürənin mesajını və cavabınızı daxil edin.',
         });
         return;

@@ -21,6 +21,7 @@ import {
   Check,
   X,
   BarChart3,
+  History,
   Kanban,
   List,
 } from 'lucide-react';
@@ -35,6 +36,7 @@ import type {
   SalaryComparisonResult,
   SalaryNegotiationScriptResult,
   SalaryTrendsResult,
+  SavedJobActivityEntry,
   SavedJobApplicationStatus,
   ScheduledJobEvent,
   UiLanguage,
@@ -59,6 +61,7 @@ import { CareerHealthScoreCard } from './CareerHealthScoreCard.tsx';
 import { AddSavedJobModal } from './AddSavedJobModal.tsx';
 import { SavedJobsKanbanBoard } from './SavedJobsKanbanBoard.tsx';
 import { OfferComparatorCard } from './OfferComparatorCard.tsx';
+import { SavedJobDrawer } from './SavedJobDrawer.tsx';
 import {
   SalaryRangeFilterSlider,
   SALARY_BOUNDS,
@@ -116,6 +119,13 @@ interface JobsViewProps {
   monitorStatusMessage?: string;
   monitorStatusKind?: 'success' | 'info' | 'error';
   onCheckJobMatchesNow?: () => Promise<void> | void;
+  onAddSavedJobActivity?: (
+    sourceUrl: string,
+    entry: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>
+  ) => void;
+  onRemoveSavedJobActivity?: (sourceUrl: string, entryId: string) => void;
+  initialDrawerJobUrl?: string | null;
+  onClearInitialDrawerJob?: () => void;
 }
 
 function extractNumericSalary(raw?: string): string {
@@ -167,9 +177,23 @@ export const JobsView: React.FC<JobsViewProps> = ({
   monitorStatusMessage = '',
   monitorStatusKind = 'info',
   onCheckJobMatchesNow,
+  onAddSavedJobActivity,
+  onRemoveSavedJobActivity,
+  initialDrawerJobUrl,
+  onClearInitialDrawerJob,
 }) => {
   const copy = UI_COPY[uiLang].jobs;
   const [jobsSubTab, setJobsSubTab] = useState<JobsSubTab>('pipeline');
+  const [drawerJobUrl, setDrawerJobUrl] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (initialDrawerJobUrl) {
+      setJobsSubTab('pipeline');
+      setViewMode('saved');
+      setDrawerJobUrl(initialDrawerJobUrl);
+      onClearInitialDrawerJob?.();
+    }
+  }, [initialDrawerJobUrl, onClearInitialDrawerJob]);
   const [query, setQuery] = useState(profile.targetRole || '');
   const [location, setLocation] = useState(profile.location || 'Bakı, Azərbaycan');
   const [salaryCurrency, setSalaryCurrency] = useState<SalaryCurrency>(() =>
@@ -982,6 +1006,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
                 onPrepInterviewForJob={onPrepInterviewForJob}
                 onNegotiateSalaryForJob={onNegotiateSalaryForJob}
                 onScheduleJobInCalendar={handleScheduleJobInCalendar}
+                onOpenActivityDrawer={(job) => setDrawerJobUrl(job.sourceUrl)}
               />
             </div>
           ) : displayedJobs.length > 0 ? (
@@ -1188,25 +1213,42 @@ export const JobsView: React.FC<JobsViewProps> = ({
                     {/* Per-job Notes & Linked CV Version (saved jobs only) */}
                     {isSaved && onUpdateSavedJobDetails && (
                       <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                        <button
-                          type="button"
-                          data-testid="job-details-toggle"
-                          onClick={() =>
-                            setExpandedDetailsByUrl((prev) => ({
-                              ...prev,
-                              [job.sourceUrl]: !isDetailsOpen,
-                            }))
-                          }
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-teal-800 dark:hover:text-teal-300 transition-colors"
-                        >
-                          <NotebookPen className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-                          <span>{copy.jobDetails.sectionToggle}</span>
-                          {isDetailsOpen ? (
-                            <ChevronUp className="w-3.5 h-3.5" />
-                          ) : (
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          )}
-                        </button>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            data-testid="job-details-toggle"
+                            onClick={() =>
+                              setExpandedDetailsByUrl((prev) => ({
+                                ...prev,
+                                [job.sourceUrl]: !isDetailsOpen,
+                              }))
+                            }
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-teal-800 dark:hover:text-teal-300 transition-colors"
+                          >
+                            <NotebookPen className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                            <span>{copy.jobDetails.sectionToggle}</span>
+                            {isDetailsOpen ? (
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            data-testid="job-open-drawer-btn"
+                            onClick={() => setDrawerJobUrl(job.sourceUrl)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50/70 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 transition-colors"
+                          >
+                            <History className="w-3.5 h-3.5" />
+                            <span>{copy.activityDrawer.openBtn}</span>
+                            {(savedRecord?.activityLog?.length || 0) > 0 && (
+                              <span className="font-mono tabular-nums text-[11px] opacity-80">
+                                ({savedRecord?.activityLog?.length})
+                              </span>
+                            )}
+                          </button>
+                        </div>
 
                         {isDetailsOpen && (
                           <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-4 p-3.5 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-md">
@@ -1574,6 +1616,32 @@ export const JobsView: React.FC<JobsViewProps> = ({
           setViewMode('saved');
           setSavedStatusFilter(importedJob.applicationStatus || 'all');
         }}
+      />
+
+      <SavedJobDrawer
+        open={Boolean(drawerJobUrl)}
+        uiLang={uiLang}
+        job={
+          drawerJobUrl
+            ? savedJobs.find((s) => s.sourceUrl === drawerJobUrl) || null
+            : null
+        }
+        documents={documents}
+        onClose={() => setDrawerJobUrl(null)}
+        onUpdateStatus={onUpdateSavedJobStatus}
+        onUpdateDetails={(sourceUrl, patch) =>
+          onUpdateSavedJobDetails?.(sourceUrl, patch)
+        }
+        onAddActivityEntry={(sourceUrl, entry) =>
+          onAddSavedJobActivity?.(sourceUrl, entry)
+        }
+        onRemoveActivityEntry={onRemoveSavedJobActivity}
+        onTailorCvForJob={onTailorCvForJob}
+        onAtsMatchForJob={onAtsMatchForJob}
+        onDraftEmailForJob={onDraftEmailForJob}
+        onPrepInterviewForJob={onPrepInterviewForJob}
+        onNegotiateSalaryForJob={onNegotiateSalaryForJob}
+        onScheduleJobInCalendar={handleScheduleJobInCalendar}
       />
     </div>
   );

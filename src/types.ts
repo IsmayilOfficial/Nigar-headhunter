@@ -90,6 +90,23 @@ export type SavedJobApplicationStatus =
   | 'rejected'
   | 'withdrawn';
 
+export type SavedJobActivityKind =
+  | 'saved'
+  | 'status_change'
+  | 'note_updated'
+  | 'cv_linked'
+  | 'action'
+  | 'custom';
+
+export interface SavedJobActivityEntry {
+  id: string;
+  timestamp: string;
+  kind: SavedJobActivityKind;
+  summary: string;
+  detail?: string;
+  status?: SavedJobApplicationStatus;
+}
+
 export interface JobListing {
   id: string;
   title: string;
@@ -113,6 +130,7 @@ export interface JobListing {
   linkedDocId?: string;
   linkedVersionId?: string;
   linkedVersionLabel?: string;
+  activityLog?: SavedJobActivityEntry[];
 }
 
 export interface QuickImportJobResult {

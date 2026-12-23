@@ -93,6 +93,8 @@ export async function assertSafePublicUrl(
     throw new UnsafeUrlError(
       lang === 'ru'
         ? 'Укажите корректную ссылку, начинающуюся с https:// или http://.'
+        : lang === 'en'
+        ? 'Please enter a valid URL starting with https:// or http://.'
         : 'Zəhmət olmasa https:// və ya http:// ilə başlayan düzgün link daxil edin.',
       400
     );
@@ -102,6 +104,8 @@ export async function assertSafePublicUrl(
     throw new UnsafeUrlError(
       lang === 'ru'
         ? 'Поддерживаются только ссылки http:// и https://.'
+        : lang === 'en'
+        ? 'Only http:// and https:// URLs are supported.'
         : 'Yalnız http:// və https:// linkləri dəstəklənir.',
       400
     );
@@ -111,6 +115,8 @@ export async function assertSafePublicUrl(
     throw new UnsafeUrlError(
       lang === 'ru'
         ? 'Ссылка не должна содержать учётные данные.'
+        : lang === 'en'
+        ? 'URL must not contain credentials.'
         : 'Linkdə istifadəçi adı və ya şifrə olmamalıdır.',
       400
     );
@@ -127,6 +133,8 @@ export async function assertSafePublicUrl(
     throw new UnsafeUrlError(
       lang === 'ru'
         ? 'Доступ к локальным и внутренним адресам запрещён.'
+        : lang === 'en'
+        ? 'Access to local or internal addresses is not allowed.'
         : 'Yerli və daxili ünvanlara müraciət qadağandır.',
       400
     );
@@ -137,6 +145,8 @@ export async function assertSafePublicUrl(
       throw new UnsafeUrlError(
         lang === 'ru'
           ? 'Доступ к приватным IP-адресам запрещён.'
+          : lang === 'en'
+          ? 'Access to private or reserved IP addresses is not allowed.'
           : 'Şəxsi və ya daxili IP ünvanlarına müraciət qadağandır.',
         400
       );
@@ -151,6 +161,8 @@ export async function assertSafePublicUrl(
     throw new UnsafeUrlError(
       lang === 'ru'
         ? 'Не удалось определить домен указанной ссылки.'
+        : lang === 'en'
+        ? 'Could not resolve the domain for the provided URL.'
         : 'Göstərilən linkin domeni tapılmadı.',
       400
     );
@@ -160,6 +172,8 @@ export async function assertSafePublicUrl(
     throw new UnsafeUrlError(
       lang === 'ru'
         ? 'Домен ведёт на недопустимый или приватный адрес.'
+        : lang === 'en'
+        ? 'This domain resolves to a restricted or private address.'
         : 'Linkin domeni qadağan olunmuş və ya daxili IP ünvanına yönlənir.',
       400
     );
@@ -251,7 +265,12 @@ async function fetchPublicJobPage(
           'User-Agent':
             'Mozilla/5.0 (compatible; NIGARCareerAssistant/1.0; +https://nigar.az)',
           Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
-          'Accept-Language': lang === 'ru' ? 'ru,en;q=0.8,az;q=0.7' : 'az,en;q=0.8,ru;q=0.7',
+          'Accept-Language':
+            lang === 'ru'
+              ? 'ru,en;q=0.8,az;q=0.7'
+              : lang === 'en'
+              ? 'en,az;q=0.7,ru;q=0.6'
+              : 'az,en;q=0.8,ru;q=0.7',
         },
       });
     } catch {
@@ -359,7 +378,9 @@ Candidate Profile (for optional fit summary & gap comparison):
   const outputLangRule =
     uiLang === 'az'
       ? 'Write requirements, whyItFits, and missingGaps cleanly in Azerbaijani (with proper diacritics: ə, ı, ö, ü, ş, ç, ğ) unless technical tool names are standard in English.'
-      : 'Write requirements, whyItFits, and missingGaps cleanly in Russian (preserving standard English technical skill names).';
+      : uiLang === 'ru'
+      ? 'Write requirements, whyItFits, and missingGaps cleanly in Russian (preserving standard English technical skill names).'
+      : 'Write requirements, whyItFits, and missingGaps cleanly in natural professional English.';
 
   let parsed: {
     title?: string;
@@ -491,6 +512,8 @@ Output strictly as a single JSON object (no markdown fences):
     throw new UnsafeUrlError(
       uiLang === 'ru'
         ? 'Не удалось извлечь данные вакансии по этой ссылке (возможно, страница закрыта авторизацией). Заполните поля формы вручную.'
+        : uiLang === 'en'
+        ? 'Could not extract job details from this URL (the page may require sign-in or block automated reading). You can fill in the fields manually.'
         : 'Bu linkdən vakansiya məlumatlarını çıxarmaq mümkün olmadı (səhifə giriş tələb edə bilər). Formu əl ilə doldura bilərsiniz.',
       422
     );

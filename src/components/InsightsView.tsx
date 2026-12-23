@@ -31,12 +31,14 @@ import { CareerAdviceCard } from './CareerAdviceCard.tsx';
 import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
 import { CareerRoadmap } from './CareerRoadmap.tsx';
 import { SalaryBreakdownChart } from './SalaryBreakdownChart.tsx';
+import { WeeklyStatusReportCard } from './WeeklyStatusReportCard.tsx';
 
 interface InsightsViewProps {
   uiLang: UiLanguage;
   workspace: WorkspaceState;
   onSaveGrowthInsights: (result: CareerGrowthInsightsResult) => void;
   onNavigate: (tab: WorkspaceTab) => void;
+  focusWeeklyReportVersion?: number;
 }
 
 function isSafeHttpUrl(raw?: string): boolean {
@@ -89,6 +91,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
   workspace,
   onSaveGrowthInsights,
   onNavigate,
+  focusWeeklyReportVersion = 0,
 }) => {
   const copy = UI_COPY[uiLang].insights;
   const healthCopy = UI_COPY[uiLang].jobs.careerHealth;
@@ -96,6 +99,17 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
   const [insightsSubTab, setInsightsSubTab] = useState<
     'overview' | 'skills' | 'salary' | 'timeline'
   >('overview');
+
+  React.useEffect(() => {
+    if (focusWeeklyReportVersion > 0) {
+      setInsightsSubTab('overview');
+      window.setTimeout(() => {
+        document
+          .getElementById('weekly-status-report-sheet')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  }, [focusWeeklyReportVersion]);
   const [targetRole, setTargetRole] = useState<string>(
     () =>
       workspace.careerGrowthInsights?.targetRole ||
@@ -239,9 +253,9 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 print:p-0 print:max-w-none">
       {/* Page Header */}
-      <div className="pb-4 border-b border-slate-200 dark:border-slate-800 space-y-4">
+      <div className="pb-4 border-b border-slate-200 dark:border-slate-800 space-y-4 no-print">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-300">
@@ -339,10 +353,12 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
       {insightsSubTab === 'overview' && (
         <div className="space-y-6">
+          <WeeklyStatusReportCard uiLang={uiLang} workspace={workspace} />
+
       {/* Career Health Score Telemetry Bridge */}
       <section
         aria-labelledby="insights-health-bridge"
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-5"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-5 no-print"
       >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <h2
@@ -523,7 +539,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
       {/* AI Personalized Career Growth Advice & Industry-Trend Skills */}
       <section
         aria-labelledby="insights-advice-heading"
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-6"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-6 no-print"
       >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex items-center gap-2">

@@ -111,6 +111,27 @@ html.dark .gsi-material-button:hover:not(:disabled) {
 
 .gsi-material-button-contents {
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 480px) {
+  .gsi-material-button {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    max-width: 142px;
+  }
+
+  .gsi-material-button-content-wrapper {
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .gsi-material-button-icon {
+    height: 14px;
+    width: 14px;
+  }
 }
 
 @media print {

@@ -8,6 +8,7 @@ import {
   EyeOff,
   FileText,
   GripVertical,
+  History,
   Mail,
   NotebookPen,
   Scale,
@@ -37,6 +38,7 @@ interface SavedJobsKanbanBoardProps {
   onPrepInterviewForJob?: (job: JobListing) => void;
   onNegotiateSalaryForJob?: (job: JobListing) => void;
   onScheduleJobInCalendar: (job: JobListing) => void;
+  onOpenActivityDrawer?: (job: JobListing) => void;
 }
 
 const KANBAN_COLUMNS: Array<{
@@ -75,6 +77,7 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
   onPrepInterviewForJob,
   onNegotiateSalaryForJob,
   onScheduleJobInCalendar,
+  onOpenActivityDrawer,
 }) => {
   const jobsCopy = UI_COPY[uiLang].jobs;
   const statusCopy = jobsCopy.statusFilter;
@@ -621,6 +624,23 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                                   className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors"
                                 >
                                   <CalendarPlus className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {onOpenActivityDrawer && (
+                                <button
+                                  type="button"
+                                  data-testid="kanban-quick-activity"
+                                  onClick={() => onOpenActivityDrawer(job)}
+                                  title={jobsCopy.activityDrawer.openBtn}
+                                  aria-label={jobsCopy.activityDrawer.openBtn}
+                                  className={`${isCompact ? 'p-1' : 'p-1.5'} inline-flex items-center gap-0.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors`}
+                                >
+                                  <History className="w-3.5 h-3.5" />
+                                  {!isCompact && (job.activityLog?.length || 0) > 0 && (
+                                    <span className="font-mono tabular-nums text-[10px] font-semibold">
+                                      {job.activityLog?.length}
+                                    </span>
+                                  )}
                                 </button>
                               )}
                             </div>
