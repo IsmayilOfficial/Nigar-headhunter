@@ -1,4 +1,4 @@
-export type UiLanguage = 'az' | 'ru';
+export type UiLanguage = 'az' | 'ru' | 'en';
 export type ThemeMode = 'light' | 'dark';
 export type DocLanguage = 'az' | 'ru' | 'en';
 export type WorkspaceTab = 'chat' | 'profile' | 'documents' | 'jobs' | 'interview' | 'outreach' | 'insights';

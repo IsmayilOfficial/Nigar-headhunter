@@ -80,7 +80,7 @@ export function createEmptyProfile(): CandidateProfile {
 export function loadLanguage(): UiLanguage {
   try {
     const saved = localStorage.getItem(LANG_KEY);
-    if (saved === 'az' || saved === 'ru') return saved;
+    if (saved === 'az' || saved === 'ru' || saved === 'en') return saved;
   } catch {
     // ignore
   }
@@ -119,26 +119,32 @@ export const BUILTIN_INTERVIEW_CHECKLIST_LABELS: Record<
   chk_research_values: {
     az: 'Şirkətin dəyərlərini, məhsullarını və son xəbərlərini araşdır',
     ru: 'Изучить ценности компании, продукты и последние новости',
+    en: 'Research company values, products, and recent news',
   },
   chk_prepare_star: {
     az: 'Ölçülə bilən nəticələrlə 3–5 STAR hekayəsi hazırla',
     ru: 'Подготовить 3–5 историй по методу STAR с измеримыми результатами',
+    en: 'Prepare 3–5 STAR stories with measurable outcomes',
   },
   chk_draft_questions: {
     az: 'Müsahibə aparan şəxs üçün 3–4 düşünülmüş sual tərtib et',
     ru: 'Составить 3–4 продуманных вопроса для интервьюера',
+    en: 'Draft 3–4 thoughtful questions for the interviewer',
   },
   chk_align_jd: {
     az: 'Təcrübə və əsas bacarıqları vakansiya tələbləri ilə uzlaşdır',
     ru: 'Сопоставить свой опыт и навыки с требованиями вакансии',
+    en: 'Align experience and skills with job requirements',
   },
   chk_salary_pitch: {
     az: '60 saniyəlik özünü təqdimatı və maaş gözləntisini məşq et',
     ru: 'Отрепетировать самопрезентацию (60 сек) и зарплатную позицию',
+    en: 'Practice your 60-second pitch and salary expectation',
   },
   chk_logistics_check: {
     az: 'Görüş linkini/məkanı, sənədləri və texniki hazırlığı yoxla',
     ru: 'Проверить ссылку/локацию, камеру, звук и копии документов',
+    en: 'Check meeting link/location, documents, and audio/video',
   },
 };
 
@@ -726,7 +732,9 @@ export function parseAndValidateBackupJson(
     .slice(0, 500);
 
   const uiLang: UiLanguage | undefined =
-    parsed.uiLang === 'az' || parsed.uiLang === 'ru' ? parsed.uiLang : undefined;
+    parsed.uiLang === 'az' || parsed.uiLang === 'ru' || parsed.uiLang === 'en'
+      ? parsed.uiLang
+      : undefined;
   const theme: ThemeMode | undefined =
     parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : undefined;
 

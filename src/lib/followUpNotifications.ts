@@ -169,6 +169,15 @@ export function buildFollowUpNotificationContent(
       body: `${record.role} — ${timing}`,
     };
   }
+  if (uiLang === 'en') {
+    const timing = isToday
+      ? 'Follow-up is due today.'
+      : `Overdue by ${daysOverdue} day${daysOverdue === 1 ? '' : 's'}.`;
+    return {
+      title: `Follow-up: ${record.company}`,
+      body: `${record.role} — ${timing}`,
+    };
+  }
   const timing = isToday
     ? 'Bu gün təqib (follow-up) tarixi çatıb.'
     : `${daysOverdue} gün gecikir.`;
@@ -230,11 +239,15 @@ export function dispatchFollowUpDesktopNotifications(
     const title =
       uiLang === 'ru'
         ? `Напоминание о Follow-up (${pending.length})`
-        : `Follow-up Xəbərdarlığı (${pending.length})`;
+        : uiLang === 'en'
+          ? `Follow-up Reminder (${pending.length})`
+          : `Follow-up Xəbərdarlığı (${pending.length})`;
     const body =
       uiLang === 'ru'
         ? `${lead.record.company} (${lead.record.role}) и ещё ${pending.length - 1} откликов ждут повторного письма.`
-        : `${lead.record.company} (${lead.record.role}) və daha ${pending.length - 1} müraciət üçün follow-up vaxtı çatıb.`;
+        : uiLang === 'en'
+          ? `${lead.record.company} (${lead.record.role}) and ${pending.length - 1} more applications are ready for follow-up.`
+          : `${lead.record.company} (${lead.record.role}) və daha ${pending.length - 1} müraciət üçün follow-up vaxtı çatıb.`;
     try {
       const notif = new window.Notification(title, {
         body,

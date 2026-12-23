@@ -1943,7 +1943,7 @@ app.post(
       currentProfile: CandidateProfile;
       uiLang?: UiLanguage;
     };
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
 
     const result = await importProfileFromLinkedInUrl(
       linkedinUrl || '',
@@ -1991,7 +1991,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     const cleanSkills = Array.isArray(skills)
       ? skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 30)
       : [];
@@ -2240,7 +2240,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     const safeProfile = profile || {};
     const targetRole = String(safeProfile.targetRole || '').trim();
 
@@ -2511,7 +2511,7 @@ app.post(
         uiLang?: UiLanguage;
       };
 
-      const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+      const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
       const resolvedRole = (
         targetRole ||
         profile?.targetRole ||
@@ -2821,7 +2821,7 @@ app.post(
         profile?: Partial<CandidateProfile>;
         uiLang?: UiLanguage;
       };
-      const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+      const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
 
       const extracted = await crawlAndExtractJobFromUrl(
         {
@@ -2878,7 +2878,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     const roleQuery = (targetRole || profile?.targetRole || '').trim();
     const locQuery = (location || profile?.location || 'Bakı, Azərbaycan').trim();
 
@@ -3010,7 +3010,7 @@ app.post(
       currency?: 'AZN' | 'USD' | 'EUR';
       uiLang?: UiLanguage;
     };
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     const targetRole = (role || '').trim();
     const targetLocation = (location || '').trim() || 'Bakı, Azərbaycan';
     const targetIndustry = (industry || '').trim();
@@ -3190,7 +3190,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     const cleanRole = (role || '').trim();
     const cleanLocation = (location || 'Bakı, Azərbaycan').trim();
     const allowedCurrencies = ['AZN', 'USD', 'EUR', 'GBP'] as const;
@@ -3429,7 +3429,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     const cleanRole = (jobTitle || '').trim();
     const cleanCompany = (company || '').trim();
     const cleanLocation = (location || 'Bakı, Azərbaycan').trim();
@@ -3669,7 +3669,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     const cleanRole = (role || selectedJobTitle || '').trim();
     const cleanLocation = (location || 'Bakı, Azərbaycan').trim();
     const cleanIndustry = (industry || '').trim();
@@ -3884,7 +3884,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     if (!job?.title) {
       res.status(400).json({
         error:
@@ -4242,7 +4242,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     if (!Array.isArray(savedJobs) || savedJobs.length === 0) {
       res.status(400).json({
         error:
@@ -4658,7 +4658,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     const docLang: DocLanguage =
       language === 'ru' || language === 'en' ? language : 'az';
     const targetRole = (role || profile?.targetRole || '').trim();
@@ -4913,7 +4913,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     const docLang: DocLanguage =
       language === 'ru' || language === 'en' ? language : 'az';
 
@@ -5012,7 +5012,7 @@ app.post(
       uiLang?: UiLanguage;
     };
 
-    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+    const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
     const docLang: DocLanguage =
       language === 'ru' || language === 'en' ? language : 'az';
 
@@ -5172,7 +5172,7 @@ app.post(
         uiLang?: UiLanguage;
       };
 
-      const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+      const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
       const docLang: DocLanguage =
         language === 'ru' || language === 'en' ? language : 'az';
 
@@ -5377,7 +5377,7 @@ app.post(
         uiLang?: UiLanguage;
       };
 
-      const lang: UiLanguage = uiLang === 'ru' ? 'ru' : 'az';
+      const lang: UiLanguage = uiLang === 'ru' ? 'ru' : uiLang === 'en' ? 'en' : 'az';
       const docLang: DocLanguage =
         language === 'ru' || language === 'en' ? language : 'az';
 

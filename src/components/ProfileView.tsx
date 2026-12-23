@@ -104,7 +104,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         p.targetRole,
         `${p.experience.length} ${copy.experienceTitle}`,
         `${p.education.length} ${copy.educationTitle}`,
-        `${p.skills.length} ${uiLang === 'az' ? 'bacarıq' : 'навыков'}`,
+        `${p.skills.length} ${uiLang === 'az' ? 'bacarıq' : uiLang === 'ru' ? 'навыков' : 'skills'}`,
       ].filter(Boolean);
       setLinkedinSummary(summaryParts.join(' · '));
       setToastText(copy.linkedinImportedNotice);

@@ -52,9 +52,11 @@ export function detectRequestLang(req: express.Request): UiLanguage {
     .trim()
     .toLowerCase();
   if (headerLang === 'ru') return 'ru';
+  if (headerLang === 'en') return 'en';
   if (headerLang === 'az') return 'az';
   const body = req.body as { uiLang?: unknown; language?: unknown } | undefined;
   if (body?.uiLang === 'ru' || body?.language === 'ru') return 'ru';
+  if (body?.uiLang === 'en' || body?.language === 'en') return 'en';
   return 'az';
 }
 

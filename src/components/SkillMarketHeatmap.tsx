@@ -328,7 +328,11 @@ export const SkillMarketHeatmap: React.FC<SkillMarketHeatmapProps> = ({
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums">
                     {activeCell.postingCount}{' '}
-                    {uiLang === 'az' ? 'vakansiya' : 'вакансий'} (
+                    {uiLang === 'az'
+                      ? 'vakansiya'
+                      : uiLang === 'ru'
+                        ? 'вакансий'
+                        : 'postings'} (
                     {activeCell.densityScore}%)
                   </span>
                   {activeCell.topMatchedSkills.length > 0 && (

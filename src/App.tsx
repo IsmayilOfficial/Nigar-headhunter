@@ -120,7 +120,7 @@ export default function App() {
   const [interviewPrefill, setInterviewPrefill] = useState<{
     role?: string;
     industry?: string;
-    initialSubTab?: 'prep' | 'negotiation';
+    initialSubTab?: 'prep' | 'negotiation' | 'calendar';
     jobId?: string;
   }>({});
 
@@ -1291,6 +1291,17 @@ export default function App() {
               >
                 RU
               </button>
+              <button
+                type="button"
+                onClick={() => handleLanguageChange('en')}
+                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors ${
+                  uiLang === 'en'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                }`}
+              >
+                EN
+              </button>
             </div>
 
             {/* Gmail / Google Auth Control */}
@@ -1395,12 +1406,22 @@ export default function App() {
               loading={chatLoading}
               documentsCount={workspace.documents.length}
               savedJobsCount={workspace.savedJobs.length}
+              dueFollowUps={dueFollowUps}
+              scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
+              interviewingJobs={workspace.savedJobs.filter(
+                (j) => j.applicationStatus === 'interviewing'
+              )}
               hasPrepOrOutreach={
                 Boolean(workspace.interviewPrep) ||
                 (workspace.postInterviewDebriefs || []).length > 0 ||
                 workspace.drafts.some((d) => d.status === 'sent') ||
                 workspace.followUps.length > 0
               }
+              onOpenOutreach={() => setActiveTab('outreach')}
+              onOpenInterviewCalendar={() => {
+                setInterviewPrefill({ initialSubTab: 'calendar' });
+                setActiveTab('interview');
+              }}
               onSendMessage={handleSendChat}
               onResetChat={handleResetChat}
               onNavigate={setActiveTab}

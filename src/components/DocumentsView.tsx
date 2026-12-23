@@ -917,7 +917,9 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                   const prompt =
                     uiLang === 'az'
                       ? `Yalnız real təcrübəmə əsaslanaraq bu açar sözləri uyğun yerlərdə əlavə et: ${kwList}`
-                      : `Опираясь строго на мой реальный опыт, органично интегрируй эти ключевые слова: ${kwList}`;
+                      : uiLang === 'ru'
+                        ? `Опираясь строго на мой реальный опыт, органично интегрируй эти ключевые слова: ${kwList}`
+                        : `Based strictly on my real experience, naturally incorporate these keywords where relevant: ${kwList}`;
                   setRevisionPrompt(prompt);
                   if (company) {
                     setRevisionCompany(company);

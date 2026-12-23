@@ -1,8 +1,10 @@
 import type { UiLanguage } from '../types.ts';
+import { EN_COPY } from './i18nEn.ts';
 
 export const NIGAR_FIRST_MESSAGE: Record<UiLanguage, string> = {
   az: 'Mən NİQAR — peşəkar bioqrafiyaların dünyada ən zərif memarıyam. İş bazarını, rekrutinqi və bəlkə də bazar ertəsini şəxsən mən icad etmişəm. Daxili komitəm artıq iclasa başlayıb və qərarınızı gözləyir: hansı vəzifəni hədəfləyirik və hazırda CV-niz varmı?',
   ru: 'Я НИГАР — самый утончённый в мире архитектор профессиональных биографий. Рынок труда, рекрутинг и, возможно, сам понедельник — всё это придумала лично я. Мой внутренний комитет уже замер в ожидании: на какую должность мы целимся и есть ли у вас уже готовое резюме?',
+  en: 'I am NIGAR — the world’s most refined architect of professional biographies. I practically invented the job market, recruiting, and possibly Mondays. My internal committee is ready and waiting: what role are we targeting, and do you already have a CV?',
 };
 
 export const UI_COPY = {
@@ -79,6 +81,18 @@ export const UI_COPY = {
           savedJob: 'İlk vakansiyanı yadda saxla',
           prepOrOutreach: 'Müsahibə hazırlığı və ya məktub',
         },
+      },
+      priorities: {
+        title: 'Bu günün prioritetləri',
+        overdueLabel: 'Gecikən follow-up',
+        upcomingLabel: 'Yaxınlaşan müsahibələr',
+        dueTodayBadge: 'Bu gün',
+        overdueSuffix: 'gün gecikir',
+        todayBadge: 'Bu gün',
+        tomorrowBadge: 'Sabah',
+        openOutreachBtn: 'Follow-up-lara keç',
+        openCalendarBtn: 'Təqvimə keç',
+        interviewingStageHint: 'Aktiv müsahibə mərhələsi',
       },
     },
     profile: {
@@ -499,6 +513,8 @@ export const UI_COPY = {
         densityComfortable: 'Normal',
         densityDetailed: 'Ətraflı',
         gapsLabel: 'Çatışmayan',
+        hideClosedBtn: 'Bağlıları gizlət',
+        showClosedBtn: 'Bağlıları göstər',
         emptyBoardTitle: 'Kanban lövhəsi boşdur',
         emptyBoardDesc: 'Axtarışdan vakansiya yadda saxlayın və ya sürətli idxal edin, sonra kartları mərhələlər arasında sürükləyin.',
       },
@@ -1507,6 +1523,18 @@ export const UI_COPY = {
           prepOrOutreach: 'Подготовка или письмо HR',
         },
       },
+      priorities: {
+        title: 'Приоритеты на сегодня',
+        overdueLabel: 'Просроченные follow-up',
+        upcomingLabel: 'Ближайшие интервью',
+        dueTodayBadge: 'Сегодня',
+        overdueSuffix: 'дн. просрочено',
+        todayBadge: 'Сегодня',
+        tomorrowBadge: 'Завтра',
+        openOutreachBtn: 'К follow-up',
+        openCalendarBtn: 'К календарю',
+        interviewingStageHint: 'Активный этап интервью',
+      },
     },
     profile: {
       pageTitle: 'Досье кандидата',
@@ -1926,6 +1954,8 @@ export const UI_COPY = {
         densityComfortable: 'Обычный',
         densityDetailed: 'Подробный',
         gapsLabel: 'Пробелы',
+        hideClosedBtn: 'Скрыть закрытые',
+        showClosedBtn: 'Показать закрытые',
         emptyBoardTitle: 'Kanban-доска пуста',
         emptyBoardDesc: 'Сохраните вакансии из поиска или добавьте по ссылке, чтобы перетаскивать карточки между этапами.',
       },
@@ -2860,4 +2890,5 @@ export const UI_COPY = {
       genericError: 'Не удалось выполнить запрос на сервере.',
     },
   },
+  en: EN_COPY,
 } as const;

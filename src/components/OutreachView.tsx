@@ -308,7 +308,11 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
           >
             <Plus className="w-3.5 h-3.5" />
             <span>
-              {uiLang === 'az' ? 'Yeni məktub qaralaması' : 'Новый черновик'}
+              {uiLang === 'az'
+                ? 'Yeni məktub qaralaması'
+                : uiLang === 'ru'
+                  ? 'Новый черновик'
+                  : 'New Email Draft'}
             </span>
           </button>
         </div>
@@ -418,7 +422,9 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
               placeholder={
                 uiLang === 'az'
                   ? 'HR e-poçt ünvanı (yalnız 1 alıcı)'
-                  : 'Email рекрутера (строго 1 получатель)'
+                  : uiLang === 'ru'
+                    ? 'Email рекрутера (строго 1 получатель)'
+                    : 'Recruiter email (1 recipient only)'
               }
               className="px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
             />
@@ -426,7 +432,13 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
               type="text"
               value={newCompany}
               onChange={(e) => setNewCompany(e.target.value)}
-              placeholder={uiLang === 'az' ? 'Şirkət adı' : 'Название компании'}
+              placeholder={
+                uiLang === 'az'
+                  ? 'Şirkət adı'
+                  : uiLang === 'ru'
+                    ? 'Название компании'
+                    : 'Company name'
+              }
               className="px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
             />
           </div>
@@ -458,7 +470,11 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
               type="submit"
               className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500"
             >
-              {uiLang === 'az' ? 'Qaralamanı saxla' : 'Сохранить черновик'}
+              {uiLang === 'az'
+                ? 'Qaralamanı saxla'
+                : uiLang === 'ru'
+                  ? 'Сохранить черновик'
+                  : 'Save Draft'}
             </button>
           </div>
         </form>
@@ -602,7 +618,11 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
                       )}
                       <div className="text-slate-800 dark:text-slate-200">
                         <strong>
-                          {uiLang === 'az' ? 'Növbəti addım: ' : 'Следующий шаг: '}
+                          {uiLang === 'az'
+                            ? 'Növbəti addım: '
+                            : uiLang === 'ru'
+                              ? 'Следующий шаг: '
+                              : 'Next step: '}
                         </strong>
                         {email.analysis.nextAction}
                       </div>
@@ -901,22 +921,22 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
                   <th className="py-2 pr-4 font-semibold">
-                    {uiLang === 'az' ? 'Şirkət' : 'Компания'}
+                    {uiLang === 'az' ? 'Şirkət' : uiLang === 'ru' ? 'Компания' : 'Company'}
                   </th>
                   <th className="py-2 pr-4 font-semibold">
-                    {uiLang === 'az' ? 'Vəzifə' : 'Должность'}
+                    {uiLang === 'az' ? 'Vəzifə' : uiLang === 'ru' ? 'Должность' : 'Role'}
                   </th>
                   <th className="py-2 pr-4 font-semibold">
-                    {uiLang === 'az' ? 'Müraciət tarixi' : 'Дата отправки'}
+                    {uiLang === 'az' ? 'Müraciət tarixi' : uiLang === 'ru' ? 'Дата отправки' : 'Applied'}
                   </th>
                   <th className="py-2 pr-4 font-semibold">
-                    {uiLang === 'az' ? 'Növbəti Follow-up' : 'Следующий Follow-up'}
+                    {uiLang === 'az' ? 'Növbəti Follow-up' : uiLang === 'ru' ? 'Следующий Follow-up' : 'Next Follow-up'}
                   </th>
                   <th className="py-2 pr-4 font-semibold text-right">
-                    {uiLang === 'az' ? 'Say' : 'Кол-во'}
+                    {uiLang === 'az' ? 'Say' : uiLang === 'ru' ? 'Кол-во' : 'Count'}
                   </th>
                   <th className="py-2 text-right font-semibold">
-                    {uiLang === 'az' ? 'Əməliyyat' : 'Действие'}
+                    {uiLang === 'az' ? 'Əməliyyat' : uiLang === 'ru' ? 'Действие' : 'Action'}
                   </th>
                 </tr>
               </thead>

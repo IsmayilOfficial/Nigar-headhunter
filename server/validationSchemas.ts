@@ -2,7 +2,7 @@ import type express from 'express';
 import { z } from 'zod';
 import { detectRequestLang } from './security.ts';
 
-const UiLangSchema = z.enum(['az', 'ru']);
+const UiLangSchema = z.enum(['az', 'ru', 'en']);
 const DocLangSchema = z.enum(['az', 'ru', 'en']);
 const CurrencyShortSchema = z.enum(['AZN', 'USD']);
 const OfferCurrencySchema = z.enum(['AZN', 'USD', 'EUR', 'GBP']);

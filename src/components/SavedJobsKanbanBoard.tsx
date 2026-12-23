@@ -4,6 +4,8 @@ import {
   Briefcase,
   CalendarPlus,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   GripVertical,
   Mail,
@@ -22,6 +24,7 @@ import { UI_COPY } from '../lib/i18n.ts';
 export type KanbanCardDensity = 'compact' | 'comfortable' | 'detailed';
 
 const KANBAN_DENSITY_STORAGE_KEY = 'nigar_kanban_card_density_v1';
+const KANBAN_HIDE_CLOSED_STORAGE_KEY = 'nigar_kanban_hide_closed_v1';
 
 interface SavedJobsKanbanBoardProps {
   uiLang: UiLanguage;
@@ -105,6 +108,29 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
     } catch {
       // Ignore storage failures
     }
+  };
+
+  const [hideClosedColumns, setHideClosedColumns] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(KANBAN_HIDE_CLOSED_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleHideClosed = () => {
+    setHideClosedColumns((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          KANBAN_HIDE_CLOSED_STORAGE_KEY,
+          next ? '1' : '0'
+        );
+      } catch {
+        // Ignore storage failures
+      }
+      return next;
+    });
   };
 
   const grouped = useMemo(() => {
@@ -229,46 +255,82 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
     { id: 'detailed', label: kanbanCopy.densityDetailed },
   ];
 
+  const closedCount = grouped.rejected.length + grouped.withdrawn.length;
+  const visibleColumns = hideClosedColumns
+    ? KANBAN_COLUMNS.filter(
+        (c) => c.id !== 'rejected' && c.id !== 'withdrawn'
+      )
+    : KANBAN_COLUMNS;
+
   return (
     <section
       id="saved-jobs-kanban-board"
       data-density={density}
+      data-hide-closed={hideClosedColumns ? 'true' : 'false'}
       aria-label={kanbanCopy.boardAria}
       className="space-y-3"
     >
-      {/* Card Density Toolbar */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          {kanbanCopy.densityLabel}:
-        </span>
-        <div
-          id="kanban-density-control"
-          role="group"
-          aria-label={kanbanCopy.densityLabel}
-          className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md"
+      {/* Card Density & Column Visibility Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          id="kanban-toggle-closed-btn"
+          type="button"
+          aria-pressed={hideClosedColumns}
+          onClick={handleToggleHideClosed}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap ${
+            hideClosedColumns
+              ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 font-semibold'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
         >
-          {densityOptions.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              data-testid={`kanban-density-${opt.id}`}
-              aria-pressed={density === opt.id}
-              onClick={() => handleChangeDensity(opt.id)}
-              className={`px-2.5 py-1 text-[11px] rounded transition-colors whitespace-nowrap ${
-                density === opt.id
-                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 font-medium'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+          {hideClosedColumns ? (
+            <Eye className="w-3.5 h-3.5" />
+          ) : (
+            <EyeOff className="w-3.5 h-3.5" />
+          )}
+          <span>
+            {hideClosedColumns
+              ? kanbanCopy.showClosedBtn
+              : kanbanCopy.hideClosedBtn}
+          </span>
+          <span className="font-mono tabular-nums opacity-75">
+            ({closedCount})
+          </span>
+        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {kanbanCopy.densityLabel}:
+          </span>
+          <div
+            id="kanban-density-control"
+            role="group"
+            aria-label={kanbanCopy.densityLabel}
+            className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md"
+          >
+            {densityOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`kanban-density-${opt.id}`}
+                aria-pressed={density === opt.id}
+                onClick={() => handleChangeDensity(opt.id)}
+                className={`px-2.5 py-1 text-[11px] rounded transition-colors whitespace-nowrap ${
+                  density === opt.id
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 font-medium'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       <div className="overflow-x-auto pb-3 -mx-1 px-1">
         <div className="flex items-start gap-3 min-w-max">
-          {KANBAN_COLUMNS.map((col) => {
+          {visibleColumns.map((col) => {
             const items = grouped[col.id];
             const isDropTarget = dragOverColumn === col.id;
             const colLabel = stageLabels[col.id];

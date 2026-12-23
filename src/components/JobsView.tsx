@@ -824,7 +824,9 @@ export const JobsView: React.FC<JobsViewProps> = ({
                 >
                   {uiLang === 'az'
                     ? `Axtarış (${jobs.length})`
-                    : `Поиск (${jobs.length})`}
+                    : uiLang === 'ru'
+                      ? `Поиск (${jobs.length})`
+                      : `Search (${jobs.length})`}
                 </button>
                 <button
                   type="button"
@@ -838,7 +840,9 @@ export const JobsView: React.FC<JobsViewProps> = ({
                 >
                   {uiLang === 'az'
                     ? `Saxlanılan (${savedJobs.length})`
-                    : `Сохранённые (${savedJobs.length})`}
+                    : uiLang === 'ru'
+                      ? `Сохранённые (${savedJobs.length})`
+                      : `Saved (${savedJobs.length})`}
                 </button>
               </div>
 

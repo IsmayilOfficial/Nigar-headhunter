@@ -156,7 +156,7 @@ function getStageRank(stage: NormalizedApplication['stage']): number {
 }
 
 function formatDayMonth(d: Date, uiLang: UiLanguage): string {
-  const locale = uiLang === 'az' ? 'az-Latn-AZ' : 'ru-RU';
+  const locale = uiLang === 'az' ? 'az-Latn-AZ' : uiLang === 'ru' ? 'ru-RU' : 'en-US';
   try {
     return new Intl.DateTimeFormat(locale, {
       day: '2-digit',
@@ -168,7 +168,7 @@ function formatDayMonth(d: Date, uiLang: UiLanguage): string {
 }
 
 function formatShortMonth(d: Date, uiLang: UiLanguage): string {
-  const locale = uiLang === 'az' ? 'az-Latn-AZ' : 'ru-RU';
+  const locale = uiLang === 'az' ? 'az-Latn-AZ' : uiLang === 'ru' ? 'ru-RU' : 'en-US';
   try {
     return new Intl.DateTimeFormat(locale, {
       month: 'short',
@@ -179,7 +179,7 @@ function formatShortMonth(d: Date, uiLang: UiLanguage): string {
 }
 
 function formatMonthYear(d: Date, uiLang: UiLanguage): string {
-  const locale = uiLang === 'az' ? 'az-Latn-AZ' : 'ru-RU';
+  const locale = uiLang === 'az' ? 'az-Latn-AZ' : uiLang === 'ru' ? 'ru-RU' : 'en-US';
   try {
     return new Intl.DateTimeFormat(locale, {
       month: 'short',

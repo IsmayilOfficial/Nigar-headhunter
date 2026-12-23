@@ -9,18 +9,24 @@ import {
   ExternalLink,
   CheckCircle2,
   Circle,
+  Calendar,
+  Clock,
+  ArrowRight,
   X,
 } from 'lucide-react';
 import type {
   CandidateProfile,
   ChatMessage,
   EmailDraft,
+  FollowUpRecord,
   GeneratedDocument,
   JobListing,
+  ScheduledJobEvent,
   UiLanguage,
   WorkspaceTab,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
+import type { DueFollowUpItem } from '../lib/followUpNotifications.ts';
 
 interface ChatViewProps {
   uiLang: UiLanguage;
@@ -35,6 +41,11 @@ interface ChatViewProps {
   documentsCount?: number;
   savedJobsCount?: number;
   hasPrepOrOutreach?: boolean;
+  dueFollowUps?: DueFollowUpItem[];
+  scheduledCalendarEvents?: ScheduledJobEvent[];
+  interviewingJobs?: JobListing[];
+  onOpenOutreach?: () => void;
+  onOpenInterviewCalendar?: () => void;
 }
 
 const ONBOARDING_DISMISSED_KEY = 'baku_career_onboarding_dismissed_v1';
@@ -52,6 +63,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
   documentsCount = 0,
   savedJobsCount = 0,
   hasPrepOrOutreach = false,
+  dueFollowUps = [],
+  scheduledCalendarEvents = [],
+  interviewingJobs = [],
+  onOpenOutreach,
+  onOpenInterviewCalendar,
 }) => {
   const copy = UI_COPY[uiLang].chat;
   const [input, setInput] = useState('');
@@ -131,6 +147,48 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const showOnboardingChecklist =
     !checklistDismissed && onboardingDoneCount < onboardingSteps.length;
 
+  const nowMs = Date.now();
+  const upcomingEvents = scheduledCalendarEvents
+    .filter((ev) => {
+      const ts = new Date(ev.startIso).getTime();
+      return Number.isFinite(ts) && ts >= nowMs - 2 * 60 * 60 * 1000;
+    })
+    .sort((a, b) => new Date(a.startIso).getTime() - new Date(b.startIso).getTime())
+    .slice(0, 3);
+
+  const visibleDueFollowUps = dueFollowUps.slice(0, 3);
+  const showInterviewingFallback =
+    upcomingEvents.length === 0 && interviewingJobs.length > 0;
+  const hasPriorities =
+    visibleDueFollowUps.length > 0 ||
+    upcomingEvents.length > 0 ||
+    showInterviewingFallback;
+
+  const formatEventWhen = (iso: string): string => {
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return '';
+    const today = new Date();
+    const isToday =
+      dt.getFullYear() === today.getFullYear() &&
+      dt.getMonth() === today.getMonth() &&
+      dt.getDate() === today.getDate();
+    const tomorrow = new Date(today.getTime() + 86400000);
+    const isTomorrow =
+      dt.getFullYear() === tomorrow.getFullYear() &&
+      dt.getMonth() === tomorrow.getMonth() &&
+      dt.getDate() === tomorrow.getDate();
+    const timeStr = dt.toLocaleTimeString(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    if (isToday) return `${copy.priorities.todayBadge} · ${timeStr}`;
+    if (isTomorrow) return `${copy.priorities.tomorrowBadge} · ${timeStr}`;
+    return `${dt.toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+    })} · ${timeStr}`;
+  };
+
   return (
     <div className="flex flex-col h-[calc(100vh-4rem)] max-w-5xl mx-auto w-full px-4 sm:px-6 py-4 gap-4">
       {/* Editorial Header Banner with Nigar Portrait & Baku Skyline */}
@@ -173,13 +231,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 mt-1">
                 <span>
                   {profile.targetRole ||
-                    (uiLang === 'az' ? 'Hədəf vəzifə seçilməyib' : 'Целевая роль не указана')}
+                    (uiLang === 'az'
+                      ? 'Hədəf vəzifə seçilməyib'
+                      : uiLang === 'ru'
+                      ? 'Целевая роль не указана'
+                      : 'No target role set')}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
                   {uiLang === 'az'
                     ? `Profil: ${completedFields}/6 bölmə`
-                    : `Профиль: ${completedFields}/6 полей`}
+                    : uiLang === 'ru'
+                    ? `Профиль: ${completedFields}/6 полей`
+                    : `Profile: ${completedFields}/6 fields`}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{profile.location || 'Bakı'}</span>
@@ -197,6 +261,145 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Today's Priorities Strip: Overdue Follow-ups & Upcoming Interviews */}
+      {hasPriorities && (
+        <section
+          id="chat-todays-priorities"
+          aria-label={copy.priorities.title}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-3 space-y-2.5 shrink-0"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+              {copy.priorities.title}
+            </h2>
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium">
+              {visibleDueFollowUps.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenOutreach ? onOpenOutreach() : onNavigate('outreach')
+                  }
+                  className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-300 hover:underline whitespace-nowrap"
+                >
+                  <span>{copy.priorities.openOutreachBtn}</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              )}
+              {(upcomingEvents.length > 0 || showInterviewingFallback) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenInterviewCalendar
+                      ? onOpenInterviewCalendar()
+                      : onNavigate('interview')
+                  }
+                  className="inline-flex items-center gap-1 text-teal-800 dark:text-teal-300 hover:underline whitespace-nowrap"
+                >
+                  <span>{copy.priorities.openCalendarBtn}</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {visibleDueFollowUps.length > 0 && (
+              <div
+                data-testid="priorities-overdue-group"
+                className="space-y-1.5"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span>{copy.priorities.overdueLabel}</span>
+                  <span className="font-mono tabular-nums text-amber-700/80 dark:text-amber-400/80">
+                    ({dueFollowUps.length})
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {visibleDueFollowUps.map((item) => (
+                    <button
+                      key={item.record.id}
+                      type="button"
+                      onClick={() =>
+                        onOpenOutreach
+                          ? onOpenOutreach()
+                          : onNavigate('outreach')
+                      }
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs rounded border border-amber-200/80 dark:border-amber-900/70 bg-amber-50/50 dark:bg-amber-950/25 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
+                    >
+                      <span className="min-w-0 truncate font-medium text-slate-900 dark:text-slate-100">
+                        {item.record.company} · {item.record.role}
+                      </span>
+                      <span className="font-mono tabular-nums text-[11px] font-semibold text-amber-800 dark:text-amber-300 shrink-0">
+                        {item.daysOverdue > 0
+                          ? `${item.daysOverdue}${copy.priorities.overdueSuffix}`
+                          : copy.priorities.dueTodayBadge}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(upcomingEvents.length > 0 || showInterviewingFallback) && (
+              <div
+                data-testid="priorities-upcoming-group"
+                className="space-y-1.5"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-800 dark:text-teal-300">
+                  <Calendar className="w-3.5 h-3.5 shrink-0" />
+                  <span>{copy.priorities.upcomingLabel}</span>
+                  <span className="font-mono tabular-nums text-teal-700/80 dark:text-teal-400/80">
+                    ({upcomingEvents.length > 0 ? upcomingEvents.length : interviewingJobs.length})
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {upcomingEvents.length > 0
+                    ? upcomingEvents.map((ev) => (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          onClick={() =>
+                            onOpenInterviewCalendar
+                              ? onOpenInterviewCalendar()
+                              : onNavigate('interview')
+                          }
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs rounded border border-teal-200/80 dark:border-teal-900/70 bg-teal-50/40 dark:bg-teal-950/25 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors"
+                        >
+                          <span className="min-w-0 truncate font-medium text-slate-900 dark:text-slate-100">
+                            {ev.company || ev.jobTitle || ev.summary}
+                          </span>
+                          <span className="font-mono tabular-nums text-[11px] font-semibold text-teal-800 dark:text-teal-300 shrink-0">
+                            {formatEventWhen(ev.startIso)}
+                          </span>
+                        </button>
+                      ))
+                    : interviewingJobs.slice(0, 3).map((job) => (
+                        <button
+                          key={job.sourceUrl}
+                          type="button"
+                          onClick={() =>
+                            onOpenInterviewCalendar
+                              ? onOpenInterviewCalendar()
+                              : onNavigate('interview')
+                          }
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs rounded border border-teal-200/80 dark:border-teal-900/70 bg-teal-50/40 dark:bg-teal-950/25 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors"
+                        >
+                          <span className="min-w-0 truncate font-medium text-slate-900 dark:text-slate-100">
+                            {job.company} · {job.title}
+                          </span>
+                          <span className="text-[11px] font-medium text-teal-800 dark:text-teal-300 shrink-0">
+                            {copy.priorities.interviewingStageHint}
+                          </span>
+                        </button>
+                      ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Compact Onboarding Progress Checklist */}
       {showOnboardingChecklist && (
@@ -290,7 +493,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1">
               <span className="font-semibold text-slate-700 dark:text-slate-200">
                 {msg.role === 'user'
-                  ? profile.fullName || (uiLang === 'az' ? 'Siz' : 'Вы')
+                  ? profile.fullName ||
+                    (uiLang === 'az' ? 'Siz' : uiLang === 'ru' ? 'Вы' : 'You')
                   : UI_COPY[uiLang].brandTitle}
               </span>
               <span aria-hidden="true">·</span>
@@ -325,7 +529,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
                           <UserCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
                           <span>
-                            {uiLang === 'az' ? 'Profil yeniləndi:' : 'Профиль обновлён:'}{' '}
+                            {uiLang === 'az'
+                              ? 'Profil yeniləndi:'
+                              : uiLang === 'ru'
+                                ? 'Профиль обновлён:'
+                                : 'Profile updated:'}{' '}
                             <strong className="font-semibold text-slate-900 dark:text-slate-100">{ev.summary}</strong>
                           </span>
                         </div>
