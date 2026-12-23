@@ -143,8 +143,6 @@ function buildAllowedOrigins(): Set<string> {
   const origins = new Set<string>([
     'http://localhost:3000',
     'http://127.0.0.1:3000',
-    'https://ais-dev-igt7dwhc3pdp77char7hxc-658928166762.europe-west1.run.app',
-    'https://ais-pre-igt7dwhc3pdp77char7hxc-658928166762.europe-west1.run.app',
   ]);
 
   const addOrigin = (candidate?: string) => {
@@ -154,6 +152,15 @@ function buildAllowedOrigins(): Set<string> {
       const parsed = new URL(clean);
       if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
         origins.add(parsed.origin);
+        if (parsed.hostname.startsWith('ais-dev-')) {
+          origins.add(
+            `${parsed.protocol}//${parsed.hostname.replace(/^ais-dev-/, 'ais-pre-')}${parsed.port ? `:${parsed.port}` : ''}`
+          );
+        } else if (parsed.hostname.startsWith('ais-pre-')) {
+          origins.add(
+            `${parsed.protocol}//${parsed.hostname.replace(/^ais-pre-/, 'ais-dev-')}${parsed.port ? `:${parsed.port}` : ''}`
+          );
+        }
       }
     } catch {
       // ignore invalid URL entries
