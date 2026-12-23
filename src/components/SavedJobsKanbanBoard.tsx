@@ -19,6 +19,10 @@ import type {
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 
+export type KanbanCardDensity = 'compact' | 'comfortable' | 'detailed';
+
+const KANBAN_DENSITY_STORAGE_KEY = 'nigar_kanban_card_density_v1';
+
 interface SavedJobsKanbanBoardProps {
   uiLang: UiLanguage;
   savedJobs: JobListing[];
@@ -78,6 +82,30 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
   const [draggedUrl, setDraggedUrl] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] =
     useState<SavedJobApplicationStatus | null>(null);
+  const [density, setDensity] = useState<KanbanCardDensity>(() => {
+    try {
+      const saved = window.localStorage.getItem(KANBAN_DENSITY_STORAGE_KEY);
+      if (
+        saved === 'compact' ||
+        saved === 'comfortable' ||
+        saved === 'detailed'
+      ) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    return 'comfortable';
+  });
+
+  const handleChangeDensity = (next: KanbanCardDensity) => {
+    setDensity(next);
+    try {
+      window.localStorage.setItem(KANBAN_DENSITY_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage failures
+    }
+  };
 
   const grouped = useMemo(() => {
     const buckets: Record<SavedJobApplicationStatus, JobListing[]> = {
@@ -182,12 +210,62 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
     }
   };
 
+  const isCompact = density === 'compact';
+  const isDetailed = density === 'detailed';
+  const columnWidthClass = isCompact
+    ? 'w-[228px]'
+    : isDetailed
+    ? 'w-[316px]'
+    : 'w-[272px]';
+  const columnListClass = isCompact
+    ? 'p-2 space-y-1.5 overflow-y-auto flex-1 min-h-[120px]'
+    : isDetailed
+    ? 'p-3 space-y-3 overflow-y-auto flex-1 min-h-[150px]'
+    : 'p-2.5 space-y-2.5 overflow-y-auto flex-1 min-h-[140px]';
+
+  const densityOptions: Array<{ id: KanbanCardDensity; label: string }> = [
+    { id: 'compact', label: kanbanCopy.densityCompact },
+    { id: 'comfortable', label: kanbanCopy.densityComfortable },
+    { id: 'detailed', label: kanbanCopy.densityDetailed },
+  ];
+
   return (
     <section
       id="saved-jobs-kanban-board"
+      data-density={density}
       aria-label={kanbanCopy.boardAria}
       className="space-y-3"
     >
+      {/* Card Density Toolbar */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          {kanbanCopy.densityLabel}:
+        </span>
+        <div
+          id="kanban-density-control"
+          role="group"
+          aria-label={kanbanCopy.densityLabel}
+          className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md"
+        >
+          {densityOptions.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              data-testid={`kanban-density-${opt.id}`}
+              aria-pressed={density === opt.id}
+              onClick={() => handleChangeDensity(opt.id)}
+              className={`px-2.5 py-1 text-[11px] rounded transition-colors whitespace-nowrap ${
+                density === opt.id
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 font-medium'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="overflow-x-auto pb-3 -mx-1 px-1">
         <div className="flex items-start gap-3 min-w-max">
           {KANBAN_COLUMNS.map((col) => {
@@ -203,7 +281,7 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                 onDragOver={(e) => handleColumnDragOver(e, col.id)}
                 onDragLeave={(e) => handleColumnDragLeave(e, col.id)}
                 onDrop={(e) => handleColumnDrop(e, col.id)}
-                className={`w-[272px] shrink-0 rounded-lg border transition-colors flex flex-col max-h-[680px] ${
+                className={`${columnWidthClass} shrink-0 rounded-lg border transition-all flex flex-col max-h-[680px] ${
                   isDropTarget
                     ? 'border-teal-600 dark:border-teal-400 bg-teal-50/50 dark:bg-teal-950/30 border-dashed'
                     : 'border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/70'
@@ -229,7 +307,7 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                 </div>
 
                 {/* Column Cards */}
-                <div className="p-2.5 space-y-2.5 overflow-y-auto flex-1 min-h-[140px]">
+                <div className={columnListClass}>
                   {items.length === 0 ? (
                     <div
                       className={`h-full min-h-[112px] rounded-md border border-dashed flex items-center justify-center p-3 text-center text-[11px] leading-relaxed ${
@@ -262,7 +340,13 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                           data-job-url={job.sourceUrl}
                           onDragStart={(e) => handleDragStart(e, job.sourceUrl)}
                           onDragEnd={handleDragEnd}
-                          className={`bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md p-3 space-y-2.5 cursor-grab active:cursor-grabbing transition-opacity ${
+                          className={`bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md cursor-grab active:cursor-grabbing transition-opacity ${
+                            isCompact
+                              ? 'p-2 space-y-1.5'
+                              : isDetailed
+                              ? 'p-3.5 space-y-3'
+                              : 'p-3 space-y-2.5'
+                          } ${
                             isDragging
                               ? 'opacity-45 ring-2 ring-teal-600 dark:ring-teal-400'
                               : 'hover:border-slate-300 dark:hover:border-slate-700'
@@ -271,7 +355,15 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                           {/* Top Row: Title + Grip Handle */}
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2">
+                              <h4
+                                className={`font-semibold text-slate-900 dark:text-slate-100 leading-snug ${
+                                  isCompact
+                                    ? 'text-[11px] truncate'
+                                    : isDetailed
+                                    ? 'text-sm line-clamp-2'
+                                    : 'text-xs line-clamp-2'
+                                }`}
+                              >
                                 {job.title}
                               </h4>
                               <p className="text-[11px] font-medium text-slate-600 dark:text-slate-400 truncate mt-0.5">
@@ -289,25 +381,59 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
 
                           {/* Metadata Row */}
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className="truncate max-w-[130px]">
-                              {job.location}
-                            </span>
+                            {!isCompact && (
+                              <span className="truncate max-w-[140px]">
+                                {job.location}
+                              </span>
+                            )}
                             {job.salary && (
                               <>
-                                <span aria-hidden="true">·</span>
+                                {!isCompact && <span aria-hidden="true">·</span>}
                                 <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
                                   {job.salary}
                                 </span>
                               </>
                             )}
-                            <span aria-hidden="true">·</span>
+                            {(!isCompact || job.salary) && (
+                              <span aria-hidden="true">·</span>
+                            )}
                             <span className={`font-semibold ${fitColor}`}>
                               {fitLabels[job.fitLevel]}
                             </span>
+                            {isDetailed && job.sourceName && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>{job.sourceName}</span>
+                              </>
+                            )}
                           </div>
 
+                          {/* Detailed mode: Fit summary & missing gaps */}
+                          {isDetailed && job.whyItFits && (
+                            <p
+                              data-testid="kanban-card-why-fits"
+                              className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-400 line-clamp-3"
+                            >
+                              {job.whyItFits}
+                            </p>
+                          )}
+
+                          {isDetailed &&
+                            job.missingGaps &&
+                            job.missingGaps.length > 0 && (
+                              <div
+                                data-testid="kanban-card-gaps"
+                                className="text-[11px] text-slate-500 dark:text-slate-400"
+                              >
+                                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                  {kanbanCopy.gapsLabel}:{' '}
+                                </span>
+                                <span>{job.missingGaps.slice(0, 3).join(', ')}</span>
+                              </div>
+                            )}
+
                           {/* Linked CV Version & Notes Preview */}
-                          {job.linkedVersionLabel && (
+                          {!isCompact && job.linkedVersionLabel && (
                             <div className="flex items-center gap-1.5 text-[11px] font-medium text-teal-800 dark:text-teal-300 truncate">
                               <FileText className="w-3 h-3 shrink-0" />
                               <span className="truncate">
@@ -316,51 +442,64 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                             </div>
                           )}
 
-                          {job.notes && job.notes.trim() && (
-                            <div className="flex items-start gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded px-2 py-1.5">
+                          {!isCompact && job.notes && job.notes.trim() && (
+                            <div
+                              data-testid="kanban-card-notes"
+                              className="flex items-start gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded px-2 py-1.5"
+                            >
                               <NotebookPen className="w-3 h-3 shrink-0 mt-0.5 text-slate-400" />
-                              <span className="line-clamp-2 leading-snug">
+                              <span
+                                className={`leading-snug ${
+                                  isDetailed ? 'line-clamp-4' : 'line-clamp-2'
+                                }`}
+                              >
                                 {job.notes.trim()}
                               </span>
                             </div>
                           )}
 
                           {/* Status Select Fallback (Keyboard / Touch) */}
-                          <select
-                            data-testid="kanban-card-status-select"
-                            value={currentStatus}
-                            aria-label={kanbanCopy.moveAria}
-                            onChange={(e) =>
-                              onUpdateStatus(
-                                job.sourceUrl,
-                                e.target.value as SavedJobApplicationStatus
-                              )
-                            }
-                            className="w-full px-2 py-1 text-[11px] font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
-                          >
-                            <option value="saved">{statusCopy.saved}</option>
-                            <option value="applied">{statusCopy.applied}</option>
-                            <option value="interviewing">
-                              {statusCopy.interviewing}
-                            </option>
-                            <option value="offer">{statusCopy.offer}</option>
-                            <option value="rejected">
-                              {statusCopy.rejected}
-                            </option>
-                            <option value="withdrawn">
-                              {statusCopy.withdrawn}
-                            </option>
-                          </select>
+                          {!isCompact && (
+                            <select
+                              data-testid="kanban-card-status-select"
+                              value={currentStatus}
+                              aria-label={kanbanCopy.moveAria}
+                              onChange={(e) =>
+                                onUpdateStatus(
+                                  job.sourceUrl,
+                                  e.target.value as SavedJobApplicationStatus
+                                )
+                              }
+                              className="w-full px-2 py-1 text-[11px] font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                            >
+                              <option value="saved">{statusCopy.saved}</option>
+                              <option value="applied">{statusCopy.applied}</option>
+                              <option value="interviewing">
+                                {statusCopy.interviewing}
+                              </option>
+                              <option value="offer">{statusCopy.offer}</option>
+                              <option value="rejected">
+                                {statusCopy.rejected}
+                              </option>
+                              <option value="withdrawn">
+                                {statusCopy.withdrawn}
+                              </option>
+                            </select>
+                          )}
 
-                          {/* Compact Action Row */}
-                          <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center gap-0.5">
+                          {/* Action Row */}
+                          <div
+                            className={`flex items-center justify-between gap-1 border-t border-slate-100 dark:border-slate-800 ${
+                              isCompact ? 'pt-1 flex-wrap' : 'pt-1.5'
+                            }`}
+                          >
+                            <div className="flex items-center gap-0.5 flex-wrap">
                               <button
                                 type="button"
                                 onClick={() => onTailorCvForJob(job)}
                                 title={jobsCopy.tailorCv}
                                 aria-label={jobsCopy.tailorCv}
-                                className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
+                                className={`${isCompact ? 'p-1' : 'p-1.5'} text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors`}
                               >
                                 <FileText className="w-3.5 h-3.5" />
                               </button>
@@ -371,7 +510,7 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                                   onClick={() => onAtsMatchForJob(job)}
                                   title={kanbanCopy.atsMatchBtn}
                                   aria-label={kanbanCopy.atsMatchBtn}
-                                  className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors"
+                                  className={`${isCompact ? 'p-1' : 'p-1.5'} text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors`}
                                 >
                                   <ScanSearch className="w-3.5 h-3.5" />
                                 </button>
@@ -381,7 +520,7 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                                 onClick={() => onDraftEmailForJob(job)}
                                 title={jobsCopy.draftEmail}
                                 aria-label={jobsCopy.draftEmail}
-                                className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
+                                className={`${isCompact ? 'p-1' : 'p-1.5'} text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors`}
                               >
                                 <Mail className="w-3.5 h-3.5" />
                               </button>
@@ -392,7 +531,7 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                                   onClick={() => onPrepInterviewForJob(job)}
                                   title={jobsCopy.prepInterview}
                                   aria-label={jobsCopy.prepInterview}
-                                  className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors"
+                                  className={`${isCompact ? 'p-1' : 'p-1.5'} text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors`}
                                 >
                                   <Award className="w-3.5 h-3.5" />
                                 </button>
@@ -404,25 +543,27 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                                   onClick={() => onNegotiateSalaryForJob(job)}
                                   title={kanbanCopy.negotiateSalaryBtn}
                                   aria-label={kanbanCopy.negotiateSalaryBtn}
-                                  className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors"
+                                  className={`${isCompact ? 'p-1' : 'p-1.5'} text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors`}
                                 >
                                   <Scale className="w-3.5 h-3.5" />
                                 </button>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => onScheduleJobInCalendar(job)}
-                                title={jobsCopy.calendarScheduler.scheduleBtn}
-                                aria-label={
-                                  jobsCopy.calendarScheduler.scheduleBtn
-                                }
-                                className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors"
-                              >
-                                <CalendarPlus className="w-3.5 h-3.5" />
-                              </button>
+                              {!isCompact && (
+                                <button
+                                  type="button"
+                                  onClick={() => onScheduleJobInCalendar(job)}
+                                  title={jobsCopy.calendarScheduler.scheduleBtn}
+                                  aria-label={
+                                    jobsCopy.calendarScheduler.scheduleBtn
+                                  }
+                                  className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors"
+                                >
+                                  <CalendarPlus className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
 
-                            <div className="flex items-center gap-0.5">
+                            <div className="flex items-center gap-0.5 shrink-0">
                               {href && (
                                 <a
                                   href={href}
@@ -430,7 +571,7 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                                   rel="noopener noreferrer"
                                   title={kanbanCopy.openBtn}
                                   aria-label={kanbanCopy.openBtn}
-                                  className="p-1.5 text-teal-800 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors"
+                                  className={`${isCompact ? 'p-1' : 'p-1.5'} text-teal-800 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors`}
                                 >
                                   <ExternalLink className="w-3.5 h-3.5" />
                                 </a>
@@ -440,7 +581,7 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                                 onClick={() => onRemoveJob(job)}
                                 title={kanbanCopy.removeBtn}
                                 aria-label={kanbanCopy.removeBtn}
-                                className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded transition-colors"
+                                className={`${isCompact ? 'p-1' : 'p-1.5'} text-slate-400 dark:text-slate-500 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded transition-colors`}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
