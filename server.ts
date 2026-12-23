@@ -31,6 +31,9 @@ import type {
   InterviewSimulatorFeedback,
   InterviewStarTip,
   JobListing,
+  LinkedInPostDraft,
+  LinkedInPostFormat,
+  LinkedInPostTone,
   LocationSalaryMarketResult,
   PostInterviewLessonsSummary,
   ProposedCalendarBlock,
@@ -106,6 +109,7 @@ import {
   GmailAnalyzeBodySchema,
   GmailSendBodySchema,
   ImportLinkedInBodySchema,
+  LinkedInPostBodySchema,
   InterviewDebriefBodySchema,
   InterviewFeedbackBodySchema,
   InterviewPrepBodySchema,
@@ -1988,6 +1992,213 @@ app.post(
     });
   } catch (err) {
     sendRouteError('import-linkedin', err, req, res, { isGemini: true });
+  }
+});
+
+app.post(
+  '/api/linkedin/post',
+  requireDailyGeminiBudget,
+  validateBody(LinkedInPostBodySchema),
+  async (req: AuthenticatedRequest, res) => {
+  try {
+    const {
+      language,
+      targetRole,
+      topic = '',
+      tone,
+      format,
+      selectedAchievements = [],
+      profile,
+      cvContent = '',
+      uiLang = 'az',
+    } = req.body as {
+      language: DocLanguage;
+      targetRole: string;
+      topic?: string;
+      tone: LinkedInPostTone;
+      format: LinkedInPostFormat;
+      selectedAchievements?: string[];
+      profile?: Partial<CandidateProfile>;
+      cvContent?: string;
+      uiLang?: UiLanguage;
+    };
+
+    const langName =
+      language === 'az'
+        ? 'Azerbaijani (azərbaycan dili)'
+        : language === 'ru'
+        ? 'Russian (русский язык)'
+        : 'English';
+
+    const toneInstructions: Record<LinkedInPostTone, string> = {
+      insightful:
+        'Reflective, executive, measured. Distill one sharp industry observation from real hands-on work.',
+      storytelling:
+        'First-person narrative with tension, turning point, decision made, and takeaway.',
+      contrarian:
+        'Respectful, well-reasoned challenge to a common industry assumption, backed by real practice.',
+      tactical:
+        'Concrete, actionable breakdown that peers in the same role can immediately apply.',
+    };
+
+    const formatInstructions: Record<LinkedInPostFormat, string> = {
+      post:
+        'A cohesive short-paragraph thought-leadership post (140–230 words). Crisp line breaks, easy to scan on mobile.',
+      lessons_list:
+        'A brief opening story followed by 3–5 concise numbered lessons grounded in real execution (160–250 words).',
+      case_study:
+        'Mini case study structured around Problem -> Action -> Measured Outcome -> Broader Lesson (170–260 words).',
+    };
+
+    const expLines = (profile?.experience || [])
+      .slice(0, 4)
+      .map((exp) => {
+        const bullets = (exp.highlights || []).slice(0, 5).join(' | ');
+        return `${exp.role} at ${exp.company} (${exp.startDate}–${exp.current ? 'Present' : exp.endDate})${bullets ? `: ${bullets}` : ''}`;
+      })
+      .join('\n');
+
+    const achievementBlock =
+      selectedAchievements.length > 0
+        ? selectedAchievements.map((a, i) => `${i + 1}. ${a}`).join('\n')
+        : 'No specific bullets manually selected — ground the post in the experience highlights and CV excerpt below.';
+
+    const trimmedCv = cvContent.trim().slice(0, 6000);
+
+    const systemInstruction = `You are a senior executive ghostwriter crafting authentic LinkedIn thought-leadership posts for ambitious professionals in Baku, CIS, and global markets.
+
+STRICT RULES:
+1. Write EVERYTHING (hook, body, callToAction, hashtags) naturally in ${langName}.
+2. Ground EVERY claim, metric, project, and outcome strictly in the candidate's provided target role, experience highlights, selected achievements, or CV excerpt.
+3. NEVER invent percentages, revenue figures, company names, awards, team sizes, or events that are not present in the provided input. If a metric is absent, focus on the strategic lesson, process, or qualitative outcome instead.
+4. Keep the hook crisp (1–2 short lines, under 180 characters) so it earns the "See more" click naturally without clickbait.
+5. Avoid clichés and AI tropes ("Thrilled to announce", "In today's fast-paced world", "Game-changer", "Let's dive in", "Agree?", emoji clutter). Use zero or at most 1 tasteful emoji only if truly natural — zero emojis is preferred.
+6. Keep formatting clean with short paragraphs and blank lines in "body". Do not duplicate the hook or callToAction inside "body".
+7. Provide 3–5 relevant, lowercase/CamelCase hashtags (without spaces) including the target role/domain.
+8. Set "sourceAchievement" to a short summary (in ${uiLang === 'az' ? 'Azerbaijani' : uiLang === 'ru' ? 'Russian' : 'English'}) of which real achievement or CV experience anchored the post.`;
+
+    const prompt = [
+      `Target Role: ${targetRole}`,
+      `Candidate Industry: ${profile?.industry || 'Not specified'}`,
+      `Location: ${profile?.location || 'Not specified'}`,
+      `Years of Experience: ${profile?.yearsOfExperience || 'Not specified'}`,
+      `Core Skills: ${(profile?.skills || []).slice(0, 12).join(', ') || 'Not specified'}`,
+      `Tone: ${tone} — ${toneInstructions[tone]}`,
+      `Format: ${format} — ${formatInstructions[format]}`,
+      topic.trim() ? `Requested Angle / Topic: ${topic.trim()}` : 'Requested Angle / Topic: Choose the sharpest thought-leadership angle implied by the achievements below.',
+      '',
+      'Selected Achievements to Feature:',
+      achievementBlock,
+      expLines ? `\nRecent Experience Context:\n${expLines}` : '',
+      trimmedCv ? `\nCV Excerpt (use strictly as factual grounding):\n${trimmedCv}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const schema = {
+      type: 'object',
+      properties: {
+        hook: {
+          type: 'string',
+          description: 'Opening 1-2 lines under 180 characters to stop the scroll without clickbait.',
+        },
+        body: {
+          type: 'string',
+          description: 'Main LinkedIn post body with clean paragraph breaks. Do not repeat hook or callToAction.',
+        },
+        callToAction: {
+          type: 'string',
+          description: 'A thoughtful, non-gimmicky closing question or takeaway inviting peer discussion.',
+        },
+        hashtags: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '3 to 5 relevant hashtags starting with #.',
+        },
+        sourceAchievement: {
+          type: 'string',
+          description: 'Concise note naming the real CV achievement or role context that grounded this post.',
+        },
+      },
+      required: ['hook', 'body', 'callToAction', 'hashtags', 'sourceAchievement'],
+    };
+
+    consumeDailyGeminiCall(geminiUserContext.getStore()?.uid);
+    let interaction;
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        interaction = await ai.interactions.create({
+          model: MODEL_NAME,
+          input: prompt,
+          system_instruction: systemInstruction,
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema,
+          },
+        });
+        break;
+      } catch (err) {
+        if (err instanceof DailyBudgetExceededError) throw err;
+        lastErr = err;
+        const status = getErrorStatus(err);
+        if ((status === 429 || status === 503) && attempt === 0) {
+          await sleep(1200);
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (!interaction) throw lastErr || new Error('Failed to generate LinkedIn post');
+
+    const rawText = (interaction.output_text || '').trim();
+    if (!rawText) {
+      throw new Error('Empty response received while generating LinkedIn post');
+    }
+
+    const parsed = JSON.parse(rawText) as {
+      hook?: string;
+      body?: string;
+      callToAction?: string;
+      hashtags?: string[];
+      sourceAchievement?: string;
+    };
+
+    const hook = (parsed.hook || '').trim();
+    const body = (parsed.body || '').trim();
+    const callToAction = (parsed.callToAction || '').trim();
+    if (!hook || !body) {
+      throw new Error('Incomplete LinkedIn post generated');
+    }
+
+    const hashtags = Array.isArray(parsed.hashtags)
+      ? parsed.hashtags
+          .map((tag) => String(tag).trim().replace(/\s+/g, ''))
+          .filter(Boolean)
+          .map((tag) => (tag.startsWith('#') ? tag : `#${tag}`))
+          .slice(0, 6)
+      : [];
+
+    const post: LinkedInPostDraft = {
+      id: `li_post_${Date.now()}`,
+      language,
+      targetRole,
+      topic: topic.trim(),
+      tone,
+      format,
+      hook,
+      body,
+      callToAction,
+      hashtags,
+      sourceAchievement: (parsed.sourceAchievement || '').trim(),
+      createdAt: new Date().toISOString(),
+    };
+
+    res.json({ post });
+  } catch (err) {
+    sendRouteError('linkedin-post', err, req, res, { isGemini: true });
   }
 });
 

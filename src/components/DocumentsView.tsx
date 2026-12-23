@@ -11,6 +11,7 @@ import {
   History,
   RotateCcw,
   Target,
+  PenSquare,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -30,8 +31,8 @@ import {
   CvVersionHistoryPanel,
 } from './CvVersionHistoryPanel.tsx';
 import { CvAtsMatchPanel } from './CvAtsMatchPanel.tsx';
-import { DisclosureSection } from './DisclosureSection.tsx';
 import { LinkedInOptimizerCard } from './LinkedInOptimizerCard.tsx';
+import { LinkedInPostGeneratorCard } from './LinkedInPostGeneratorCard.tsx';
 
 const PDF_TEMPLATE_STORAGE_KEY = 'baku_career_pdf_template_v1';
 
@@ -44,7 +45,7 @@ interface DocumentsViewProps {
   prefillRole?: string;
   prefillCompany?: string;
   prefillJobDesc?: string;
-  initialSubTab?: 'create' | 'ats' | 'history';
+  initialSubTab?: 'create' | 'ats' | 'history' | 'linkedin';
   onSelectDoc: (id: string | null) => void;
   onDocumentCreated: (doc: GeneratedDocument) => void;
   onUpdateDocument: (doc: GeneratedDocument) => void;
@@ -287,7 +288,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     }
     return 'classic';
   });
-  const [studioSubTab, setStudioSubTab] = useState<'create' | 'ats' | 'history'>(
+  const [studioSubTab, setStudioSubTab] = useState<'create' | 'ats' | 'history' | 'linkedin'>(
     initialSubTab || 'create'
   );
   const [error, setError] = useState('');
@@ -867,6 +868,22 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
               </span>
             )}
           </button>
+
+          <button
+            id="documents-subtab-linkedin"
+            type="button"
+            role="tab"
+            aria-selected={studioSubTab === 'linkedin'}
+            onClick={() => setStudioSubTab('linkedin')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
+              studioSubTab === 'linkedin'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <PenSquare className="w-3.5 h-3.5" />
+            <span>LinkedIn</span>
+          </button>
         </div>
       </div>
 
@@ -1028,32 +1045,35 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         </div>
       )}
 
-      {/* SUB-TAB 1: Create & Live Preview */}
-      {studioSubTab === 'create' && (
-      <div className="space-y-6">
-        <DisclosureSection
-          title={
-            uiLang === 'ru'
-              ? 'Оптимизатор LinkedIn и заголовков'
-              : uiLang === 'az'
-              ? 'LinkedIn başlığı və profil optimizatoru'
-              : 'LinkedIn Profile & Headline Optimizer'
-          }
-          subtitle={
-            uiLang === 'ru'
-              ? 'Создайте заголовки, раздел About и чек-лист для поиска рекрутеров'
-              : uiLang === 'az'
-              ? 'Rekruter axtarışları üçün başlıq, About mətni və yoxlama siyahısı'
-              : 'Generate headlines, About summary, and recruiter keyword checklist'
-          }
+      {/* SUB-TAB 4: LinkedIn Posts & Profile Optimizer */}
+      {studioSubTab === 'linkedin' && (
+        <div
+          id="documents-panel-linkedin"
+          role="tabpanel"
+          aria-labelledby="documents-subtab-linkedin"
+          className="space-y-6 no-print"
         >
+          <LinkedInPostGeneratorCard
+            uiLang={uiLang}
+            profile={profile}
+            activeCvContent={activeContent || undefined}
+            activeCvTitle={activeDoc?.title}
+            isSignedIn={isSignedIn}
+            onGoogleSignIn={onGoogleSignIn}
+          />
+
           <LinkedInOptimizerCard
             uiLang={uiLang}
             profile={profile}
             isSignedIn={isSignedIn}
             onGoogleSignIn={onGoogleSignIn}
           />
-        </DisclosureSection>
+        </div>
+      )}
+
+      {/* SUB-TAB 1: Create & Live Preview */}
+      {studioSubTab === 'create' && (
+      <div className="space-y-6">
       <div
         id="documents-panel-create"
         role="tabpanel"

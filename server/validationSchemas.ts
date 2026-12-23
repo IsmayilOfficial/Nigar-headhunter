@@ -269,6 +269,20 @@ export const ImportLinkedInBodySchema = z
   })
   .strict();
 
+export const LinkedInPostBodySchema = z
+  .object({
+    language: DocLangSchema,
+    targetRole: z.string().trim().min(1).max(200),
+    topic: z.string().max(400).optional(),
+    tone: z.enum(['insightful', 'storytelling', 'contrarian', 'tactical']),
+    format: z.enum(['post', 'lessons_list', 'case_study']),
+    selectedAchievements: z.array(z.string().trim().min(1).max(1000)).max(10).optional(),
+    profile: PartialCandidateProfileSchema.optional(),
+    cvContent: z.string().max(30000).optional(),
+    uiLang: UiLangSchema.optional(),
+  })
+  .strict();
+
 export const SkillHeatmapBodySchema = z
   .object({
     skills: z.array(z.string().max(120)).max(80).optional(),

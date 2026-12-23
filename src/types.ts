@@ -670,3 +670,28 @@ export interface CareerGrowthInsightsResult {
   generatedAt: string;
 }
 
+export type LinkedInPostTone =
+  | 'insightful'
+  | 'storytelling'
+  | 'contrarian'
+  | 'tactical';
+
+export type LinkedInPostFormat =
+  | 'post'
+  | 'lessons_list'
+  | 'case_study';
+
+export interface LinkedInPostDraft {
+  id: string;
+  language: DocLanguage;
+  targetRole: string;
+  topic: string;
+  tone: LinkedInPostTone;
+  format: LinkedInPostFormat;
+  hook: string;
+  body: string;
+  callToAction: string;
+  hashtags: string[];
+  sourceAchievement: string;
+  createdAt: string;
+}
