@@ -32,6 +32,7 @@ import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
 import { CareerRoadmap } from './CareerRoadmap.tsx';
 import { SalaryBreakdownChart } from './SalaryBreakdownChart.tsx';
 import { WeeklyStatusReportCard } from './WeeklyStatusReportCard.tsx';
+import { BakuCisMarketCard } from './BakuCisMarketCard.tsx';
 
 interface InsightsViewProps {
   uiLang: UiLanguage;
@@ -744,11 +745,14 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
       )}
 
       {insightsSubTab === 'salary' && (
-        <SalaryBreakdownChart
-          uiLang={uiLang}
-          profile={workspace.profile}
-          savedJobs={workspace.savedJobs}
-        />
+        <div className="space-y-6">
+          <BakuCisMarketCard uiLang={uiLang} />
+          <SalaryBreakdownChart
+            uiLang={uiLang}
+            profile={workspace.profile}
+            savedJobs={workspace.savedJobs}
+          />
+        </div>
       )}
 
       {insightsSubTab === 'timeline' && (

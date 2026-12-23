@@ -110,6 +110,9 @@ import { InterviewPrepView } from './components/InterviewPrepView.tsx';
 import { OutreachView } from './components/OutreachView.tsx';
 import { InsightsView } from './components/InsightsView.tsx';
 import { CommandPaletteModal } from './components/CommandPaletteModal.tsx';
+import { LandingPage } from './components/LandingPage.tsx';
+import { ApplicationKitModal } from './components/ApplicationKitModal.tsx';
+import { getGuestTrialState } from './lib/guestTrial.ts';
 
 export default function App() {
   const [uiLang, setUiLang] = useState<UiLanguage>(() => loadLanguage());
@@ -160,6 +163,14 @@ export default function App() {
   const cloudHydratedUidRef = useRef<string | null>(null);
   const cloudDocIdsRef = useRef<Set<string>>(new Set());
   const cloudJobIdsRef = useRef<Set<string>>(new Set());
+  const [showLanding, setShowLanding] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('nigar_landing_entered_v1') !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const [applicationKitJob, setApplicationKitJob] = useState<JobListing | null>(null);
   const lastSavedWsHashRef = useRef<string>('');
   const lastSavedChatHashRef = useRef<string>('');
 
@@ -1374,6 +1385,48 @@ export default function App() {
     { id: 'insights', label: copy.nav.insights, icon: Compass },
   ];
 
+  const enterWorkspace = () => {
+    setShowLanding(false);
+    try {
+      window.localStorage.setItem('nigar_landing_entered_v1', '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  if (showLanding && !firebaseUser) {
+    const guestState = getGuestTrialState();
+    return (
+      <LandingPage
+        uiLang={uiLang}
+        theme={theme}
+        isSignedIn={Boolean(firebaseUser)}
+        guestRemaining={guestState.remaining}
+        guestLimit={guestState.limit}
+        onChangeLang={handleLanguageChange}
+        onToggleTheme={handleToggleTheme}
+        onOpenApp={enterWorkspace}
+        onStartDemo={() => {
+          handleLoadDemo();
+          enterWorkspace();
+        }}
+        onStartVoiceTrial={() => {
+          enterWorkspace();
+          setInterviewPrefill({
+            role: workspace.profile.targetRole || '',
+            industry: workspace.profile.industry || '',
+            initialSubTab: 'simulator',
+            voiceMode: true,
+          });
+          setActiveTab('interview');
+        }}
+        onGoogleSignIn={() => {
+          void handleGoogleSignIn().then(() => enterWorkspace());
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
       {/* Desktop Sidebar */}
@@ -1514,6 +1567,19 @@ export default function App() {
                     ? 'Локальное хранилище'
                     : 'Local storage only'}
           </div>
+          {!firebaseUser && (
+            <button
+              type="button"
+              onClick={() => setShowLanding(true)}
+              className="mt-1.5 text-[11px] font-semibold text-teal-700 dark:text-teal-400 hover:underline"
+            >
+              {uiLang === 'ru'
+                ? '← Обзор платформы'
+                : uiLang === 'az'
+                  ? '← Əsas səhifə'
+                  : '← View Landing Page'}
+            </button>
+          )}
         </div>
       </aside>
 
@@ -1912,6 +1978,8 @@ export default function App() {
                   documents: prev.documents.filter((d) => d.id !== id),
                 }));
               }}
+              isSignedIn={Boolean(firebaseUser)}
+              onGoogleSignIn={handleGoogleSignIn}
             />
           )}
 
@@ -1978,6 +2046,7 @@ export default function App() {
               onRemoveSavedJobActivity={handleRemoveSavedJobActivity}
               initialDrawerJobUrl={initialDrawerJobUrl}
               onClearInitialDrawerJob={() => setInitialDrawerJobUrl(null)}
+              onOpenApplicationKit={(job) => setApplicationKitJob(job)}
             />
           )}
 
@@ -2174,6 +2243,30 @@ export default function App() {
         onOpenJobTimeline={(job) => {
           setInitialDrawerJobUrl(job.sourceUrl);
           setActiveTab('jobs');
+        }}
+      />
+
+      <ApplicationKitModal
+        open={Boolean(applicationKitJob)}
+        uiLang={uiLang}
+        job={applicationKitJob}
+        profile={workspace.profile}
+        isSignedIn={Boolean(firebaseUser)}
+        onClose={() => setApplicationKitJob(null)}
+        onGoogleSignIn={handleGoogleSignIn}
+        onSaveDocument={(doc) => {
+          recordDailyActivity('document');
+          setWorkspace((prev) => ({
+            ...prev,
+            documents: [ensureDocumentVersions(doc), ...prev.documents],
+          }));
+        }}
+        onSaveDraft={(draft) => {
+          recordDailyActivity('outreach');
+          setWorkspace((prev) => ({
+            ...prev,
+            drafts: [draft, ...prev.drafts],
+          }));
         }}
       />
     </div>

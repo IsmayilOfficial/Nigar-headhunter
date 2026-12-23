@@ -30,6 +30,8 @@ import {
   CvVersionHistoryPanel,
 } from './CvVersionHistoryPanel.tsx';
 import { CvAtsMatchPanel } from './CvAtsMatchPanel.tsx';
+import { DisclosureSection } from './DisclosureSection.tsx';
+import { LinkedInOptimizerCard } from './LinkedInOptimizerCard.tsx';
 
 const PDF_TEMPLATE_STORAGE_KEY = 'baku_career_pdf_template_v1';
 
@@ -47,6 +49,8 @@ interface DocumentsViewProps {
   onDocumentCreated: (doc: GeneratedDocument) => void;
   onUpdateDocument: (doc: GeneratedDocument) => void;
   onDeleteDocument: (id: string) => void;
+  isSignedIn?: boolean;
+  onGoogleSignIn?: () => void;
 }
 
 function stripOuterCodeFences(markdown: string): string {
@@ -253,6 +257,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   onDocumentCreated,
   onUpdateDocument,
   onDeleteDocument,
+  isSignedIn = false,
+  onGoogleSignIn = () => {},
 }) => {
   const copy = UI_COPY[uiLang].documents;
   const [docType, setDocType] = useState<'cv' | 'cover_letter'>('cv');
@@ -1024,6 +1030,30 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
 
       {/* SUB-TAB 1: Create & Live Preview */}
       {studioSubTab === 'create' && (
+      <div className="space-y-6">
+        <DisclosureSection
+          title={
+            uiLang === 'ru'
+              ? 'Оптимизатор LinkedIn и заголовков'
+              : uiLang === 'az'
+              ? 'LinkedIn başlığı və profil optimizatoru'
+              : 'LinkedIn Profile & Headline Optimizer'
+          }
+          subtitle={
+            uiLang === 'ru'
+              ? 'Создайте заголовки, раздел About и чек-лист для поиска рекрутеров'
+              : uiLang === 'az'
+              ? 'Rekruter axtarışları üçün başlıq, About mətni və yoxlama siyahısı'
+              : 'Generate headlines, About summary, and recruiter keyword checklist'
+          }
+        >
+          <LinkedInOptimizerCard
+            uiLang={uiLang}
+            profile={profile}
+            isSignedIn={isSignedIn}
+            onGoogleSignIn={onGoogleSignIn}
+          />
+        </DisclosureSection>
       <div
         id="documents-panel-create"
         role="tabpanel"
@@ -1588,6 +1618,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             </div>
           )}
         </div>
+      </div>
       </div>
       )}
 

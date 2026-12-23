@@ -127,6 +127,7 @@ interface JobsViewProps {
   onRemoveSavedJobActivity?: (sourceUrl: string, entryId: string) => void;
   initialDrawerJobUrl?: string | null;
   onClearInitialDrawerJob?: () => void;
+  onOpenApplicationKit?: (job: JobListing) => void;
 }
 
 function extractNumericSalary(raw?: string): string {
@@ -182,6 +183,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   onRemoveSavedJobActivity,
   initialDrawerJobUrl,
   onClearInitialDrawerJob,
+  onOpenApplicationKit,
 }) => {
   const copy = UI_COPY[uiLang].jobs;
   const [jobsSubTab, setJobsSubTab] = useState<JobsSubTab>('pipeline');
@@ -1684,6 +1686,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
         onPrepInterviewForJob={onPrepInterviewForJob}
         onNegotiateSalaryForJob={onNegotiateSalaryForJob}
         onScheduleJobInCalendar={handleScheduleJobInCalendar}
+        onOpenApplicationKit={onOpenApplicationKit}
       />
     </div>
   );

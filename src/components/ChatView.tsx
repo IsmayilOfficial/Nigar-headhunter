@@ -28,6 +28,8 @@ import type {
 import { UI_COPY } from '../lib/i18n.ts';
 import type { DueFollowUpItem } from '../lib/followUpNotifications.ts';
 import { OnboardingWelcomeCard } from './OnboardingWelcomeCard.tsx';
+import bakuSkylineImg from '../assets/images/baku_career_skyline_1796256060710.jpg';
+import nigarPortraitImg from '../assets/images/nigar_headhunter_portrait_1796256061080.jpg';
 
 interface ChatViewProps {
   uiLang: UiLanguage;
@@ -210,7 +212,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       <section className="relative overflow-hidden border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-900 text-white shrink-0">
         {!skylineFailed ? (
           <img
-            src="/src/assets/images/baku_career_skyline_1796256060710.jpg"
+            src={bakuSkylineImg}
             alt="Baku business skyline"
             referrerPolicy="no-referrer"
             onError={() => setSkylineFailed(true)}
@@ -227,7 +229,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg overflow-hidden border border-white/25 bg-slate-800 shrink-0">
               {!portraitFailed ? (
                 <img
-                  src="/src/assets/images/nigar_headhunter_portrait_1796256061080.jpg"
+                  src={nigarPortraitImg}
                   alt="Nigar — AI Headhunter"
                   referrerPolicy="no-referrer"
                   onError={() => setPortraitFailed(true)}

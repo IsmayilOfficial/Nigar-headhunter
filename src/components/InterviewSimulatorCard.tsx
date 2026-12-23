@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Check,
   Copy,
+  Download,
   MessageSquareText,
   Mic,
   MicOff,
@@ -20,6 +21,10 @@ import type {
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
 import { recordDailyActivity } from '../lib/activityStreak.ts';
+import {
+  downloadVoiceCoachingMarkdown,
+  downloadVoiceCoachingPrintableHtml,
+} from '../lib/voiceCoachingReport.ts';
 import { LiveVoiceInterviewPanel } from './LiveVoiceInterviewPanel.tsx';
 
 interface InterviewSimulatorCardProps {
@@ -445,6 +450,29 @@ export const InterviewSimulatorCard: React.FC<
               </span>
             </button>
           </div>
+
+          {turns.length > 0 && (
+            <>
+              <button
+                id="sim-download-md-btn"
+                type="button"
+                onClick={() => downloadVoiceCoachingMarkdown(turns, role, uiLang)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/50 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{uiLang === 'ru' ? 'Отчёт .md' : uiLang === 'az' ? 'Hesabat .md' : 'Report .md'}</span>
+              </button>
+              <button
+                id="sim-download-html-btn"
+                type="button"
+                onClick={() => downloadVoiceCoachingPrintableHtml(turns, role, uiLang)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{uiLang === 'ru' ? 'Печать PDF' : uiLang === 'az' ? 'Çap PDF' : 'Print HTML'}</span>
+              </button>
+            </>
+          )}
 
           <button
             id="sim-reset-btn"

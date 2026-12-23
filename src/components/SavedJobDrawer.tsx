@@ -12,6 +12,7 @@ import {
   Plus,
   Scale,
   ScanSearch,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -53,6 +54,7 @@ interface SavedJobDrawerProps {
   onPrepInterviewForJob?: (job: JobListing) => void;
   onNegotiateSalaryForJob?: (job: JobListing) => void;
   onScheduleJobInCalendar?: (job: JobListing) => void;
+  onOpenApplicationKit?: (job: JobListing) => void;
 }
 
 function safeHttpUrl(raw?: string): string | null {
@@ -100,6 +102,7 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
   onPrepInterviewForJob,
   onNegotiateSalaryForJob,
   onScheduleJobInCalendar,
+  onOpenApplicationKit,
 }) => {
   const jobsCopy = UI_COPY[uiLang].jobs;
   const drawerCopy = jobsCopy.activityDrawer;
@@ -390,6 +393,26 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
               {drawerCopy.quickActionsLabel}
             </div>
             <div className="flex flex-wrap gap-2">
+              {onOpenApplicationKit && (
+                <button
+                  id="drawer-application-kit-btn"
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenApplicationKit(job);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 rounded-md whitespace-nowrap"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>
+                    {uiLang === 'ru'
+                      ? 'Комплект отклика'
+                      : uiLang === 'az'
+                      ? 'Müraciət dəsti'
+                      : 'Application Kit'}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
