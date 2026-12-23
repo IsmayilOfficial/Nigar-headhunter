@@ -1,8 +1,39 @@
-# NIGAR — Bilingual AI Career Agent & Baku Job Intelligence Platform
+<div align="center">
+  <img src="./public/app-icon.png" alt="NIGAR — AI Headhunter & Career Agent" width="112" height="112" />
 
-**NIGAR** (**NİQAR / НИГАР**) is an end-to-end bilingual (**Azerbaijani `AZ`** & **Russian `RU`**) AI headhunter, ATS CV studio, real-time job intelligence platform, interview preparation coach, and human-in-the-loop Google Workspace outreach assistant built for the Azerbaijan & global remote tech/finance job market.
+  <h1>NIGAR — AI Headhunter & Career Agent</h1>
 
-Every CV claim, career advice recommendation, salary negotiation anchor, and outreach email is strictly grounded in verified candidate profile facts stored in your workspace — no hallucinated credentials, no bulk spam, and explicit human confirmation before sending any email or booking any Google Calendar event.
+  <p>
+    <strong>Stop guessing what recruiters want. Land stronger offers faster.</strong><br />
+    Your trilingual (<strong>Azerbaijani <code>AZ</code></strong> · <strong>Russian <code>RU</code></strong> · <strong>English <code>EN</code></strong>) AI headhunter, ATS CV studio, Baku &amp; remote job intelligence engine, interview coach, and human-in-the-loop Google Workspace outreach assistant.
+  </p>
+
+  <p>
+    <a href="https://nigar-headhunter.ai.studio/">
+      <img src="https://img.shields.io/badge/LIVE_APP-nigar--headhunter.ai.studio-0f766e?style=for-the-badge" alt="Try NIGAR Live" />
+    </a>
+  </p>
+
+  <p>
+    <strong><a href="https://nigar-headhunter.ai.studio/">🚀 Launch Live App → nigar-headhunter.ai.studio</a></strong>
+  </p>
+</div>
+
+---
+
+## Why Use NIGAR?
+
+Most AI career tools hand you generic templates, invent fake metrics on your resume, and spam recruiters on your behalf. **NIGAR** works like an elite personal headhunter built specifically for the **Azerbaijan & global remote market**:
+
+| Advantage | What You Get |
+| :--- | :--- |
+| **Zero-Hallucination CVs** | Every bullet, skill gap, salary anchor, and cover letter is strictly grounded in your verified profile facts — then exported as a clean, selectable-text **ATS PDF**. |
+| **Live Market & Salary Intelligence** | Pulls real openings from `busy.az`, `remotive.com`, and Google Search grounding, visualizes **D3 Quarterly Salary Trends** (`AZN`/`USD`), and maps **Industry × Role** skill demand. |
+| **Win the Negotiation & Interview** | Generate live-call and email counter-offer scripts anchored to market data, drill Baku-specific **STAR** answers, and turn post-interview notes into structured lessons. |
+| **Human-in-the-Loop Outreach** | Drafts Gmail applications, triages replies for scam flags, and proposes Google Calendar slots — **nothing is ever sent or booked without your explicit confirmation**. |
+| **Trilingual & Privacy-First** | Switch `AZ` / `RU` / `EN` instantly. Your workspace lives in your browser, OAuth tokens stay strictly in memory, and **Delete User Data** wipes everything in one click. |
+
+👉 **Try it right now at [https://nigar-headhunter.ai.studio/](https://nigar-headhunter.ai.studio/).**
 
 ---
 
@@ -161,7 +192,7 @@ GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
 APP_URL="http://localhost:3000"
 ```
 
-Client-side Firebase & OAuth configuration lives in `firebase-applet-config.json`. OAuth access tokens (`gmail.readonly`, `gmail.send`, `calendar.events`) are kept **strictly in memory** inside `src/lib/firebaseAuth.ts` and are sent via `Authorization: Bearer <token>` headers only on explicit user actions.
+Client-side Firebase & OAuth configuration lives in `firebase-applet-config.json` (gitignored so public pushes stay clean — copy `firebase-applet-config.example.json` and fill in your own Firebase web config). OAuth access tokens (`gmail.readonly`, `gmail.send`, `calendar.events`) are kept **strictly in memory** inside `src/lib/firebaseAuth.ts` and are sent via `Authorization: Bearer <token>` headers only on explicit user actions.
 
 ### Running Locally
 
@@ -266,3 +297,11 @@ Open `http://localhost:3000` in your browser.
 - **No Silent Sends**: `/api/gmail/send` and `/api/calendar/schedule` reject any request unless `confirmedByUser: true` is explicitly passed from the confirmation modal.
 - **Zero Persisted Secrets or OAuth Tokens**: OAuth access tokens exist only in runtime memory and are cleared on sign-out or **Delete User Data**.
 - **Complete Local Reset**: **Delete User Data** in the menu clears all stored profile data, documents, saved jobs, debriefs, and chat history in one step.
+
+---
+
+<div align="center">
+  <h3>Ready to upgrade your job search?</h3>
+  <p>Build your ATS CV, benchmark Baku &amp; remote salaries, prep for interviews, and manage recruiter outreach in one workspace.</p>
+  <p><strong><a href="https://nigar-headhunter.ai.studio/">🚀 Open NIGAR Live at nigar-headhunter.ai.studio</a></strong></p>
+</div>

@@ -1202,12 +1202,17 @@ export default function App() {
     <div className="min-h-screen flex bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 dark:bg-slate-900 dark:border-slate-800 no-print">
-        <div className="h-16 px-5 flex items-center border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <div className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="h-16 px-4 flex items-center gap-3 border-b border-slate-200 dark:border-slate-800">
+          <img
+            src="/app-icon.png"
+            alt={copy.brandTitle}
+            className="w-9 h-9 rounded-lg object-cover shrink-0 shadow-xs"
+          />
+          <div className="min-w-0">
+            <div className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">
               {copy.brandTitle}
             </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
               {copy.brandSubtitle}
             </div>
           </div>
@@ -1314,9 +1319,16 @@ export default function App() {
           />
           <aside className="relative z-50 w-64 bg-white dark:bg-slate-900 h-full border-r border-slate-200 dark:border-slate-800 flex flex-col">
             <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
-              <span className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
-                {copy.brandTitle}
-              </span>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src="/app-icon.png"
+                  alt={copy.brandTitle}
+                  className="w-8 h-8 rounded-lg object-cover shrink-0"
+                />
+                <span className="font-display text-xl font-bold text-slate-900 dark:text-slate-100 truncate">
+                  {copy.brandTitle}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -1404,12 +1416,18 @@ export default function App() {
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate min-w-0">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate min-w-0">
+              <img
+                src="/app-icon.png"
+                alt=""
+                aria-hidden="true"
+                className="w-6 h-6 rounded-md object-cover shrink-0 md:hidden"
+              />
               <span className="hidden sm:inline">{copy.brandTitle}</span>
-              <span className="hidden sm:inline mx-2" aria-hidden="true">
+              <span className="hidden sm:inline mx-1" aria-hidden="true">
                 /
               </span>
-              <span className="text-slate-900 dark:text-slate-100 font-semibold">
+              <span className="text-slate-900 dark:text-slate-100 font-semibold truncate">
                 {copy.nav[activeTab]}
               </span>
             </div>
