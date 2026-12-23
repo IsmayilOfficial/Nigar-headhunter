@@ -92,7 +92,7 @@ export const PWAInstallBanner: React.FC<{ uiLang: UiLanguage }> = ({ uiLang }) =
       {!isOnline && (
         <div
           role="status"
-          className="fixed bottom-4 left-4 z-50 inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 shadow-sm dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100 no-print"
+          className="fixed bottom-[4.5rem] md:bottom-4 left-4 z-50 inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 shadow-sm dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100 no-print"
         >
           <WifiOff className="w-3.5 h-3.5 shrink-0" />
           <span>{c.offlineMsg}</span>
@@ -104,7 +104,7 @@ export const PWAInstallBanner: React.FC<{ uiLang: UiLanguage }> = ({ uiLang }) =
           aria-label={c.title}
           data-testid="pwa-install-banner"
           className={`fixed right-4 left-4 sm:left-auto sm:w-[360px] z-40 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 shadow-lg flex items-start gap-3 no-print ${
-            !isOnline ? 'bottom-16' : 'bottom-4'
+            !isOnline ? 'bottom-[7.25rem] md:bottom-16' : 'bottom-[4.5rem] md:bottom-4'
           }`}
         >
           <img

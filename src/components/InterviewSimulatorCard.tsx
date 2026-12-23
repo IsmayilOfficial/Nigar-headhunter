@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Briefcase,
   Check,
   Copy,
   Download,
@@ -15,12 +16,14 @@ import type {
   DocLanguage,
   InterviewSimulatorFeedback,
   InterviewSimulatorTurn,
+  JobListing,
   SimulatorFocusArea,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
 import { recordDailyActivity } from '../lib/activityStreak.ts';
+import { buildJobDerivedQuestions } from '../lib/jobInterviewQuestions.ts';
 import {
   downloadVoiceCoachingMarkdown,
   downloadVoiceCoachingPrintableHtml,
@@ -33,6 +36,8 @@ interface InterviewSimulatorCardProps {
   defaultIndustry: string;
   defaultLanguage: DocLanguage;
   initialVoiceMode?: boolean;
+  savedJobs?: JobListing[];
+  prefillJobId?: string;
 }
 
 const COMMON_QUESTIONS: Record<
@@ -126,22 +131,71 @@ type BrowserSpeechRecognition = {
 
 export const InterviewSimulatorCard: React.FC<
   InterviewSimulatorCardProps
-> = ({ uiLang, defaultRole, defaultIndustry, defaultLanguage, initialVoiceMode = false }) => {
+> = ({
+  uiLang,
+  defaultRole,
+  defaultIndustry,
+  defaultLanguage,
+  initialVoiceMode = false,
+  savedJobs = [],
+  prefillJobId,
+}) => {
   const copy = UI_COPY[uiLang].interview.simulator;
 
-  const [role, setRole] = useState(defaultRole || '');
+  const findJobKey = (jobs: JobListing[], idOrUrl?: string): string => {
+    if (!idOrUrl) return '';
+    const match = jobs.find(
+      (j) => j.id === idOrUrl || j.sourceUrl === idOrUrl
+    );
+    return match ? match.id || match.sourceUrl : '';
+  };
+
+  const [selectedJobKey, setSelectedJobKey] = useState<string>(() =>
+    findJobKey(savedJobs, prefillJobId)
+  );
+  const selectedJob = useMemo(
+    () =>
+      savedJobs.find(
+        (j) => (j.id || j.sourceUrl) === selectedJobKey
+      ) || null,
+    [savedJobs, selectedJobKey]
+  );
+
+  const [role, setRole] = useState(
+    () =>
+      selectedJob
+        ? `${selectedJob.title} — ${selectedJob.company}`.slice(0, 200)
+        : defaultRole || ''
+  );
   const [focusArea, setFocusArea] = useState<SimulatorFocusArea>('common');
   const [language, setLanguage] = useState<DocLanguage>(defaultLanguage || uiLang);
   const [mode, setMode] = useState<'text' | 'voice'>(initialVoiceMode ? 'voice' : 'text');
+
+  const jobDerivedQuestions = useMemo(
+    () => buildJobDerivedQuestions(selectedJob, language),
+    [selectedJob, language]
+  );
 
   const availableQuestions = useMemo(
     () => COMMON_QUESTIONS[language][focusArea],
     [language, focusArea]
   );
 
-  const [currentQuestion, setCurrentQuestion] = useState<string>(
-    () => COMMON_QUESTIONS[defaultLanguage || uiLang].common[0]
+  const allSelectQuestions = useMemo(
+    () => [
+      ...jobDerivedQuestions.map((q) => q.question),
+      ...availableQuestions,
+    ],
+    [jobDerivedQuestions, availableQuestions]
   );
+
+  const [currentQuestion, setCurrentQuestion] = useState<string>(() => {
+    if (selectedJob) {
+      const derived = buildJobDerivedQuestions(selectedJob, defaultLanguage || uiLang);
+      if (derived[0]?.question) return derived[0].question;
+    }
+    return COMMON_QUESTIONS[defaultLanguage || uiLang].common[0];
+  });
   const [userAnswer, setUserAnswer] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -158,10 +212,26 @@ export const InterviewSimulatorCard: React.FC<
   }, [initialVoiceMode]);
 
   useEffect(() => {
-    if (defaultRole && !role) {
+    if (!prefillJobId) return;
+    const key = findJobKey(savedJobs, prefillJobId);
+    if (key) {
+      setSelectedJobKey(key);
+      const match = savedJobs.find((j) => (j.id || j.sourceUrl) === key);
+      if (match) {
+        setRole(`${match.title} — ${match.company}`.slice(0, 200));
+        const derived = buildJobDerivedQuestions(match, language);
+        if (derived[0]?.question) {
+          setCurrentQuestion(derived[0].question);
+        }
+      }
+    }
+  }, [prefillJobId, savedJobs]);
+
+  useEffect(() => {
+    if (defaultRole && !role && !selectedJob) {
       setRole(defaultRole);
     }
-  }, [defaultRole, role]);
+  }, [defaultRole, role, selectedJob]);
 
   const speechSupported = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -213,9 +283,35 @@ export const InterviewSimulatorCard: React.FC<
   ) => {
     setFocusArea(nextFocus);
     setLanguage(nextLang);
-    const nextList = COMMON_QUESTIONS[nextLang][nextFocus];
-    if (nextList.length > 0 && turns.length === 0) {
-      setCurrentQuestion(nextList[0]);
+    if (turns.length === 0) {
+      if (selectedJob) {
+        const derived = buildJobDerivedQuestions(selectedJob, nextLang);
+        if (derived[0]?.question) {
+          setCurrentQuestion(derived[0].question);
+          return;
+        }
+      }
+      const nextList = COMMON_QUESTIONS[nextLang][nextFocus];
+      if (nextList.length > 0) {
+        setCurrentQuestion(nextList[0]);
+      }
+    }
+  };
+
+  const handleSavedJobChange = (nextKey: string) => {
+    setSelectedJobKey(nextKey);
+    const job = savedJobs.find((j) => (j.id || j.sourceUrl) === nextKey) || null;
+    if (!job) {
+      setRole(defaultRole || '');
+      if (turns.length === 0) {
+        setCurrentQuestion(availableQuestions[0]);
+      }
+      return;
+    }
+    setRole(`${job.title} — ${job.company}`.slice(0, 200));
+    const derived = buildJobDerivedQuestions(job, language);
+    if (derived[0]?.question) {
+      setCurrentQuestion(derived[0].question);
     }
   };
 
@@ -345,7 +441,9 @@ export const InterviewSimulatorCard: React.FC<
     setTurns([]);
     setUserAnswer('');
     setError('');
-    setCurrentQuestion(availableQuestions[0]);
+    setCurrentQuestion(
+      jobDerivedQuestions[0]?.question || availableQuestions[0]
+    );
   };
 
   const handleCopyPolished = async (id: string, text: string) => {
@@ -486,6 +584,60 @@ export const InterviewSimulatorCard: React.FC<
         </div>
       </div>
 
+      {/* Saved Job Question Extractor */}
+      {savedJobs.length > 0 && (
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <Briefcase className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+            <label
+              htmlFor="sim-saved-job-select"
+              className="text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap"
+            >
+              {uiLang === 'az'
+                ? 'Saxlanmış vakansiyaya uyğunlaşdır:'
+                : uiLang === 'ru'
+                ? 'Вопросы по сохранённой вакансии:'
+                : 'Extract Qs from Saved Job:'}
+            </label>
+            <select
+              id="sim-saved-job-select"
+              value={selectedJobKey}
+              onChange={(e) => handleSavedJobChange(e.target.value)}
+              className="min-w-0 flex-1 md:max-w-xs px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+            >
+              <option value="">
+                {uiLang === 'az'
+                  ? 'Ümumi suallar (vakansiya seçilməyib)'
+                  : uiLang === 'ru'
+                  ? 'Общие вопросы (без привязки к вакансии)'
+                  : 'General questions (no job selected)'}
+              </option>
+              {savedJobs.map((job) => {
+                const key = job.id || job.sourceUrl;
+                return (
+                  <option key={key} value={key}>
+                    {job.title} — {job.company}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          {selectedJob && (
+            <div
+              data-testid="sim-job-derived-summary"
+              className="text-[11px] text-slate-600 dark:text-slate-400 font-mono tabular-nums"
+            >
+              {uiLang === 'az'
+                ? `${(selectedJob.missingGaps || []).length} boşluq · ${(selectedJob.requirements || []).length} tələb → ${jobDerivedQuestions.length} sual`
+                : uiLang === 'ru'
+                ? `${(selectedJob.missingGaps || []).length} пробел(ов) · ${(selectedJob.requirements || []).length} требов. → ${jobDerivedQuestions.length} вопр.`
+                : `${(selectedJob.missingGaps || []).length} gaps · ${(selectedJob.requirements || []).length} requirements → ${jobDerivedQuestions.length} tailored Qs`}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Controls Strip: Role, Focus Area, Language, Common Question Picker */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
         <div className="lg:col-span-3">
@@ -563,7 +715,7 @@ export const InterviewSimulatorCard: React.FC<
           <select
             id="sim-question-select"
             value={
-              availableQuestions.includes(currentQuestion)
+              allSelectQuestions.includes(currentQuestion)
                 ? currentQuestion
                 : ''
             }
@@ -574,14 +726,41 @@ export const InterviewSimulatorCard: React.FC<
             }}
             className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
           >
-            {!availableQuestions.includes(currentQuestion) && (
+            {!allSelectQuestions.includes(currentQuestion) && (
               <option value="">{currentQuestion}</option>
             )}
-            {availableQuestions.map((q, idx) => (
-              <option key={idx} value={q}>
-                {q}
-              </option>
-            ))}
+            {jobDerivedQuestions.length > 0 && (
+              <optgroup
+                label={
+                  uiLang === 'az'
+                    ? 'Vakansiya tələbləri və boşluqlar'
+                    : uiLang === 'ru'
+                    ? 'Требования и пробелы вакансии'
+                    : 'Job Requirements & Gaps'
+                }
+              >
+                {jobDerivedQuestions.map((jq, idx) => (
+                  <option key={`jq_${idx}`} value={jq.question}>
+                    [{jq.kind === 'gap' ? 'Gap' : jq.kind === 'requirement' ? 'Req' : 'Role'}] {jq.question}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup
+              label={
+                uiLang === 'az'
+                  ? 'Standart müsahibə sualları'
+                  : uiLang === 'ru'
+                  ? 'Базовые вопросы'
+                  : 'Standard Questions'
+              }
+            >
+              {availableQuestions.map((q, idx) => (
+                <option key={`std_${idx}`} value={q}>
+                  {q}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </div>
       </div>

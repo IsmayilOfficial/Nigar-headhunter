@@ -117,6 +117,9 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   const [negotiationJobId, setNegotiationJobId] = useState<string | undefined>(
     prefillJobId
   );
+  const [simulatorJobId, setSimulatorJobId] = useState<string | undefined>(
+    prefillJobId
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
@@ -178,8 +181,12 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
     }
     if (prefillJobId) {
       setNegotiationJobId(prefillJobId);
+      setSimulatorJobId(prefillJobId);
     }
-    if (initialSubTab === 'negotiation') {
+    if (initialSubTab === 'negotiation' || initialSubTab === 'simulator') {
+      if (prefillRole) {
+        setRole(prefillRole);
+      }
       if (prefillIndustry !== undefined) {
         setIndustry(prefillIndustry);
       }
@@ -415,6 +422,8 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           defaultIndustry={industry || profile.industry || ''}
           defaultLanguage={language}
           initialVoiceMode={Boolean(initialVoiceMode)}
+          savedJobs={savedJobs}
+          prefillJobId={simulatorJobId}
         />
       )}
 

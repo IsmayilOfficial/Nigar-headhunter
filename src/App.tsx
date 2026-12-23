@@ -1308,6 +1308,7 @@ export default function App() {
       role: job.title,
       industry: workspace.profile.industry || '',
       initialSubTab: 'prep',
+      jobId: job.id || job.sourceUrl,
     });
     setActiveTab('interview');
   };
@@ -1886,7 +1887,7 @@ export default function App() {
           onDismissToday={handleDismissFollowUpBannerToday}
         />
 
-        <main className="flex-1 min-w-0">
+        <main className="flex-1 min-w-0 pb-16 md:pb-0">
           {activeTab === 'chat' && (
             <ChatView
               uiLang={uiLang}
@@ -1896,6 +1897,9 @@ export default function App() {
               documentsCount={workspace.documents.length}
               savedJobsCount={workspace.savedJobs.length}
               dueFollowUps={dueFollowUps}
+              drafts={workspace.drafts}
+              savedJobs={workspace.savedJobs}
+              documents={workspace.documents}
               scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
               interviewingJobs={workspace.savedJobs.filter(
                 (j) => j.applicationStatus === 'interviewing'
@@ -1911,6 +1915,17 @@ export default function App() {
                 setInterviewPrefill({ initialSubTab: 'calendar' });
                 setActiveTab('interview');
               }}
+              onPrepJobInterview={(job) => {
+                setInterviewPrefill({
+                  role: job.title,
+                  industry: workspace.profile.industry || '',
+                  initialSubTab: 'simulator',
+                  jobId: job.id || job.sourceUrl,
+                });
+                setActiveTab('interview');
+              }}
+              onOpenJobApplicationKit={(job) => setApplicationKitJob(job)}
+              onRunJobAtsMatch={handleAtsMatchForJob}
               onSendMessage={handleSendChat}
               onResetChat={handleResetChat}
               onNavigate={setActiveTab}
@@ -2173,6 +2188,112 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Sticky Mobile Bottom Bar for Core PWA Tabs */}
+      <nav
+        id="mobile-pwa-bottom-bar"
+        data-testid="mobile-pwa-bottom-bar"
+        aria-label={
+          uiLang === 'az'
+            ? 'Mobil əsas naviqasiya'
+            : uiLang === 'ru'
+            ? 'Мобильная навигация'
+            : 'Mobile core navigation'
+        }
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 no-print bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-14">
+          {(
+            [
+              {
+                id: 'chat',
+                icon: MessageSquare,
+                label:
+                  uiLang === 'az' ? 'Çat' : uiLang === 'ru' ? 'Чат' : 'Chat',
+              },
+              {
+                id: 'documents',
+                icon: FileText,
+                label:
+                  uiLang === 'az'
+                    ? 'Brend'
+                    : uiLang === 'ru'
+                    ? 'Бренд'
+                    : 'Brand',
+              },
+              {
+                id: 'jobs',
+                icon: Briefcase,
+                label:
+                  uiLang === 'az'
+                    ? 'İşlər'
+                    : uiLang === 'ru'
+                    ? 'Вакансии'
+                    : 'Jobs',
+              },
+              {
+                id: 'interview',
+                icon: Award,
+                label:
+                  uiLang === 'az'
+                    ? 'Müsahibə'
+                    : uiLang === 'ru'
+                    ? 'Интервью'
+                    : 'Prep',
+              },
+              {
+                id: 'outreach',
+                icon: Mail,
+                label:
+                  uiLang === 'az'
+                    ? 'Əlaqə'
+                    : uiLang === 'ru'
+                    ? 'Отклики'
+                    : 'Outreach',
+                badgeCount: dueFollowUps.length,
+              },
+            ] as Array<{
+              id: WorkspaceTab;
+              icon: typeof MessageSquare;
+              label: string;
+              badgeCount?: number;
+            }>
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                id={`mobile-nav-${item.id}`}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveTab(item.id);
+                }}
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+                  active
+                    ? 'text-teal-700 dark:text-teal-300 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                <div className="relative">
+                  <Icon className="w-4 h-4" />
+                  {item.badgeCount && item.badgeCount > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-600 text-white font-mono text-[9px] font-bold flex items-center justify-center"
+                    >
+                      {item.badgeCount > 9 ? '9+' : item.badgeCount}
+                    </span>
+                  ) : null}
+                </div>
+                <span className="truncate max-w-[68px]">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* Explicit Email Confirmation Dialog */}
       <EmailConfirmModal

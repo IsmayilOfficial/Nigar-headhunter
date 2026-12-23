@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
   FileText,
   Loader2,
   Mail,
+  MessageSquareText,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -39,6 +40,9 @@ interface KitOutput {
   emailSubject: string;
   emailBody: string;
   emailTo: string;
+  linkedinConnectionNote: string;
+  linkedinDm: string;
+  linkedinFollowUp: string;
   generatedBy: 'ai' | 'guest_trial';
 }
 
@@ -108,6 +112,9 @@ function buildLocalKit(
       emailTo: '',
       emailSubject: `Отклик на вакансию: ${role} — ${fullName}`,
       emailBody: `Здравствуйте!\n\nНаправляю отклик и адаптированное резюме на позицию ${role} в ${company}.\n\nКлючевой опыт: ${expYears} лет (${topSkills || 'профильная экспертиза'}). Буду рад(а) обсудить, как смогу усилить команду на коротком звонке.\n\nС уважением,\n${fullName}\n${profile.phone || ''}`,
+      linkedinConnectionNote: `Здравствуйте! Подался(ась) на роль ${role} в ${company} (${expYears} лет опыта в ${topSkills || 'профильной сфере'}). Буду рад(а) контакту!`.slice(0, 290),
+      linkedinDm: `Здравствуйте!\n\nОткликнулся(ась) на вакансию ${role} в ${company}. За ${expYears} лет опыта я фокусировался(ась) на ${topSkills || 'решении бизнес-задач и росте метрик'}.\n\nБуду рад(а) поделиться деталями моего опыта и обсудить, чем смогу помочь команде на коротком 10-минутном созвоне.`,
+      linkedinFollowUp: `Здравствуйте! Хотел(а) аккуратно напомнить о своём отклике на позицию ${role} в ${company}. Подскажите, пожалуйста, актуальны ли ещё следующие этапы по вакансии?`,
       generatedBy: 'guest_trial',
     };
   }
@@ -164,6 +171,9 @@ function buildLocalKit(
       emailTo: '',
       emailSubject: `Müraciət: ${role} — ${fullName}`,
       emailBody: `Salam!\n\n${company} şirkətindəki ${role} vakansiyasına müraciətimi və uyğunlaşdırılmış CV-ni təqdim edirəm.\n\nƏsas təcrübə: ${expYears} il (${topSkills || 'sahə üzrə ekspertiza'}). Uyğun vaxtda qısa tanışlıq zənginə hazıram.\n\nHörmətlə,\n${fullName}\n${profile.phone || ''}`,
+      linkedinConnectionNote: `Salam! ${company} şirkətində ${role} vakansiyası üzrə müraciət etmişəm (${expYears} il təcrübə: ${topSkills || 'sahə üzrə'}). Əlaqə qurmaqdan məmnun olaram.`.slice(0, 290),
+      linkedinDm: `Salam!\n\n${company} şirkətindəki ${role} rolu üzrə müraciət etdim. ${expYears} illik təcrübəmdə əsasən ${topSkills || 'layihələrin icrası və ölçülə bilən nəticələr'} üzərində işləmişəm.\n\nUyğun olsa, komandanıza necə töhfə verə biləcəyimi 10 dəqiqəlik qısa zəngdə müzakirə etməkdən məmnun olaram.`,
+      linkedinFollowUp: `Salam! ${company} şirkətindəki ${role} vakansiyası üzrə müraciətimlə bağlı qısa olaraq xatırlatma etmək istədim. Seçim mərhələsi ilə bağlı yenilik varsa paylaşa bilərsinizmi?`,
       generatedBy: 'guest_trial',
     };
   }
@@ -218,7 +228,10 @@ function buildLocalKit(
     coverLetterContent,
     emailTo: '',
     emailSubject: `Application for ${role} — ${fullName}`,
-    emailBody: `Hello Hiring Team,\n\nI am sharing my tailored application for the ${role} opening at ${company}.\n\nHighlights: ${expYears} years of experience spanning ${topSkills || 'core role requirements'}. I would be glad to schedule a brief intro call at your convenience.\n\nBest regards,\n${fullName}\n${profile.phone || ''}`,
+    emailBody: `Hello Hiring Team,\n\nI am sharing my tailored application for the ${role} opening at ${company}.\n\nHighlights: ${expYears} years of experience spanning ${topSkills || 'core role requirements'}. I would be glad to schedule a brief intro call at your convenience.\n\nBest regards,\n${fullName}\n${profile.email ? `${profile.email}\n` : ''}${profile.phone || ''}`,
+    linkedinConnectionNote: `Hi! I just applied for ${role} at ${company} (${expYears} yrs in ${topSkills || 'this domain'}). Would love to connect here as well.`.slice(0, 290),
+    linkedinDm: `Hi there,\n\nI recently applied for the ${role} opening at ${company}. Over ${expYears} years, I have focused on ${topSkills || 'delivering measurable product and operational outcomes'}.\n\nIf you're open to a brief 10-minute chat, I would welcome sharing how my experience aligns with your team's goals.`,
+    linkedinFollowUp: `Hi again — just checking in briefly on my application for ${role} at ${company}. Happy to share any additional work samples or context that might help your review.`,
     generatedBy: 'guest_trial',
   };
 }
@@ -238,11 +251,18 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
   const [output, setOutput] = useState<KitOutput | null>(null);
-  const [activeTab, setActiveTab] = useState<'cv' | 'cover' | 'email'>('cv');
+  const [activeTab, setActiveTab] = useState<'cv' | 'cover' | 'email' | 'linkedin'>('cv');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const trial = useMemo(() => getGuestTrialState(), [open, output]);
+
+  useEffect(() => {
+    setOutput(null);
+    setError('');
+    setSavedSuccess(false);
+    setActiveTab('cv');
+  }, [job?.sourceUrl, open]);
 
   if (!open || !job) return null;
 
@@ -255,10 +275,10 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
 
   const generateBtnLabel =
     uiLang === 'ru'
-      ? 'Собрать CV + письмо + HR email'
+      ? 'Собрать CV + письмо + Email + LinkedIn DM'
       : uiLang === 'az'
-      ? 'CV + məktub + HR email yarat'
-      : 'Generate CV + Cover + HR Email';
+      ? 'CV + məktub + Email + LinkedIn DM yarat'
+      : 'Generate CV + Cover + Email + LinkedIn DM';
 
   const handleGenerate = async () => {
     setError('');
@@ -286,7 +306,7 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
 
     setGenerating(true);
     try {
-      const [cvRes, coverRes] = await Promise.all([
+      const [cvRes, coverRes, dmRes] = await Promise.all([
         apiJson<{ document?: GeneratedDocument }>('/api/cv/generate', {
           method: 'POST',
           uiLang,
@@ -311,6 +331,25 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
             revisionNote: `Focus on why candidate fits ${job.company} (${job.location}).`,
           },
         }),
+        apiJson<{
+          draft?: {
+            connectionNote?: string;
+            message?: string;
+            followUpMessage?: string;
+          };
+        }>('/api/linkedin/dm', {
+          method: 'POST',
+          uiLang,
+          body: {
+            language: kitLang,
+            goal: 'hiring_manager',
+            company: job.company,
+            role: job.title,
+            sharedContext: (job.requirements || []).slice(0, 3).join('; '),
+            profile,
+            uiLang,
+          },
+        }).catch(() => null),
       ]);
 
       const fallback = buildLocalKit(job, profile, kitLang);
@@ -322,6 +361,11 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
         emailTo: '',
         emailSubject: fallback.emailSubject,
         emailBody: fallback.emailBody,
+        linkedinConnectionNote:
+          dmRes?.draft?.connectionNote?.trim() || fallback.linkedinConnectionNote,
+        linkedinDm: dmRes?.draft?.message?.trim() || fallback.linkedinDm,
+        linkedinFollowUp:
+          dmRes?.draft?.followUpMessage?.trim() || fallback.linkedinFollowUp,
         generatedBy: 'ai',
       });
     } catch (err) {
@@ -392,7 +436,9 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
       ? output.cvContent
       : activeTab === 'cover'
       ? output.coverLetterContent
-      : `Subject: ${output.emailSubject}\n\n${output.emailBody}`;
+      : activeTab === 'email'
+      ? `Subject: ${output.emailSubject}\n\n${output.emailBody}`
+      : `[Connection Note (${output.linkedinConnectionNote.length}/300)]\n${output.linkedinConnectionNote}\n\n[Direct Message]\n${output.linkedinDm}\n\n[Follow-Up DM]\n${output.linkedinFollowUp}`;
 
   return (
     <div
@@ -470,10 +516,10 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
               <Sparkles className="w-6 h-6 text-teal-700 dark:text-teal-400 mx-auto" />
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
                 {uiLang === 'ru'
-                  ? 'Одним нажатием создадим адаптированное резюме, сопроводительное письмо и черновик письма рекрутеру.'
+                  ? 'Одним нажатием создадим адаптированное резюме, сопроводительное письмо, HR email и сообщения для LinkedIn.'
                   : uiLang === 'az'
-                  ? 'Bir kliklə vakansiyaya uyğun CV, müşayiət məktubu və HR e-poçt qaralaması hazırlanacaq.'
-                  : 'Generate a role-tailored CV, cover letter, and HR outreach email draft in one step.'}
+                  ? 'Bir kliklə vakansiyaya uyğun CV, müşayiət məktubu, HR e-poçtu və LinkedIn DM mətnləri hazırlanacaq.'
+                  : 'Generate a role-tailored CV, cover letter, HR email draft, and LinkedIn DM pack in one step.'}
               </p>
               <button
                 id="generate-application-kit-btn"
@@ -510,7 +556,7 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
           {output && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
+                <div className="inline-flex flex-wrap gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
                   <button
                     type="button"
                     onClick={() => setActiveTab('cv')}
@@ -547,6 +593,19 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
                     <Mail className="w-3.5 h-3.5" />
                     <span>HR Email</span>
                   </button>
+                  <button
+                    id="kit-tab-linkedin-btn"
+                    type="button"
+                    onClick={() => setActiveTab('linkedin')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded ${
+                      activeTab === 'linkedin'
+                        ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <MessageSquareText className="w-3.5 h-3.5" />
+                    <span>LinkedIn DM</span>
+                  </button>
                 </div>
 
                 <button
@@ -559,13 +618,153 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
                   ) : (
                     <Copy className="w-3.5 h-3.5" />
                   )}
-                  <span>{copiedKey === activeTab ? 'Copied' : 'Copy'}</span>
+                  <span>
+                    {copiedKey === activeTab
+                      ? uiLang === 'ru'
+                        ? 'Скопировано'
+                        : uiLang === 'az'
+                        ? 'Kopyalandı'
+                        : 'Copied'
+                      : uiLang === 'ru'
+                      ? 'Копировать всё'
+                      : uiLang === 'az'
+                      ? 'Hamısını kopyala'
+                      : 'Copy'}
+                  </span>
                 </button>
               </div>
 
-              <pre className="p-4 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans leading-relaxed max-h-72 overflow-y-auto">
-                {activeContent}
-              </pre>
+              {activeTab === 'linkedin' ? (
+                <div className="space-y-3 max-h-80 overflow-y-auto pr-0.5">
+                  <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {uiLang === 'ru'
+                          ? 'Заметка при добавлении в контакты'
+                          : uiLang === 'az'
+                          ? 'Əlaqə sorğusu qeydi'
+                          : 'Connection Request Note'}{' '}
+                        <span className="font-mono tabular-nums text-slate-500">
+                          ({output.linkedinConnectionNote.length}/300)
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopy('li_note', output.linkedinConnectionNote)
+                        }
+                        className="inline-flex items-center gap-1 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                      >
+                        {copiedKey === 'li_note' ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>
+                          {copiedKey === 'li_note'
+                            ? uiLang === 'ru'
+                              ? 'Скопировано'
+                              : uiLang === 'az'
+                              ? 'Kopyalandı'
+                              : 'Copied'
+                            : uiLang === 'ru'
+                            ? 'Копировать'
+                            : uiLang === 'az'
+                            ? 'Kopyala'
+                            : 'Copy'}
+                        </span>
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                      {output.linkedinConnectionNote}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {uiLang === 'ru'
+                          ? 'Сообщение нанимающему менеджеру'
+                          : uiLang === 'az'
+                          ? 'İşəgötürən menecerə DM'
+                          : 'Hiring Manager Direct Message'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy('li_dm', output.linkedinDm)}
+                        className="inline-flex items-center gap-1 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                      >
+                        {copiedKey === 'li_dm' ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>
+                          {copiedKey === 'li_dm'
+                            ? uiLang === 'ru'
+                              ? 'Скопировано'
+                              : uiLang === 'az'
+                              ? 'Kopyalandı'
+                              : 'Copied'
+                            : uiLang === 'ru'
+                            ? 'Копировать'
+                            : uiLang === 'az'
+                            ? 'Kopyala'
+                            : 'Copy'}
+                        </span>
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                      {output.linkedinDm}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {uiLang === 'ru'
+                          ? 'Повторный пинг (через 5–7 дней)'
+                          : uiLang === 'az'
+                          ? 'İzləmə mesajı (5–7 gün sonra)'
+                          : 'Follow-Up DM (5–7 days later)'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopy('li_followup', output.linkedinFollowUp)
+                        }
+                        className="inline-flex items-center gap-1 font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                      >
+                        {copiedKey === 'li_followup' ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>
+                          {copiedKey === 'li_followup'
+                            ? uiLang === 'ru'
+                              ? 'Скопировано'
+                              : uiLang === 'az'
+                              ? 'Kopyalandı'
+                              : 'Copied'
+                            : uiLang === 'ru'
+                            ? 'Копировать'
+                            : uiLang === 'az'
+                            ? 'Kopyala'
+                            : 'Copy'}
+                        </span>
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                      {output.linkedinFollowUp}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <pre className="p-4 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans leading-relaxed max-h-72 overflow-y-auto">
+                  {activeContent}
+                </pre>
+              )}
 
               {savedSuccess && (
                 <div className="text-xs font-medium text-teal-800 dark:text-teal-300">
