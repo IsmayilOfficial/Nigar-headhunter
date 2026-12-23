@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "WorkspaceStateDoc": {
+      "title": "WorkspaceStateDoc",
+      "description": "Core per-user career workspace state synced across devices (profile, checklists, debriefs, alerts, calendar events, drafts, follow-ups, prep kit, growth insights).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last sync write."
+        },
+        "profile": {
+          "type": "object",
+          "description": "Candidate profile facts and preferences."
+        },
+        "interviewChecklist": {
+          "type": "array",
+          "description": "Bounded list of interview preparation checklist items (max 100)."
+        },
+        "postInterviewDebriefs": {
+          "type": "array",
+          "description": "Bounded list of post-interview debrief entries (max 100)."
+        },
+        "scheduledCalendarEvents": {
+          "type": "array",
+          "description": "Bounded list of synced Google Calendar career blocks (max 200)."
+        },
+        "drafts": {
+          "type": "array",
+          "description": "Bounded list of employer email drafts (max 200)."
+        },
+        "followUps": {
+          "type": "array",
+          "description": "Bounded list of employer follow-up tracking records (max 200)."
+        },
+        "jobAlerts": {
+          "type": "object",
+          "description": "User job alert and desktop monitor preferences."
+        },
+        "interviewPrep": {
+          "type": "object",
+          "description": "Active generated Baku interview preparation kit, or null."
+        },
+        "careerGrowthInsights": {
+          "type": "object",
+          "description": "Latest generated career growth insights snapshot, or null."
+        }
+      },
+      "required": [
+        "ownerId",
+        "updatedAt",
+        "profile",
+        "interviewChecklist",
+        "postInterviewDebriefs",
+        "scheduledCalendarEvents",
+        "drafts",
+        "followUps",
+        "jobAlerts"
+      ]
+    },
+    "ChatStateDoc": {
+      "title": "ChatStateDoc",
+      "description": "Bounded recent chat history synced per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the chat owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last chat sync."
+        },
+        "messages": {
+          "type": "array",
+          "description": "Most recent conversation messages (max 100)."
+        }
+      },
+      "required": ["ownerId", "updatedAt", "messages"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Single generated ATS CV or Cover Letter stored in a per-user subcollection to avoid the 1MB document limit.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the document owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last document write."
+        },
+        "doc": {
+          "type": "object",
+          "description": "GeneratedDocument payload including metadata and version history."
+        }
+      },
+      "required": ["ownerId", "updatedAt", "doc"]
+    },
+    "SavedJobRecord": {
+      "title": "SavedJobRecord",
+      "description": "Single saved job listing stored in a per-user subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the job owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last job write."
+        },
+        "job": {
+          "type": "object",
+          "description": "JobListing payload with status, notes, and activity log."
+        }
+      },
+      "required": ["ownerId", "updatedAt", "job"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/state/workspace": {
+      "schema": { "$ref": "#/entities/WorkspaceStateDoc" },
+      "description": "Private core workspace document owned exclusively by userId."
+    },
+    "/users/{userId}/state/chat": {
+      "schema": { "$ref": "#/entities/ChatStateDoc" },
+      "description": "Private bounded chat history document owned exclusively by userId."
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "Private per-user generated CV and cover letter records."
+    },
+    "/users/{userId}/savedJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/SavedJobRecord" },
+      "description": "Private per-user saved job pipeline records."
+    }
+  }
+}

@@ -1,0 +1,211 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable zero-trust primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isNullableMap(data, key) {
+      return !(key in data) || data[key] == null || data[key] is map;
+    }
+
+    function isValidWorkspaceState(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'updatedAt',
+          'profile',
+          'interviewChecklist',
+          'postInterviewDebriefs',
+          'scheduledCalendarEvents',
+          'drafts',
+          'followUps',
+          'jobAlerts'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'updatedAt',
+          'profile',
+          'interviewChecklist',
+          'postInterviewDebriefs',
+          'scheduledCalendarEvents',
+          'drafts',
+          'followUps',
+          'jobAlerts',
+          'interviewPrep',
+          'careerGrowthInsights'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && data.profile is map
+        && data.interviewChecklist is list
+        && data.interviewChecklist.size() <= 100
+        && data.postInterviewDebriefs is list
+        && data.postInterviewDebriefs.size() <= 100
+        && data.scheduledCalendarEvents is list
+        && data.scheduledCalendarEvents.size() <= 200
+        && data.drafts is list
+        && data.drafts.size() <= 200
+        && data.followUps is list
+        && data.followUps.size() <= 200
+        && data.jobAlerts is map
+        && isNullableMap(data, 'interviewPrep')
+        && isNullableMap(data, 'careerGrowthInsights');
+    }
+
+    function isValidChatState(data, userId) {
+      return data.keys().hasAll(['ownerId', 'updatedAt', 'messages'])
+        && data.keys().hasOnly(['ownerId', 'updatedAt', 'messages'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && data.messages is list
+        && data.messages.size() <= 100;
+    }
+
+    function isValidDocumentRecord(data, userId) {
+      return data.keys().hasAll(['ownerId', 'updatedAt', 'doc'])
+        && data.keys().hasOnly(['ownerId', 'updatedAt', 'doc'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && data.doc is map
+        && data.doc.keys().hasAll(['id', 'type', 'title', 'content'])
+        && data.doc.id is string
+        && data.doc.id.size() >= 1
+        && data.doc.id.size() <= 128
+        && data.doc.title is string
+        && data.doc.title.size() <= 300
+        && data.doc.content is string
+        && data.doc.content.size() <= 250000
+        && data.doc.type in ['cv', 'cover_letter'];
+    }
+
+    function isValidSavedJobRecord(data, userId) {
+      return data.keys().hasAll(['ownerId', 'updatedAt', 'job'])
+        && data.keys().hasOnly(['ownerId', 'updatedAt', 'job'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && data.job is map
+        && data.job.keys().hasAll(['id', 'title', 'company', 'sourceUrl'])
+        && data.job.id is string
+        && data.job.id.size() >= 1
+        && data.job.id.size() <= 128
+        && data.job.title is string
+        && data.job.title.size() <= 300
+        && data.job.company is string
+        && data.job.company.size() <= 240
+        && data.job.sourceUrl is string
+        && data.job.sourceUrl.size() <= 2000;
+    }
+
+    // Core per-user workspace document (strict PII isolation: owner-only)
+    match /users/{userId}/state/workspace {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidWorkspaceState(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidWorkspaceState(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedAt',
+          'profile',
+          'interviewChecklist',
+          'postInterviewDebriefs',
+          'scheduledCalendarEvents',
+          'drafts',
+          'followUps',
+          'jobAlerts',
+          'interviewPrep',
+          'careerGrowthInsights'
+        ]);
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+    }
+
+    // Per-user recent chat history document (owner-only)
+    match /users/{userId}/state/chat {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidChatState(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidChatState(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'messages']);
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+    }
+
+    // Per-user generated CV & Cover Letter subcollection
+    match /users/{userId}/documents/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isValidId(docId)
+        && isVerifiedOwner(userId)
+        && isValidDocumentRecord(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isValidId(docId)
+        && isVerifiedOwner(userId)
+        && isValidDocumentRecord(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'doc']);
+      allow delete: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId);
+    }
+
+    // Per-user saved jobs subcollection
+    match /users/{userId}/savedJobs/{jobId} {
+      allow get: if isValidId(userId) && isValidId(jobId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isValidId(jobId)
+        && isVerifiedOwner(userId)
+        && isValidSavedJobRecord(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isValidId(jobId)
+        && isVerifiedOwner(userId)
+        && isValidSavedJobRecord(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'job']);
+      allow delete: if isValidId(userId) && isValidId(jobId) && isVerifiedOwner(userId);
+    }
+  }
+}

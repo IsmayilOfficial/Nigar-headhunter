@@ -27,6 +27,7 @@ import type {
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import type { DueFollowUpItem } from '../lib/followUpNotifications.ts';
+import { OnboardingWelcomeCard } from './OnboardingWelcomeCard.tsx';
 
 interface ChatViewProps {
   uiLang: UiLanguage;
@@ -46,6 +47,13 @@ interface ChatViewProps {
   interviewingJobs?: JobListing[];
   onOpenOutreach?: () => void;
   onOpenInterviewCalendar?: () => void;
+  isSignedIn?: boolean;
+  demoActive?: boolean;
+  onLoadDemo?: () => void;
+  onExitDemo?: () => void;
+  onSaveProfile?: (updated: CandidateProfile) => void;
+  onGoogleSignIn?: () => void;
+  onStartVoiceInterview?: () => void;
 }
 
 const ONBOARDING_DISMISSED_KEY = 'baku_career_onboarding_dismissed_v1';
@@ -68,6 +76,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
   interviewingJobs = [],
   onOpenOutreach,
   onOpenInterviewCalendar,
+  isSignedIn = false,
+  demoActive = false,
+  onLoadDemo,
+  onExitDemo,
+  onSaveProfile,
+  onGoogleSignIn,
+  onStartVoiceInterview,
 }) => {
   const copy = UI_COPY[uiLang].chat;
   const [input, setInput] = useState('');
@@ -261,6 +276,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </button>
         </div>
       </section>
+
+      {onLoadDemo && onExitDemo && onSaveProfile && onGoogleSignIn && onStartVoiceInterview && (
+        <OnboardingWelcomeCard
+          uiLang={uiLang}
+          profile={profile}
+          isSignedIn={isSignedIn}
+          demoActive={demoActive}
+          onLoadDemo={onLoadDemo}
+          onExitDemo={onExitDemo}
+          onSaveProfile={onSaveProfile}
+          onGoogleSignIn={onGoogleSignIn}
+          onStartVoiceInterview={onStartVoiceInterview}
+          onNavigate={onNavigate}
+        />
+      )}
 
       {/* Today's Priorities Strip: Overdue Follow-ups & Upcoming Interviews */}
       {hasPriorities && (

@@ -76,6 +76,19 @@ import {
   initAuth,
   logout,
 } from './lib/firebaseAuth.ts';
+import {
+  deleteCloudUserData,
+  isWorkspaceMeaningful,
+  loadCloudWorkspace,
+  saveCloudChat,
+  saveCloudWorkspace,
+  testFirestoreConnection,
+} from './lib/firestoreSync.ts';
+import {
+  createDemoWorkspace,
+  isDemoModeActive,
+  setDemoModeActive,
+} from './lib/demoWorkspace.ts';
 import { apiJson, setGlobalApiErrorListener } from './lib/apiClient.ts';
 import {
   getStreakSummary,
@@ -123,8 +136,9 @@ export default function App() {
   const [interviewPrefill, setInterviewPrefill] = useState<{
     role?: string;
     industry?: string;
-    initialSubTab?: 'prep' | 'negotiation' | 'calendar';
+    initialSubTab?: 'prep' | 'simulator' | 'negotiation' | 'calendar';
     jobId?: string;
+    voiceMode?: boolean;
   }>({});
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [initialDrawerJobUrl, setInitialDrawerJobUrl] = useState<string | null>(null);
@@ -137,6 +151,17 @@ export default function App() {
   );
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authNotice, setAuthNotice] = useState('');
+
+  // Sample Demo Mode & Firestore Cloud Sync state
+  const [demoMode, setDemoMode] = useState<boolean>(() => isDemoModeActive());
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<
+    'local' | 'loading' | 'syncing' | 'synced' | 'error'
+  >('local');
+  const cloudHydratedUidRef = useRef<string | null>(null);
+  const cloudDocIdsRef = useRef<Set<string>>(new Set());
+  const cloudJobIdsRef = useRef<Set<string>>(new Set());
+  const lastSavedWsHashRef = useRef<string>('');
+  const lastSavedChatHashRef = useRef<string>('');
 
   // Email Confirmation Modal state
   const [confirmDraft, setConfirmDraft] = useState<EmailDraft | null>(null);
@@ -209,12 +234,130 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    void testFirestoreConnection();
+  }, []);
+
+  useEffect(() => {
     saveWorkspace(workspace);
   }, [workspace]);
 
   useEffect(() => {
     saveChat(messages);
   }, [messages]);
+
+  // Hydrate authenticated user's workspace & chat from Firestore once per sign-in
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid) {
+      cloudHydratedUidRef.current = null;
+      cloudDocIdsRef.current = new Set();
+      cloudJobIdsRef.current = new Set();
+      setCloudSyncStatus('local');
+      return;
+    }
+    if (demoMode) {
+      setCloudSyncStatus('local');
+      return;
+    }
+    if (cloudHydratedUidRef.current === uid) return;
+
+    let cancelled = false;
+    setCloudSyncStatus('loading');
+
+    (async () => {
+      try {
+        const snapshot = await loadCloudWorkspace(uid);
+        if (cancelled) return;
+
+        if (snapshot.workspace) {
+          cloudDocIdsRef.current = new Set(snapshot.workspace.documents.map((d) => d.id));
+          cloudJobIdsRef.current = new Set(snapshot.workspace.savedJobs.map((j) => j.id));
+          lastSavedWsHashRef.current = JSON.stringify(snapshot.workspace);
+          setWorkspace(snapshot.workspace);
+          if (snapshot.messages && snapshot.messages.length > 0) {
+            lastSavedChatHashRef.current = JSON.stringify(snapshot.messages);
+            setMessages(snapshot.messages);
+          }
+          setCloudSyncStatus('synced');
+        } else if (isWorkspaceMeaningful(workspace)) {
+          const savedIds = await saveCloudWorkspace(
+            uid,
+            workspace,
+            cloudDocIdsRef.current,
+            cloudJobIdsRef.current
+          );
+          if (cancelled) return;
+          cloudDocIdsRef.current = savedIds.docIds;
+          cloudJobIdsRef.current = savedIds.jobIds;
+          lastSavedWsHashRef.current = JSON.stringify(workspace);
+          await saveCloudChat(uid, messages);
+          lastSavedChatHashRef.current = JSON.stringify(messages);
+          setCloudSyncStatus('synced');
+        } else {
+          setCloudSyncStatus('synced');
+        }
+        cloudHydratedUidRef.current = uid;
+      } catch {
+        if (!cancelled) {
+          setCloudSyncStatus('error');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firebaseUser?.uid, demoMode]);
+
+  // Debounced Firestore sync for workspace mutations (never writes on keystrokes)
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid || demoMode || cloudHydratedUidRef.current !== uid) return;
+
+    const hash = JSON.stringify(workspace);
+    if (hash === lastSavedWsHashRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      setCloudSyncStatus('syncing');
+      saveCloudWorkspace(
+        uid,
+        workspace,
+        cloudDocIdsRef.current,
+        cloudJobIdsRef.current
+      )
+        .then((ids) => {
+          cloudDocIdsRef.current = ids.docIds;
+          cloudJobIdsRef.current = ids.jobIds;
+          lastSavedWsHashRef.current = hash;
+          setCloudSyncStatus('synced');
+        })
+        .catch(() => setCloudSyncStatus('error'));
+    }, 1800);
+
+    return () => window.clearTimeout(timer);
+  }, [workspace, firebaseUser?.uid, demoMode]);
+
+  // Debounced Firestore sync for chat messages
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid || demoMode || cloudHydratedUidRef.current !== uid) return;
+
+    const hash = JSON.stringify(messages);
+    if (hash === lastSavedChatHashRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      setCloudSyncStatus('syncing');
+      saveCloudChat(uid, messages)
+        .then(() => {
+          lastSavedChatHashRef.current = hash;
+          setCloudSyncStatus('synced');
+        })
+        .catch(() => setCloudSyncStatus('error'));
+    }, 1800);
+
+    return () => window.clearTimeout(timer);
+  }, [messages, firebaseUser?.uid, demoMode]);
 
   // Periodically check current date/time (every 60s + on tab visibility change)
   // so arrived follow-up dates trigger banners and notifications immediately.
@@ -523,11 +666,43 @@ export default function App() {
     setGmailToken(null);
   };
 
+  const handleLoadDemo = () => {
+    const demo = createDemoWorkspace(uiLang);
+    setDemoModeActive(true);
+    setDemoMode(true);
+    setWorkspace(demo.workspace);
+    setMessages(demo.messages);
+    setSelectedDocId(demo.workspace.documents[0]?.id || null);
+  };
+
+  const handleExitDemo = () => {
+    setDemoModeActive(false);
+    setDemoMode(false);
+    const fresh = clearAllUserData(uiLang);
+    setWorkspace(fresh.workspace);
+    setMessages(fresh.messages);
+    setSearchedJobs([]);
+    setSelectedDocId(null);
+    setDocPrefill({});
+    setInterviewPrefill({});
+    setActiveTab('chat');
+  };
+
   const handleConfirmDeleteUserData = async () => {
     if (deletingUserData) return;
     setDeletingUserData(true);
     try {
+      if (firebaseUser?.uid) {
+        await deleteCloudUserData(firebaseUser.uid).catch(() => undefined);
+      }
       await logout().catch(() => undefined);
+      setDemoModeActive(false);
+      setDemoMode(false);
+      cloudHydratedUidRef.current = null;
+      cloudDocIdsRef.current = new Set();
+      cloudJobIdsRef.current = new Set();
+      lastSavedWsHashRef.current = '';
+      lastSavedChatHashRef.current = '';
       const fresh = clearAllUserData(uiLang);
       setWorkspace(fresh.workspace);
       setMessages(fresh.messages);
@@ -541,6 +716,7 @@ export default function App() {
       setDismissedBannerKeys({});
       setDesktopNotificationsEnabled(true);
       setAuthNotice('');
+      setCloudSyncStatus('local');
       setDeleteDataModalOpen(false);
       setMobileMenuOpen(false);
       setActiveTab('chat');
@@ -1307,6 +1483,37 @@ export default function App() {
             {workspace.documents.length} CV/Letter · {workspace.savedJobs.length}{' '}
             Jobs
           </div>
+          <div className="text-[10px] font-medium pt-0.5 text-slate-500 dark:text-slate-400">
+            {demoMode
+              ? uiLang === 'az'
+                ? 'Demo rejimi · lokal'
+                : uiLang === 'ru'
+                  ? 'Демо-режим · локально'
+                  : 'Demo mode · local'
+              : firebaseUser
+                ? cloudSyncStatus === 'syncing' || cloudSyncStatus === 'loading'
+                  ? uiLang === 'az'
+                    ? 'Bulud sinxronlanır…'
+                    : uiLang === 'ru'
+                      ? 'Синхронизация…'
+                      : 'Syncing to cloud…'
+                  : cloudSyncStatus === 'error'
+                    ? uiLang === 'az'
+                      ? 'Sinxron xətası (lokal yadda saxlanılır)'
+                      : uiLang === 'ru'
+                        ? 'Ошибка синхронизации (локально)'
+                        : 'Sync paused (saved locally)'
+                    : uiLang === 'az'
+                      ? 'Firestore bulud sinxronu aktiv'
+                      : uiLang === 'ru'
+                        ? 'Синхронизировано с Firestore'
+                        : 'Synced with Firestore'
+                : uiLang === 'az'
+                  ? 'Yalnız lokal yaddaş'
+                  : uiLang === 'ru'
+                    ? 'Локальное хранилище'
+                    : 'Local storage only'}
+          </div>
         </div>
       </aside>
 
@@ -1639,6 +1846,22 @@ export default function App() {
               onNavigate={setActiveTab}
               onSelectDocument={(id) => setSelectedDocId(id)}
               onOpenDraftConfirm={(draft) => setConfirmDraft(draft)}
+              isSignedIn={Boolean(firebaseUser)}
+              demoActive={demoMode}
+              onLoadDemo={handleLoadDemo}
+              onExitDemo={handleExitDemo}
+              onSaveProfile={(updated) => {
+                recordDailyActivity('profile');
+                setWorkspace((prev) => ({ ...prev, profile: updated }));
+              }}
+              onGoogleSignIn={handleGoogleSignIn}
+              onStartVoiceInterview={() => {
+                setInterviewPrefill({
+                  initialSubTab: 'simulator',
+                  voiceMode: true,
+                });
+                setActiveTab('interview');
+              }}
             />
           )}
 
@@ -1774,6 +1997,7 @@ export default function App() {
               prefillIndustry={interviewPrefill.industry}
               initialSubTab={interviewPrefill.initialSubTab}
               prefillJobId={interviewPrefill.jobId}
+              initialVoiceMode={interviewPrefill.voiceMode}
               gmailToken={gmailToken}
               scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
               onGoogleSignIn={handleGoogleSignIn}

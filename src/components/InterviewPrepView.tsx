@@ -35,6 +35,7 @@ import { SalaryNegotiationSimulatorCard } from './SalaryNegotiationSimulatorCard
 import { MockInterviewCalendarCard } from './MockInterviewCalendarCard.tsx';
 import { InterviewProgressChart } from './InterviewProgressChart.tsx';
 import { PostInterviewDebriefCard } from './PostInterviewDebriefCard.tsx';
+import { DisclosureSection } from './DisclosureSection.tsx';
 
 interface InterviewPrepViewProps {
   uiLang: UiLanguage;
@@ -48,6 +49,7 @@ interface InterviewPrepViewProps {
   prefillIndustry?: string;
   initialSubTab?: 'prep' | 'simulator' | 'negotiation' | 'debrief' | 'calendar';
   prefillJobId?: string;
+  initialVoiceMode?: boolean;
   gmailToken: string | null;
   scheduledCalendarEvents: ScheduledJobEvent[];
   onGoogleSignIn: () => void;
@@ -80,6 +82,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   prefillIndustry,
   initialSubTab,
   prefillJobId,
+  initialVoiceMode,
   gmailToken,
   scheduledCalendarEvents,
   onGoogleSignIn,
@@ -411,6 +414,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           defaultRole={role || profile.targetRole || ''}
           defaultIndustry={industry || profile.industry || ''}
           defaultLanguage={language}
+          initialVoiceMode={Boolean(initialVoiceMode)}
         />
       )}
 
@@ -433,18 +437,38 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
             onUpdateItems={onUpdateChecklist}
           />
 
-          <InterviewProgressChart
-            uiLang={uiLang}
-            debriefs={debriefs}
-            selectedDebriefId={selectedDebriefId}
-            onSelectDebrief={(id) => {
-              setSelectedDebriefId(id);
-              const el = document.getElementById('post-interview-debrief-section');
-              if (el) {
-                el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-              }
-            }}
-          />
+          <DisclosureSection
+            id="interview-progress-disclosure"
+            title={
+              uiLang === 'az'
+                ? 'Müsahibə irəliləyiş qrafiki (D3)'
+                : uiLang === 'ru'
+                ? 'График прогресса интервью (D3)'
+                : 'Interview Progress Analytics (D3)'
+            }
+            subtitle={
+              uiLang === 'az'
+                ? 'Zamanla performans balınızın (1–5) dinamikası'
+                : uiLang === 'ru'
+                ? 'Динамика вашей оценки выступлений (1–5)'
+                : 'Track your 1–5 debrief performance trend over time'
+            }
+            badge={debriefs.length > 0 ? `${debriefs.length}` : undefined}
+            defaultOpen={debriefs.length > 0}
+          >
+            <InterviewProgressChart
+              uiLang={uiLang}
+              debriefs={debriefs}
+              selectedDebriefId={selectedDebriefId}
+              onSelectDebrief={(id) => {
+                setSelectedDebriefId(id);
+                const el = document.getElementById('post-interview-debrief-section');
+                if (el) {
+                  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+              }}
+            />
+          </DisclosureSection>
 
           <PostInterviewDebriefCard
             uiLang={uiLang}
@@ -484,18 +508,36 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
             }}
           />
 
-          <MockInterviewCalendarCard
-            uiLang={uiLang}
-            role={role}
-            industry={industry}
-            employerType={employerType}
-            interviewPrep={interviewPrep}
-            gmailToken={gmailToken}
-            scheduledEvents={scheduledCalendarEvents}
-            onGoogleSignIn={onGoogleSignIn}
-            onAddScheduledEvents={onAddScheduledEvents}
-            onRemoveScheduledEvent={onRemoveScheduledEvent}
-          />
+          <DisclosureSection
+            id="mock-calendar-disclosure"
+            title={
+              uiLang === 'az'
+                ? 'Sınaq müsahibə sessiyası planla'
+                : uiLang === 'ru'
+                ? 'Запланировать тренировочное интервью'
+                : 'Book a Mock Interview Practice Slot'
+            }
+            subtitle={
+              uiLang === 'az'
+                ? 'Google Calendar-da 30 / 45 / 60 dəqiqəlik boş vaxt tapın'
+                : uiLang === 'ru'
+                ? 'Подберите свободный слот 30 / 45 / 60 мин в Google Календаре'
+                : 'Find open 30 / 45 / 60 min practice blocks on Google Calendar'
+            }
+          >
+            <MockInterviewCalendarCard
+              uiLang={uiLang}
+              role={role}
+              industry={industry}
+              employerType={employerType}
+              interviewPrep={interviewPrep}
+              gmailToken={gmailToken}
+              scheduledEvents={scheduledCalendarEvents}
+              onGoogleSignIn={onGoogleSignIn}
+              onAddScheduledEvents={onAddScheduledEvents}
+              onRemoveScheduledEvent={onRemoveScheduledEvent}
+            />
+          </DisclosureSection>
         </div>
       )}
 

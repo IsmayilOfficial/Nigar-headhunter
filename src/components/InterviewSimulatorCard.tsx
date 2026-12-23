@@ -20,12 +20,14 @@ import type {
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
 import { recordDailyActivity } from '../lib/activityStreak.ts';
+import { LiveVoiceInterviewPanel } from './LiveVoiceInterviewPanel.tsx';
 
 interface InterviewSimulatorCardProps {
   uiLang: UiLanguage;
   defaultRole: string;
   defaultIndustry: string;
   defaultLanguage: DocLanguage;
+  initialVoiceMode?: boolean;
 }
 
 const COMMON_QUESTIONS: Record<
@@ -119,12 +121,13 @@ type BrowserSpeechRecognition = {
 
 export const InterviewSimulatorCard: React.FC<
   InterviewSimulatorCardProps
-> = ({ uiLang, defaultRole, defaultIndustry, defaultLanguage }) => {
+> = ({ uiLang, defaultRole, defaultIndustry, defaultLanguage, initialVoiceMode = false }) => {
   const copy = UI_COPY[uiLang].interview.simulator;
 
   const [role, setRole] = useState(defaultRole || '');
   const [focusArea, setFocusArea] = useState<SimulatorFocusArea>('common');
   const [language, setLanguage] = useState<DocLanguage>(defaultLanguage || uiLang);
+  const [mode, setMode] = useState<'text' | 'voice'>(initialVoiceMode ? 'voice' : 'text');
 
   const availableQuestions = useMemo(
     () => COMMON_QUESTIONS[language][focusArea],
@@ -142,6 +145,12 @@ export const InterviewSimulatorCard: React.FC<
   const [isListening, setIsListening] = useState(false);
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+
+  useEffect(() => {
+    if (initialVoiceMode) {
+      setMode('voice');
+    }
+  }, [initialVoiceMode]);
 
   useEffect(() => {
     if (defaultRole && !role) {
@@ -249,9 +258,7 @@ export const InterviewSimulatorCard: React.FC<
     rec.start();
   };
 
-  const handleSubmit = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const cleanAnswer = userAnswer.trim();
+  const evaluateAnswer = async (cleanAnswer: string, elapsedSec?: number) => {
     const cleanQuestion = currentQuestion.trim();
     if (!cleanAnswer || !cleanQuestion || loading) return;
 
@@ -263,6 +270,12 @@ export const InterviewSimulatorCard: React.FC<
       }
       setIsListening(false);
     }
+
+    const words = cleanAnswer.split(/\s+/).filter(Boolean).length;
+    const estSeconds =
+      typeof elapsedSec === 'number' && elapsedSec > 0
+        ? elapsedSec
+        : Math.max(1, Math.round((words / 130) * 60));
 
     recordDailyActivity('interview');
     setLoading(true);
@@ -298,8 +311,8 @@ export const InterviewSimulatorCard: React.FC<
         id: `sim_${Date.now()}`,
         question: cleanQuestion,
         answer: cleanAnswer,
-        wordCount: liveMetrics.words,
-        estimatedSeconds: liveMetrics.estimatedSeconds,
+        wordCount: words,
+        estimatedSeconds: estSeconds,
         feedback: data.evaluation,
         timestamp: new Date().toISOString(),
       };
@@ -316,6 +329,11 @@ export const InterviewSimulatorCard: React.FC<
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    await evaluateAnswer(userAnswer.trim());
   };
 
   const handleReset = () => {
@@ -389,6 +407,44 @@ export const InterviewSimulatorCard: React.FC<
               </span>
             </>
           )}
+
+          <div
+            className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md"
+            role="group"
+            aria-label="Simulator mode"
+          >
+            <button
+              id="sim-mode-text-btn"
+              type="button"
+              onClick={() => setMode('text')}
+              className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+                mode === 'text'
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              {uiLang === 'az' ? 'Mətn' : uiLang === 'ru' ? 'Текст' : 'Text'}
+            </button>
+            <button
+              id="sim-mode-voice-btn"
+              type="button"
+              onClick={() => setMode('voice')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+                mode === 'voice'
+                  ? 'bg-teal-700 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <Mic className="w-3 h-3" />
+              <span>
+                {uiLang === 'az'
+                  ? 'Canlı Səs'
+                  : uiLang === 'ru'
+                  ? 'Голос Live'
+                  : 'Live Voice'}
+              </span>
+            </button>
+          </div>
 
           <button
             id="sim-reset-btn"
@@ -502,7 +558,19 @@ export const InterviewSimulatorCard: React.FC<
         </div>
       </div>
 
-      {/* Active AI Interviewer Prompt + Response Form */}
+      {/* Active AI Interviewer Prompt + Response Form (Text or Live Voice Mode) */}
+      {mode === 'voice' ? (
+        <LiveVoiceInterviewPanel
+          uiLang={uiLang}
+          language={language}
+          currentQuestion={currentQuestion}
+          lastCoachingReaction={turns[0]?.feedback?.interviewerReaction}
+          loading={loading}
+          onSubmitTranscript={(transcript, elapsedSec) =>
+            evaluateAnswer(transcript, elapsedSec)
+          }
+        />
+      ) : (
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="p-4 rounded-md bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
@@ -615,6 +683,7 @@ export const InterviewSimulatorCard: React.FC<
           </div>
         </div>
       </form>
+      )}
 
       {/* Error State */}
       {error && (

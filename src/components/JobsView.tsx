@@ -50,6 +50,7 @@ import { JobSalaryComparePanel } from './JobSalaryComparePanel.tsx';
 import { JobNegotiationScriptPanel } from './JobNegotiationScriptPanel.tsx';
 import { SalaryTrendsD3Chart } from './SalaryTrendsD3Chart.tsx';
 import { CalendarSchedulerCard } from './CalendarSchedulerCard.tsx';
+import { DisclosureSection } from './DisclosureSection.tsx';
 import {
   SavedJobStatusFilter,
   getSavedJobStatusLabel,
@@ -1535,17 +1536,40 @@ export const JobsView: React.FC<JobsViewProps> = ({
             onJobsDiscovered={onJobsFound}
           />
 
-          <CalendarSchedulerCard
-            uiLang={uiLang}
-            savedJobs={savedJobs}
-            gmailToken={gmailToken}
-            scheduledEvents={scheduledCalendarEvents}
-            onGoogleSignIn={onGoogleSignIn}
-            onAddScheduledEvents={onAddScheduledEvents}
-            onRemoveScheduledEvent={onRemoveScheduledEvent}
-            quickTriggerJob={calendarTriggerJob}
-            quickTriggerVersion={calendarTriggerVersion}
-          />
+          <DisclosureSection
+            id="jobs-calendar-disclosure"
+            title={
+              uiLang === 'az'
+                ? 'Google Calendar — Hazırlıq və Təqib Planlayıcısı'
+                : uiLang === 'ru'
+                ? 'Google Календарь — Планировщик подготовки и follow-up'
+                : 'Google Calendar — Prep & Follow-Up Scheduler'
+            }
+            subtitle={
+              uiLang === 'az'
+                ? 'Boş vaxtları avtomatik tapın və müsahibə bloklarını təsdiqləyin'
+                : uiLang === 'ru'
+                ? 'Автоподбор свободных слотов для подготовки и писем'
+                : 'Find open calendar slots and confirm prep or follow-up blocks'
+            }
+            badge={
+              scheduledCalendarEvents.length > 0
+                ? `${scheduledCalendarEvents.length}`
+                : undefined
+            }
+          >
+            <CalendarSchedulerCard
+              uiLang={uiLang}
+              savedJobs={savedJobs}
+              gmailToken={gmailToken}
+              scheduledEvents={scheduledCalendarEvents}
+              onGoogleSignIn={onGoogleSignIn}
+              onAddScheduledEvents={onAddScheduledEvents}
+              onRemoveScheduledEvent={onRemoveScheduledEvent}
+              quickTriggerJob={calendarTriggerJob}
+              quickTriggerVersion={calendarTriggerVersion}
+            />
+          </DisclosureSection>
         </div>
       )}
 
@@ -1579,24 +1603,42 @@ export const JobsView: React.FC<JobsViewProps> = ({
             savedJobs={savedJobs}
           />
 
-          <MarketSalaryInsightsCard
-            uiLang={uiLang}
-            defaultRole={query || profile.targetRole}
-            defaultLocation={location || profile.location}
-            defaultIndustry={profile.industry}
-            defaultCurrency={salaryCurrency}
-          />
+          <DisclosureSection
+            id="jobs-market-insights-disclosure"
+            title={
+              uiLang === 'az'
+                ? 'Əlavə bazar analitikası və D3 maaş trendləri'
+                : uiLang === 'ru'
+                ? 'Дополнительная аналитика рынка и тренды D3'
+                : 'More Market Benchmarks & D3 Salary Trends'
+            }
+            subtitle={
+              uiLang === 'az'
+                ? 'Junior/Mid/Senior diapazonları və rüblük qrafik'
+                : uiLang === 'ru'
+                ? 'Вилки Junior/Mid/Senior и квартальный график'
+                : 'Junior/Mid/Senior bands and quarterly compensation chart'
+            }
+          >
+            <MarketSalaryInsightsCard
+              uiLang={uiLang}
+              defaultRole={query || profile.targetRole}
+              defaultLocation={location || profile.location}
+              defaultIndustry={profile.industry}
+              defaultCurrency={salaryCurrency}
+            />
 
-          <SalaryTrendsD3Chart
-            uiLang={uiLang}
-            profile={profile}
-            availableJobs={combinedAvailableJobs}
-            selectedJob={selectedTrendJob}
-            onSelectJob={setSelectedTrendJob}
-            defaultCurrency={salaryCurrency}
-            autoTriggerVersion={trendTriggerVersion}
-            onTrendDataChange={setCurrentTrendData}
-          />
+            <SalaryTrendsD3Chart
+              uiLang={uiLang}
+              profile={profile}
+              availableJobs={combinedAvailableJobs}
+              selectedJob={selectedTrendJob}
+              onSelectJob={setSelectedTrendJob}
+              defaultCurrency={salaryCurrency}
+              autoTriggerVersion={trendTriggerVersion}
+              onTrendDataChange={setCurrentTrendData}
+            />
+          </DisclosureSection>
         </div>
       )}
 

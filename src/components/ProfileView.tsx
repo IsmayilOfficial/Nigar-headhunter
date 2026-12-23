@@ -9,8 +9,6 @@ import {
   AlertCircle,
   User,
   Upload,
-  LayoutGrid,
-  GitBranch,
   Lightbulb,
 } from 'lucide-react';
 import type {
@@ -26,8 +24,9 @@ import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
 import { CareerRoadmap } from './CareerRoadmap.tsx';
 import { CareerAdviceCard } from './CareerAdviceCard.tsx';
 import { SalaryExpectationSuggestInput } from './SalaryExpectationSuggestInput.tsx';
+import { DisclosureSection } from './DisclosureSection.tsx';
 
-type ProfileSubTab = 'details' | 'heatmap' | 'roadmap' | 'advice' | 'import';
+type ProfileSubTab = 'details' | 'insights' | 'import';
 
 interface ProfileViewProps {
   uiLang: UiLanguage;
@@ -239,51 +238,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </button>
 
           <button
-            id="profile-subtab-heatmap"
+            id="profile-subtab-insights"
             type="button"
             role="tab"
-            aria-selected={profileSubTab === 'heatmap'}
-            onClick={() => setProfileSubTab('heatmap')}
+            aria-selected={profileSubTab === 'insights'}
+            onClick={() => setProfileSubTab('insights')}
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
-              profileSubTab === 'heatmap'
-                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-            }`}
-          >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>{copy.subTabs.heatmap}</span>
-          </button>
-
-          <button
-            id="profile-subtab-roadmap"
-            type="button"
-            role="tab"
-            aria-selected={profileSubTab === 'roadmap'}
-            onClick={() => setProfileSubTab('roadmap')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
-              profileSubTab === 'roadmap'
-                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-            }`}
-          >
-            <GitBranch className="w-3.5 h-3.5" />
-            <span>{copy.subTabs.roadmap}</span>
-          </button>
-
-          <button
-            id="profile-subtab-advice"
-            type="button"
-            role="tab"
-            aria-selected={profileSubTab === 'advice'}
-            onClick={() => setProfileSubTab('advice')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
-              profileSubTab === 'advice'
+              profileSubTab === 'insights'
                 ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <Lightbulb className="w-3.5 h-3.5" />
-            <span>{copy.subTabs.advice}</span>
+            <span>
+              {uiLang === 'az'
+                ? 'Karyera Analitikası'
+                : uiLang === 'ru'
+                ? 'Аналитика карьеры'
+                : 'Career Insights'}
+            </span>
           </button>
 
           <button
@@ -304,27 +277,49 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </div>
 
-      {profileSubTab === 'heatmap' && (
-        <SkillMarketHeatmap uiLang={uiLang} profile={form} />
-      )}
+      {profileSubTab === 'insights' && (
+        <div className="space-y-5">
+          <CareerRoadmap
+            uiLang={uiLang}
+            profile={form}
+            onJumpToProfile={() => {
+              setProfileSubTab('details');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
 
-      {profileSubTab === 'roadmap' && (
-        <CareerRoadmap
-          uiLang={uiLang}
-          profile={form}
-          onJumpToProfile={() => {
-            setProfileSubTab('details');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
-      )}
+          <DisclosureSection
+            id="profile-advice-disclosure"
+            title={copy.subTabs.advice}
+            subtitle={
+              uiLang === 'az'
+                ? 'Hədəf rol üçün əsas 3 bacarıq boşluğu və tövsiyə olunan kurslar'
+                : uiLang === 'ru'
+                ? 'Топ-3 пробела в навыках и рекомендованные курсы'
+                : 'Top 3 skill gaps and curated learning recommendations'
+            }
+          >
+            <CareerAdviceCard
+              uiLang={uiLang}
+              profile={form}
+              documents={documents}
+            />
+          </DisclosureSection>
 
-      {profileSubTab === 'advice' && (
-        <CareerAdviceCard
-          uiLang={uiLang}
-          profile={form}
-          documents={documents}
-        />
+          <DisclosureSection
+            id="profile-heatmap-disclosure"
+            title={copy.subTabs.heatmap}
+            subtitle={
+              uiLang === 'az'
+                ? 'Sahə × Vəzifə üzrə canlı vakansiya sıxlıq xəritəsi (D3)'
+                : uiLang === 'ru'
+                ? 'Тепловая карта спроса на навыки по отраслям (D3)'
+                : 'Interactive Industry × Role job posting density matrix (D3)'
+            }
+          >
+            <SkillMarketHeatmap uiLang={uiLang} profile={form} />
+          </DisclosureSection>
+        </div>
       )}
 
       {profileSubTab === 'import' && (
