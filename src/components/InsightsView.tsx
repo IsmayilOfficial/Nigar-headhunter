@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  BarChart2,
   Clock,
   Compass,
   ExternalLink,
@@ -29,6 +30,7 @@ import { CareerTimelineD3Chart } from './CareerTimelineD3Chart.tsx';
 import { CareerAdviceCard } from './CareerAdviceCard.tsx';
 import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
 import { CareerRoadmap } from './CareerRoadmap.tsx';
+import { SalaryBreakdownChart } from './SalaryBreakdownChart.tsx';
 
 interface InsightsViewProps {
   uiLang: UiLanguage;
@@ -92,7 +94,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
   const healthCopy = UI_COPY[uiLang].jobs.careerHealth;
 
   const [insightsSubTab, setInsightsSubTab] = useState<
-    'overview' | 'skills' | 'timeline'
+    'overview' | 'skills' | 'salary' | 'timeline'
   >('overview');
   const [targetRole, setTargetRole] = useState<string>(
     () =>
@@ -299,6 +301,22 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
           >
             <Layers className="w-3.5 h-3.5" />
             <span>{copy.subTabs.skills}</span>
+          </button>
+
+          <button
+            id="insights-subtab-salary"
+            type="button"
+            role="tab"
+            aria-selected={insightsSubTab === 'salary'}
+            onClick={() => setInsightsSubTab('salary')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              insightsSubTab === 'salary'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <BarChart2 className="w-3.5 h-3.5" />
+            <span>{copy.subTabs.salary}</span>
           </button>
 
           <button
@@ -707,6 +725,14 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
             onJumpToProfile={() => onNavigate('profile')}
           />
         </div>
+      )}
+
+      {insightsSubTab === 'salary' && (
+        <SalaryBreakdownChart
+          uiLang={uiLang}
+          profile={workspace.profile}
+          savedJobs={workspace.savedJobs}
+        />
       )}
 
       {insightsSubTab === 'timeline' && (
