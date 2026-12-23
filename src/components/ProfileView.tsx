@@ -25,6 +25,7 @@ import { apiJson } from '../lib/apiClient.ts';
 import { SkillMarketHeatmap } from './SkillMarketHeatmap.tsx';
 import { CareerRoadmap } from './CareerRoadmap.tsx';
 import { CareerAdviceCard } from './CareerAdviceCard.tsx';
+import { SalaryExpectationSuggestInput } from './SalaryExpectationSuggestInput.tsx';
 
 type ProfileSubTab = 'details' | 'heatmap' | 'roadmap' | 'advice' | 'import';
 
@@ -506,16 +507,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+              <label
+                htmlFor="profile-salary-expectation"
+                className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1"
+              >
                 {copy.fields.salaryExpectation}
               </label>
-              <input
-                type="text"
+              <SalaryExpectationSuggestInput
+                id="profile-salary-expectation"
+                uiLang={uiLang}
                 value={form.salaryExpectation}
-                onChange={(e) =>
-                  setForm({ ...form, salaryExpectation: e.target.value })
+                industry={form.industry}
+                targetRole={form.targetRole}
+                yearsOfExperience={form.yearsOfExperience}
+                location={form.location}
+                onChange={(nextVal) =>
+                  setForm({ ...form, salaryExpectation: nextVal })
                 }
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
               />
             </div>
 
