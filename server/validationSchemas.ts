@@ -575,6 +575,37 @@ export const InterviewSimulatorBodySchema = z
   })
   .strict();
 
+export const SalaryNegotiationBodySchema = z
+  .object({
+    role: z.string().max(200).optional(),
+    company: z.string().max(200).optional(),
+    currency: z.enum(['AZN', 'USD']).default('AZN'),
+    initialOffer: z.number().finite().positive().max(1_000_000),
+    currentRecruiterOffer: z.number().finite().positive().max(1_000_000),
+    targetSalary: z.number().finite().positive().max(1_000_000),
+    walkAwaySalary: z.number().finite().min(0).max(1_000_000).optional(),
+    scenario: z
+      .enum(['budget_cap', 'competing_data', 'experience_gap', 'benefits_tradeoff'])
+      .optional(),
+    language: DocLangSchema.optional(),
+    currentPrompt: z.string().trim().min(1).max(2000),
+    userReply: z.string().trim().min(1).max(8000),
+    history: z
+      .array(
+        z
+          .object({
+            prompt: z.string().max(1000),
+            userReply: z.string().max(3000),
+            recruiterResponse: z.string().max(1500).optional(),
+          })
+          .strict()
+      )
+      .max(10)
+      .optional(),
+    uiLang: UiLangSchema.optional(),
+  })
+  .strict();
+
 export function validateBody<T>(schema: z.ZodType<T>) {
   return (
     req: express.Request,

@@ -292,6 +292,49 @@ export interface InterviewSimulatorTurn {
   timestamp: string;
 }
 
+export type NegotiationScenario =
+  | 'budget_cap'
+  | 'competing_data'
+  | 'experience_gap'
+  | 'benefits_tradeoff';
+
+export type NegotiationStance =
+  | 'holding_firm'
+  | 'warming_up'
+  | 'moving_closer'
+  | 'agreed'
+  | 'pushing_back';
+
+export type NegotiationRating = 'strong' | 'moderate' | 'needs_leverage';
+
+export interface SalaryNegotiationFeedback {
+  persuasivenessScore: number;
+  persuasivenessRating: NegotiationRating;
+  persuasivenessFeedback: string;
+  composureScore: number;
+  toneLabel: string;
+  composureFeedback: string;
+  tacticDetected: string;
+  recruiterStance: NegotiationStance;
+  offerMovement: number;
+  updatedOffer: number;
+  strengths: string[];
+  improvements: string[];
+  strongerCounterScript: string;
+  recruiterResponse: string;
+  nextPrompt: string;
+}
+
+export interface SalaryNegotiationTurn {
+  id: string;
+  prompt: string;
+  userReply: string;
+  wordCount: number;
+  offerBefore: number;
+  feedback: SalaryNegotiationFeedback;
+  timestamp: string;
+}
+
 export interface InterviewQuestionItem {
   id: string;
   category: InterviewQuestionCategory;

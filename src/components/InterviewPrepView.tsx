@@ -9,6 +9,7 @@ import {
   MessageSquareText,
   CheckCircle2,
   ClipboardCheck,
+  Scale,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -30,6 +31,7 @@ import { recordDailyActivity } from '../lib/activityStreak.ts';
 import { InterviewChecklistCard } from './InterviewChecklistCard.tsx';
 import { InterviewVisualCalendarCard } from './InterviewVisualCalendarCard.tsx';
 import { InterviewSimulatorCard } from './InterviewSimulatorCard.tsx';
+import { SalaryNegotiationSimulatorCard } from './SalaryNegotiationSimulatorCard.tsx';
 import { MockInterviewCalendarCard } from './MockInterviewCalendarCard.tsx';
 import { InterviewProgressChart } from './InterviewProgressChart.tsx';
 import { PostInterviewDebriefCard } from './PostInterviewDebriefCard.tsx';
@@ -103,7 +105,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   >('all');
 
   const [activeSubView, setActiveSubView] = useState<
-    'prep' | 'simulator' | 'debrief' | 'calendar'
+    'prep' | 'simulator' | 'negotiation' | 'debrief' | 'calendar'
   >('prep');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -327,6 +329,22 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           </button>
 
           <button
+            id="interview-view-tab-negotiation"
+            type="button"
+            role="tab"
+            aria-selected={activeSubView === 'negotiation'}
+            onClick={() => setActiveSubView('negotiation')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              activeSubView === 'negotiation'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
+            <span>{copy.viewTabs.negotiation}</span>
+          </button>
+
+          <button
             id="interview-view-tab-debrief"
             type="button"
             role="tab"
@@ -371,6 +389,16 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           uiLang={uiLang}
           defaultRole={role || profile.targetRole || ''}
           defaultIndustry={industry || profile.industry || ''}
+          defaultLanguage={language}
+        />
+      )}
+
+      {activeSubView === 'negotiation' && (
+        <SalaryNegotiationSimulatorCard
+          uiLang={uiLang}
+          profile={profile}
+          savedJobs={savedJobs}
+          defaultRole={role || profile.targetRole || ''}
           defaultLanguage={language}
         />
       )}
