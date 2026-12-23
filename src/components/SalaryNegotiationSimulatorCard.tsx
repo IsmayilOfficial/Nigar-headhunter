@@ -35,6 +35,7 @@ interface SalaryNegotiationSimulatorCardProps {
   savedJobs: JobListing[];
   defaultRole: string;
   defaultLanguage: DocLanguage;
+  prefillJobId?: string;
 }
 
 type BrowserSpeechRecognition = {
@@ -134,7 +135,7 @@ function getStanceClass(stance: NegotiationStance): string {
 
 export const SalaryNegotiationSimulatorCard: React.FC<
   SalaryNegotiationSimulatorCardProps
-> = ({ uiLang, profile, savedJobs, defaultRole, defaultLanguage }) => {
+> = ({ uiLang, profile, savedJobs, defaultRole, defaultLanguage, prefillJobId }) => {
   const copy = UI_COPY[uiLang].interview.negotiation;
 
   const initialCurrency: SalaryCurrency = /usd|\$/i.test(
@@ -277,6 +278,17 @@ export const SalaryNegotiationSimulatorCard: React.FC<
       })
     );
   };
+
+  const lastPrefillJobIdRef = useRef<string>('');
+  useEffect(() => {
+    if (!prefillJobId) return;
+    if (lastPrefillJobIdRef.current === prefillJobId) return;
+    const match = savedJobs.find((j) => j.id === prefillJobId);
+    if (!match) return;
+    lastPrefillJobIdRef.current = prefillJobId;
+    handleSelectSavedJob(prefillJobId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillJobId, savedJobs]);
 
   const handleReset = () => {
     setTurns([]);

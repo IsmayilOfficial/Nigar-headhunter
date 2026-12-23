@@ -119,6 +119,8 @@ export default function App() {
   const [interviewPrefill, setInterviewPrefill] = useState<{
     role?: string;
     industry?: string;
+    initialSubTab?: 'prep' | 'negotiation';
+    jobId?: string;
   }>({});
 
   // Firebase / Gmail Auth state (access token cached in memory only)
@@ -938,11 +940,32 @@ export default function App() {
     setActiveTab('documents');
   };
 
+  const handleAtsMatchForJob = (job: JobListing) => {
+    recordDailyActivity('job');
+    setDocPrefill({
+      role: job.title,
+      company: job.company,
+      jobDesc: `${job.title} at ${job.company} (${job.location}). ${job.whyItFits} Key requirements/gaps: ${job.missingGaps.join(', ')}`,
+    });
+    setActiveTab('documents');
+  };
+
   const handlePrepInterviewForJob = (job: JobListing) => {
     recordDailyActivity('job');
     setInterviewPrefill({
       role: job.title,
       industry: workspace.profile.industry || '',
+      initialSubTab: 'prep',
+    });
+    setActiveTab('interview');
+  };
+
+  const handleNegotiateSalaryForJob = (job: JobListing) => {
+    recordDailyActivity('job');
+    setInterviewPrefill({
+      industry: workspace.profile.industry || '',
+      initialSubTab: 'negotiation',
+      jobId: job.id,
     });
     setActiveTab('interview');
   };
@@ -1450,8 +1473,10 @@ export default function App() {
               onUpdateSavedJobStatus={handleUpdateSavedJobStatus}
               onUpdateSavedJobDetails={handleUpdateSavedJobDetails}
               onTailorCvForJob={handleTailorCvForJob}
+              onAtsMatchForJob={handleAtsMatchForJob}
               onDraftEmailForJob={handleDraftEmailForJob}
               onPrepInterviewForJob={handlePrepInterviewForJob}
+              onNegotiateSalaryForJob={handleNegotiateSalaryForJob}
               jobAlerts={
                 workspace.jobAlerts ||
                 createDefaultJobAlerts(workspace.profile)!
@@ -1506,6 +1531,8 @@ export default function App() {
               followUps={workspace.followUps}
               prefillRole={interviewPrefill.role}
               prefillIndustry={interviewPrefill.industry}
+              initialSubTab={interviewPrefill.initialSubTab}
+              prefillJobId={interviewPrefill.jobId}
               gmailToken={gmailToken}
               scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
               onGoogleSignIn={handleGoogleSignIn}

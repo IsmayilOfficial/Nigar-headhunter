@@ -93,10 +93,15 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
   const [customText, setCustomText] = useState<string>(initialCustomText);
 
   useEffect(() => {
+    if (defaultCompany.trim() && matchedDefaultJobUrl) {
+      setSourceMode('saved');
+      setSelectedJobUrl(matchedDefaultJobUrl);
+      return;
+    }
     if (!selectedJobUrl && matchedDefaultJobUrl) {
       setSelectedJobUrl(matchedDefaultJobUrl);
     }
-  }, [matchedDefaultJobUrl, selectedJobUrl]);
+  }, [defaultCompany, matchedDefaultJobUrl, selectedJobUrl]);
 
   useEffect(() => {
     if (initialCustomText && !customText) {

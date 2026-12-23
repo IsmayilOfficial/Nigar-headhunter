@@ -46,6 +46,8 @@ interface InterviewPrepViewProps {
   followUps: FollowUpRecord[];
   prefillRole?: string;
   prefillIndustry?: string;
+  initialSubTab?: 'prep' | 'simulator' | 'negotiation' | 'debrief' | 'calendar';
+  prefillJobId?: string;
   gmailToken: string | null;
   scheduledCalendarEvents: ScheduledJobEvent[];
   onGoogleSignIn: () => void;
@@ -76,6 +78,8 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   followUps,
   prefillRole,
   prefillIndustry,
+  initialSubTab,
+  prefillJobId,
   gmailToken,
   scheduledCalendarEvents,
   onGoogleSignIn,
@@ -106,7 +110,10 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
 
   const [activeSubView, setActiveSubView] = useState<
     'prep' | 'simulator' | 'negotiation' | 'debrief' | 'calendar'
-  >('prep');
+  >(initialSubTab || 'prep');
+  const [negotiationJobId, setNegotiationJobId] = useState<string | undefined>(
+    prefillJobId
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
@@ -163,6 +170,20 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   };
 
   useEffect(() => {
+    if (initialSubTab) {
+      setActiveSubView(initialSubTab);
+    }
+    if (prefillJobId) {
+      setNegotiationJobId(prefillJobId);
+    }
+    if (initialSubTab === 'negotiation') {
+      if (prefillIndustry !== undefined) {
+        setIndustry(prefillIndustry);
+      }
+      onClearPrefill?.();
+      return;
+    }
+
     if (prefillRole) {
       setRole(prefillRole);
       if (prefillIndustry !== undefined) {
@@ -177,7 +198,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
       return;
     }
 
-    if (!interviewPrep && profile.targetRole.trim()) {
+    if (activeSubView === 'prep' && !interviewPrep && profile.targetRole.trim()) {
       const key = `auto:${profile.targetRole}:${uiLang}`;
       if (autoFetchedKeyRef.current !== key) {
         autoFetchedKeyRef.current = key;
@@ -192,7 +213,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefillRole, profile.targetRole]);
+  }, [prefillRole, initialSubTab, prefillJobId, profile.targetRole, activeSubView]);
 
   useEffect(() => {
     if (interviewPrep && interviewPrep.questions.length > 0) {
@@ -400,6 +421,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           savedJobs={savedJobs}
           defaultRole={role || profile.targetRole || ''}
           defaultLanguage={language}
+          prefillJobId={negotiationJobId}
         />
       )}
 

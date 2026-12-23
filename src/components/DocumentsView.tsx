@@ -310,6 +310,9 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     if (prefillRole) setTargetRole(prefillRole);
     if (prefillCompany) setTargetCompany(prefillCompany);
     if (prefillJobDesc) setJobDescription(prefillJobDesc);
+    if (prefillCompany || prefillJobDesc) {
+      setShowAtsMatch(true);
+    }
   }, [prefillRole, prefillCompany, prefillJobDesc]);
 
   const activeDoc =

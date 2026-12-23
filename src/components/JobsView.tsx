@@ -94,8 +94,10 @@ interface JobsViewProps {
     >
   ) => void;
   onTailorCvForJob: (job: JobListing) => void;
+  onAtsMatchForJob?: (job: JobListing) => void;
   onDraftEmailForJob: (job: JobListing) => void;
   onPrepInterviewForJob?: (job: JobListing) => void;
+  onNegotiateSalaryForJob?: (job: JobListing) => void;
   jobAlerts: JobAlertSettings;
   gmailToken: string | null;
   gmailEmail: string | null;
@@ -143,8 +145,10 @@ export const JobsView: React.FC<JobsViewProps> = ({
   onUpdateSavedJobStatus,
   onUpdateSavedJobDetails,
   onTailorCvForJob,
+  onAtsMatchForJob,
   onDraftEmailForJob,
   onPrepInterviewForJob,
+  onNegotiateSalaryForJob,
   jobAlerts,
   gmailToken,
   gmailEmail,
@@ -926,8 +930,10 @@ export const JobsView: React.FC<JobsViewProps> = ({
                 onUpdateStatus={onUpdateSavedJobStatus}
                 onRemoveJob={onToggleSaveJob}
                 onTailorCvForJob={onTailorCvForJob}
+                onAtsMatchForJob={onAtsMatchForJob}
                 onDraftEmailForJob={onDraftEmailForJob}
                 onPrepInterviewForJob={onPrepInterviewForJob}
+                onNegotiateSalaryForJob={onNegotiateSalaryForJob}
                 onScheduleJobInCalendar={handleScheduleJobInCalendar}
               />
             </div>

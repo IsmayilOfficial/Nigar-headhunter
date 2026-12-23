@@ -8,6 +8,8 @@ import {
   GripVertical,
   Mail,
   NotebookPen,
+  Scale,
+  ScanSearch,
   Trash2,
 } from 'lucide-react';
 import type {
@@ -23,8 +25,10 @@ interface SavedJobsKanbanBoardProps {
   onUpdateStatus: (sourceUrl: string, status: SavedJobApplicationStatus) => void;
   onRemoveJob: (job: JobListing) => void;
   onTailorCvForJob: (job: JobListing) => void;
+  onAtsMatchForJob?: (job: JobListing) => void;
   onDraftEmailForJob: (job: JobListing) => void;
   onPrepInterviewForJob?: (job: JobListing) => void;
+  onNegotiateSalaryForJob?: (job: JobListing) => void;
   onScheduleJobInCalendar: (job: JobListing) => void;
 }
 
@@ -59,8 +63,10 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
   onUpdateStatus,
   onRemoveJob,
   onTailorCvForJob,
+  onAtsMatchForJob,
   onDraftEmailForJob,
   onPrepInterviewForJob,
+  onNegotiateSalaryForJob,
   onScheduleJobInCalendar,
 }) => {
   const jobsCopy = UI_COPY[uiLang].jobs;
@@ -358,6 +364,18 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                               >
                                 <FileText className="w-3.5 h-3.5" />
                               </button>
+                              {onAtsMatchForJob && (
+                                <button
+                                  type="button"
+                                  data-testid="kanban-quick-ats"
+                                  onClick={() => onAtsMatchForJob(job)}
+                                  title={kanbanCopy.atsMatchBtn}
+                                  aria-label={kanbanCopy.atsMatchBtn}
+                                  className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors"
+                                >
+                                  <ScanSearch className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => onDraftEmailForJob(job)}
@@ -370,12 +388,25 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                               {onPrepInterviewForJob && (
                                 <button
                                   type="button"
+                                  data-testid="kanban-quick-interview"
                                   onClick={() => onPrepInterviewForJob(job)}
                                   title={jobsCopy.prepInterview}
                                   aria-label={jobsCopy.prepInterview}
                                   className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors"
                                 >
                                   <Award className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {onNegotiateSalaryForJob && (
+                                <button
+                                  type="button"
+                                  data-testid="kanban-quick-negotiate"
+                                  onClick={() => onNegotiateSalaryForJob(job)}
+                                  title={kanbanCopy.negotiateSalaryBtn}
+                                  aria-label={kanbanCopy.negotiateSalaryBtn}
+                                  className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors"
+                                >
+                                  <Scale className="w-3.5 h-3.5" />
                                 </button>
                               )}
                               <button
