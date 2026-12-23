@@ -23,8 +23,11 @@ export const UI_COPY = {
     },
     topbar: {
       signInGoogle: 'Google ilə daxil ol',
+      connectWorkspace: 'Gmail və Təqvimi qoş',
       gmailConnected: 'Gmail qoşulub',
       gmailNeedsReconnect: 'Gmail yenidən qoşulmalıdır',
+      workspaceTesterNotice:
+        'Gmail və Təqvim icazələri test mərhələsindədir — əsas Google girişiniz və bulud sinxronunuz aktivdir.',
       signOut: 'Çıxış',
       switchToDark: 'Tünd rejimə keç',
       switchToLight: 'Açıq rejimə keç',
@@ -1562,8 +1565,11 @@ export const UI_COPY = {
     },
     topbar: {
       signInGoogle: 'Войти через Google',
+      connectWorkspace: 'Подключить Gmail и Календарь',
       gmailConnected: 'Gmail подключён',
       gmailNeedsReconnect: 'Переподключить Gmail',
+      workspaceTesterNotice:
+        'Доступ к Gmail и Календарю требует добавления в список тестировщиков — обычный вход Google и облачная синхронизация работают.',
       signOut: 'Выйти',
       switchToDark: 'Включить тёмную тему',
       switchToLight: 'Включить светлую тему',

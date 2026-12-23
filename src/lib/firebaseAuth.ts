@@ -22,13 +22,17 @@ export const WORKSPACE_SCOPES = [
 
 export const GMAIL_SCOPES = WORKSPACE_SCOPES;
 
-const provider = new GoogleAuthProvider();
-for (const scope of WORKSPACE_SCOPES) {
-  provider.addScope(scope);
-}
-provider.setCustomParameters({
-  prompt: 'consent',
+// Basic Google Sign-In provider (identity + Firestore cloud sync, no restricted Workspace scopes)
+const basicProvider = new GoogleAuthProvider();
+basicProvider.setCustomParameters({
+  prompt: 'select_account',
 });
+
+// Optional Workspace provider for Gmail + Google Calendar features
+const workspaceProvider = new GoogleAuthProvider();
+for (const scope of WORKSPACE_SCOPES) {
+  workspaceProvider.addScope(scope);
+}
 
 let isSigningIn = false;
 // Store access token strictly in memory — never in localStorage or sessionStorage
@@ -53,13 +57,33 @@ export const initAuth = (
   });
 };
 
+// Standard Google Sign-In for account identity & Firestore sync (works without OAuth tester approval)
 export const googleSignIn = async (): Promise<{
+  user: User;
+  accessToken: string | null;
+} | null> => {
+  try {
+    isSigningIn = true;
+    const result = await signInWithPopup(auth, basicProvider);
+    return { user: result.user, accessToken: cachedAccessToken };
+  } finally {
+    isSigningIn = false;
+  }
+};
+
+// Explicit incremental consent for optional Gmail + Google Calendar access
+export const connectWorkspaceGoogle = async (): Promise<{
   user: User;
   accessToken: string;
 } | null> => {
   try {
     isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
+    const params: Record<string, string> = { prompt: 'consent' };
+    if (auth.currentUser?.email) {
+      params.login_hint = auth.currentUser.email;
+    }
+    workspaceProvider.setCustomParameters(params);
+    const result = await signInWithPopup(auth, workspaceProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('Failed to retrieve Gmail access token from Google Sign-In.');

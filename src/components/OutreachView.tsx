@@ -424,7 +424,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
             <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">{copy.connectDesc}</p>
           </div>
           <GoogleSignInButton
-            label={UI_COPY[uiLang].topbar.signInGoogle}
+            label={UI_COPY[uiLang].topbar.connectWorkspace}
             onClick={onGoogleSignIn}
             disabled={isLoggingIn}
           />

@@ -75,6 +75,7 @@ import {
   filterRelevantNewJobs,
 } from './lib/jobMatchMonitor.ts';
 import {
+  connectWorkspaceGoogle,
   getAccessToken,
   googleSignIn,
   initAuth,
@@ -699,6 +700,39 @@ export default function App() {
       setAuthNotice(
         err instanceof Error ? err.message : 'Google Sign-In failed'
       );
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleConnectWorkspace = async () => {
+    setIsLoggingIn(true);
+    setAuthNotice('');
+    try {
+      const res = await connectWorkspaceGoogle();
+      if (res) {
+        setFirebaseUser(res.user);
+        setGmailToken(res.accessToken);
+        if (!workspace.profile.email && res.user.email) {
+          setWorkspace((prev) => ({
+            ...prev,
+            profile: { ...prev.profile, email: res.user.email || '' },
+          }));
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Workspace connection failed';
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes('access_denied') ||
+        lower.includes('popup-closed') ||
+        lower.includes('cancelled') ||
+        lower.includes('failed to retrieve gmail access token')
+      ) {
+        setAuthNotice(UI_COPY[uiLang].topbar.workspaceTesterNotice);
+      } else {
+        setAuthNotice(msg);
+      }
     } finally {
       setIsLoggingIn(false);
     }
@@ -1582,6 +1616,21 @@ export default function App() {
                 <Upload className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                 <span className="truncate">{copy.backup.restoreBtn}</span>
               </button>
+              {firebaseUser && !gmailToken && (
+                <button
+                  id="sidebar-connect-workspace-btn"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setSidebarToolsOpen(false);
+                    void handleConnectWorkspace();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors whitespace-nowrap"
+                >
+                  <Mail className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{copy.topbar.connectWorkspace}</span>
+                </button>
+              )}
               {!firebaseUser && (
                 <button
                   type="button"
@@ -1793,6 +1842,21 @@ export default function App() {
                     <Upload className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                     <span>{copy.backup.restoreBtn}</span>
                   </button>
+                  {firebaseUser && !gmailToken && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSidebarToolsOpen(false);
+                        setMobileMenuOpen(false);
+                        void handleConnectWorkspace();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors whitespace-nowrap"
+                    >
+                      <Mail className="w-3.5 h-3.5 shrink-0" />
+                      <span>{copy.topbar.connectWorkspace}</span>
+                    </button>
+                  )}
                   {!firebaseUser && (
                     <button
                       type="button"
@@ -1968,19 +2032,12 @@ export default function App() {
               </button>
             </div>
 
-            {/* Gmail / Google Auth Control */}
+            {/* Google Auth Control */}
             {firebaseUser ? (
               <div className="flex items-center gap-2">
                 <span className="hidden sm:inline text-xs text-slate-600 dark:text-slate-300 truncate max-w-[160px]">
                   {firebaseUser.email}
                 </span>
-                {!gmailToken && (
-                  <GoogleSignInButton
-                    label={copy.topbar.signInGoogle}
-                    onClick={handleGoogleSignIn}
-                    disabled={isLoggingIn}
-                  />
-                )}
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -2216,7 +2273,7 @@ export default function App() {
               }
               gmailToken={gmailToken}
               gmailEmail={firebaseUser?.email || null}
-              onGoogleSignIn={handleGoogleSignIn}
+              onGoogleSignIn={handleConnectWorkspace}
               onUpdateJobAlerts={(nextAlerts) => {
                 recordDailyActivity('job');
                 setWorkspace((prev) => ({ ...prev, jobAlerts: nextAlerts }));
@@ -2274,7 +2331,7 @@ export default function App() {
               initialVoiceMode={interviewPrefill.voiceMode}
               gmailToken={gmailToken}
               scheduledCalendarEvents={workspace.scheduledCalendarEvents || []}
-              onGoogleSignIn={handleGoogleSignIn}
+              onGoogleSignIn={handleConnectWorkspace}
               onAddScheduledEvents={(events) => {
                 recordDailyActivity('interview');
                 setWorkspace((prev) => ({
@@ -2331,7 +2388,7 @@ export default function App() {
               }
               onToggleDesktopNotifications={handleToggleDesktopNotifications}
               onTestDesktopNotifications={handleTestDesktopNotifications}
-              onGoogleSignIn={handleGoogleSignIn}
+              onGoogleSignIn={handleConnectWorkspace}
               onOpenConfirmModal={(draft) => setConfirmDraft(draft)}
               onAddDraft={(draft) => {
                 recordDailyActivity('outreach');

@@ -13,8 +13,11 @@ export const EN_COPY = {
   },
   topbar: {
     signInGoogle: 'Sign in with Google',
+    connectWorkspace: 'Connect Gmail & Calendar',
     gmailConnected: 'Gmail connected',
     gmailNeedsReconnect: 'Reconnect Gmail',
+    workspaceTesterNotice:
+      'Gmail & Calendar permissions require tester approval in Google Cloud — your standard Google Sign-In and cloud sync remain active.',
     signOut: 'Sign out',
     switchToDark: 'Switch to dark mode',
     switchToLight: 'Switch to light mode',
