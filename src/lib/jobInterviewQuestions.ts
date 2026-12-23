@@ -22,6 +22,15 @@ export function buildJobDerivedQuestions(
   const seen = new Set<string>();
   const out: DerivedJobQuestion[] = [];
 
+  for (const rawIntelQ of (job.companyIntel?.likelyQuestions || []).slice(0, 4)) {
+    const cleanQ = cleanPhrase(rawIntelQ);
+    if (!cleanQ) continue;
+    const key = cleanQ.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ kind: 'role', sourceTerm: company, question: rawIntelQ.trim() });
+  }
+
   for (const rawGap of (job.missingGaps || []).slice(0, 4)) {
     const gap = cleanPhrase(rawGap);
     if (!gap) continue;

@@ -147,20 +147,36 @@ service cloud.firestore {
       allow update: if isValidId(userId)
         && isVerifiedOwner(userId)
         && isValidWorkspaceState(incoming(), userId)
-        && incoming().ownerId == existing().ownerId
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'updatedAt',
-          'profile',
-          'interviewChecklist',
-          'postInterviewDebriefs',
-          'scheduledCalendarEvents',
-          'drafts',
-          'followUps',
-          'jobAlerts',
-          'interviewPrep',
-          'careerGrowthInsights',
-          'linkedinPosts'
-        ]);
+        && (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId)
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'updatedAt',
+            'profile',
+            'interviewChecklist',
+            'postInterviewDebriefs',
+            'scheduledCalendarEvents',
+            'drafts',
+            'followUps',
+            'jobAlerts',
+            'interviewPrep',
+            'careerGrowthInsights',
+            'linkedinPosts'
+          ])
+          || (!('ownerId' in existing()) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'ownerId',
+            'updatedAt',
+            'profile',
+            'interviewChecklist',
+            'postInterviewDebriefs',
+            'scheduledCalendarEvents',
+            'drafts',
+            'followUps',
+            'jobAlerts',
+            'interviewPrep',
+            'careerGrowthInsights',
+            'linkedinPosts'
+          ]))
+        );
       allow delete: if isValidId(userId) && isVerifiedOwner(userId);
     }
 
@@ -173,8 +189,11 @@ service cloud.firestore {
       allow update: if isValidId(userId)
         && isVerifiedOwner(userId)
         && isValidChatState(incoming(), userId)
-        && incoming().ownerId == existing().ownerId
-        && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'messages']);
+        && (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId)
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'messages'])
+          || (!('ownerId' in existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'updatedAt', 'messages']))
+        );
       allow delete: if isValidId(userId) && isVerifiedOwner(userId);
     }
 

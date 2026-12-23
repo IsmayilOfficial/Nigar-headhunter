@@ -343,7 +343,7 @@ async function fetchPublicJobPage(
 }
 
 export interface CrawlAndExtractDeps {
-  ai: GoogleGenAI;
+  getAiClient: () => GoogleGenAI;
   modelName: string;
   generateContentWithRetry: (
     params: GenerateContentParameters
@@ -358,7 +358,7 @@ export async function crawlAndExtractJobFromUrl(
     uiLang: UiLanguage;
   }
 ): Promise<QuickImportJobResult> {
-  const { ai, modelName, generateContentWithRetry } = deps;
+  const { getAiClient, modelName, generateContentWithRetry } = deps;
   const { url, profile, uiLang } = params;
 
   const verifiedUrl = await assertSafePublicUrl(url, uiLang);
@@ -484,8 +484,9 @@ Output strictly as a single JSON object (no markdown fences):
 `.trim();
 
     try {
+      const aiClient = getAiClient();
       consumeDailyGeminiCall(geminiUserContext.getStore()?.uid);
-      const urlCtxRes = await ai.models.generateContent({
+      const urlCtxRes = await aiClient.models.generateContent({
         model: modelName,
         contents: fallbackPrompt,
         config: {

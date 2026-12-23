@@ -24,6 +24,8 @@ import {
 import type { User as FirebaseUser } from 'firebase/auth';
 import type {
   CandidateProfile,
+  ChatAttachmentMeta,
+  ChatAttachmentUpload,
   ChatMessage,
   ChatToolEvent,
   EmailDraft,
@@ -928,13 +930,20 @@ export default function App() {
     setDismissedBannerKeys(next);
   };
 
-  const handleSendChat = async (text: string) => {
+  const handleSendChat = async (text: string, attachments?: ChatAttachmentUpload[]) => {
     recordDailyActivity('chat');
+    const attachmentMeta: ChatAttachmentMeta[] = (attachments || []).map((a) => ({
+      name: a.name,
+      mimeType: a.mimeType,
+      sizeBytes: a.sizeBytes,
+      kind: a.kind || 'document',
+    }));
     const userMsg: ChatMessage = {
       id: `msg_${Date.now()}_u`,
       role: 'user',
       text,
       timestamp: new Date().toISOString(),
+      attachments: attachmentMeta.length > 0 ? attachmentMeta : undefined,
     };
     const nextMessages = [...messages, userMsg];
     setMessages(nextMessages);
@@ -962,6 +971,7 @@ export default function App() {
           drafts: workspace.drafts,
           followUps: workspace.followUps,
           userEmail: firebaseUser?.email || workspace.profile.email || undefined,
+          attachments: attachments && attachments.length > 0 ? attachments : undefined,
         },
       });
 

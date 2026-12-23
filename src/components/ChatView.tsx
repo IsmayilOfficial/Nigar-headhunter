@@ -16,9 +16,12 @@ import {
   ChevronDown,
   Sparkles,
   X,
+  Paperclip,
+  AlertCircle,
 } from 'lucide-react';
 import type {
   CandidateProfile,
+  ChatAttachmentUpload,
   ChatMessage,
   EmailDraft,
   GeneratedDocument,
@@ -29,6 +32,11 @@ import type {
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import type { DueFollowUpItem } from '../lib/followUpNotifications.ts';
+import {
+  ALLOWED_DOCUMENT_ACCEPT,
+  formatFileSize,
+  readDocumentFileAsBase64,
+} from '../lib/documentUpload.ts';
 import { OnboardingWelcomeCard } from './OnboardingWelcomeCard.tsx';
 import { TodayActionQueueCard } from './TodayActionQueueCard.tsx';
 import nigarPortraitImg from '../assets/images/nigar_headhunter_portrait_1796256061080.jpg';
@@ -38,7 +46,7 @@ interface ChatViewProps {
   messages: ChatMessage[];
   profile: CandidateProfile;
   loading: boolean;
-  onSendMessage: (text: string) => void;
+  onSendMessage: (text: string, attachments?: ChatAttachmentUpload[]) => void;
   onResetChat: () => void;
   onNavigate: (tab: WorkspaceTab) => void;
   onSelectDocument: (docId: string) => void;
@@ -202,11 +210,39 @@ export const ChatView: React.FC<ChatViewProps> = ({
     };
   }, [optionsMenuOpen]);
 
+  const [attachedFiles, setAttachedFiles] = useState<ChatAttachmentUpload[]>([]);
+  const [attachmentError, setAttachmentError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handlePickFiles = async (files: FileList | File[] | null) => {
+    if (!files || files.length === 0) return;
+    setAttachmentError('');
+    const newUploads = [...attachedFiles];
+    for (const file of Array.from(files)) {
+      if (newUploads.length >= 2) {
+        setAttachmentError(copy.fileUpload.maxFilesError);
+        break;
+      }
+      try {
+        const encoded = await readDocumentFileAsBase64(file, uiLang);
+        newUploads.push(encoded);
+      } catch (err) {
+        setAttachmentError(err instanceof Error ? err.message : 'File upload failed');
+      }
+    }
+    setAttachedFiles(newUploads);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || loading) return;
-    onSendMessage(input.trim());
+    if ((!input.trim() && attachedFiles.length === 0) || loading) return;
+    const finalPrompt =
+      input.trim() ||
+      (attachedFiles.length > 0 ? copy.fileUpload.defaultSendPrompt : '');
+    onSendMessage(finalPrompt, attachedFiles);
     setInput('');
+    setAttachedFiles([]);
+    setAttachmentError('');
   };
 
   const completedFields = [

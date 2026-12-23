@@ -107,7 +107,11 @@ function stripUndefined<T>(value: T): T {
   if (Array.isArray(value)) {
     return value.map((item) => stripUndefined(item)) as unknown as T;
   }
-  if (value && typeof value === 'object' && !(value instanceof Date)) {
+  if (value && typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      return value;
+    }
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (v !== undefined) {
@@ -236,20 +240,22 @@ export async function saveCloudWorkspace(
 
   const wsPath = `users/${uid}/state/workspace`;
   try {
-    const corePayload = stripUndefined({
+    const corePayload = {
       ownerId: uid,
       updatedAt: serverTimestamp(),
-      profile: workspace.profile,
-      interviewChecklist: (workspace.interviewChecklist || []).slice(0, 100),
-      postInterviewDebriefs: (workspace.postInterviewDebriefs || []).slice(0, 100),
-      scheduledCalendarEvents: (workspace.scheduledCalendarEvents || []).slice(0, 200),
-      drafts: (workspace.drafts || []).slice(0, 200),
-      followUps: (workspace.followUps || []).slice(0, 200),
-      jobAlerts: workspace.jobAlerts || createDefaultJobAlerts(workspace.profile),
-      interviewPrep: workspace.interviewPrep || null,
-      careerGrowthInsights: workspace.careerGrowthInsights || null,
-      linkedinPosts: (workspace.linkedinPosts || []).slice(0, 50),
-    });
+      ...stripUndefined({
+        profile: workspace.profile,
+        interviewChecklist: (workspace.interviewChecklist || []).slice(0, 100),
+        postInterviewDebriefs: (workspace.postInterviewDebriefs || []).slice(0, 100),
+        scheduledCalendarEvents: (workspace.scheduledCalendarEvents || []).slice(0, 200),
+        drafts: (workspace.drafts || []).slice(0, 200),
+        followUps: (workspace.followUps || []).slice(0, 200),
+        jobAlerts: workspace.jobAlerts || createDefaultJobAlerts(workspace.profile),
+        interviewPrep: workspace.interviewPrep || null,
+        careerGrowthInsights: workspace.careerGrowthInsights || null,
+        linkedinPosts: (workspace.linkedinPosts || []).slice(0, 50),
+      }),
+    };
 
     await setDoc(doc(db, wsPath), corePayload);
 
@@ -261,16 +267,16 @@ export async function saveCloudWorkspace(
     for (const [idx, item] of workspace.documents.slice(0, 100).entries()) {
       const safeId = sanitizeDocId(item.id, 'doc', idx);
       nextDocIds.add(safeId);
-      const docPayload = stripUndefined({
+      const docPayload = {
         ownerId: uid,
         updatedAt: serverTimestamp(),
-        doc: {
+        doc: stripUndefined({
           ...item,
           id: safeId,
           title: String(item.title || '').slice(0, 300),
           content: String(item.content || '').slice(0, 250000),
-        },
-      });
+        }),
+      };
       batch.set(doc(db, `users/${uid}/documents/${safeId}`), docPayload);
       batchOps++;
     }
@@ -285,10 +291,10 @@ export async function saveCloudWorkspace(
     for (const [idx, job] of workspace.savedJobs.slice(0, 250).entries()) {
       const safeId = sanitizeDocId(job.id, 'job', idx);
       nextJobIds.add(safeId);
-      const jobPayload = stripUndefined({
+      const jobPayload = {
         ownerId: uid,
         updatedAt: serverTimestamp(),
-        job: {
+        job: stripUndefined({
           ...job,
           id: safeId,
           title: String(job.title || '').slice(0, 300),
@@ -297,8 +303,8 @@ export async function saveCloudWorkspace(
           ...(Array.isArray(job.contacts)
             ? { contacts: job.contacts.slice(0, 25) }
             : {}),
-        },
-      });
+        }),
+      };
       batch.set(doc(db, `users/${uid}/savedJobs/${safeId}`), jobPayload);
       batchOps++;
     }
@@ -327,21 +333,20 @@ export async function saveCloudChat(
   if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) return;
   const chatPath = `users/${uid}/state/chat`;
   try {
-    const trimmed = messages.slice(-100).map((m) => ({
-      id: m.id,
-      role: m.role,
+    const trimmed = messages.slice(-100).map((m, idx) => ({
+      id: String(m.id || `msg_${idx}`),
+      role: m.role === 'assistant' ? 'assistant' : 'user',
       text: String(m.text || '').slice(0, 12000),
-      timestamp: m.timestamp,
-      ...(m.toolEvents ? { toolEvents: m.toolEvents.slice(0, 12) } : {}),
+      timestamp: String(m.timestamp || ''),
+      ...(Array.isArray(m.toolEvents) && m.toolEvents.length > 0
+        ? { toolEvents: m.toolEvents.slice(0, 12) }
+        : {}),
     }));
-    await setDoc(
-      doc(db, chatPath),
-      stripUndefined({
-        ownerId: uid,
-        updatedAt: serverTimestamp(),
-        messages: trimmed,
-      })
-    );
+    await setDoc(doc(db, chatPath), {
+      ownerId: uid,
+      updatedAt: serverTimestamp(),
+      messages: stripUndefined(trimmed),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, chatPath);
   }

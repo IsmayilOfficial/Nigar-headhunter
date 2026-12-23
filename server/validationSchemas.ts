@@ -89,6 +89,30 @@ const FollowUpRecordSchema = z
   })
   .strict();
 
+const JobCompanyIntelSchema = z
+  .object({
+    companyOverview: z.string().max(4000),
+    cultureAndWorkStyle: z.string().max(3000),
+    recentSignals: z.array(z.string().max(600)).max(12),
+    interviewProcessStages: z.array(z.string().max(400)).max(10),
+    likelyQuestions: z.array(z.string().max(500)).max(12),
+    watchoutsAndRedFlags: z.array(z.string().max(500)).max(10),
+    smartQuestionsToAsk: z.array(z.string().max(500)).max(10),
+    compensationNotes: z.string().max(2000).optional(),
+    sources: z
+      .array(
+        z
+          .object({
+            title: z.string().max(300),
+            uri: z.string().max(1500),
+          })
+          .strict()
+      )
+      .max(12),
+    generatedAt: z.string().max(64),
+  })
+  .strict();
+
 const JobListingSchema = z
   .object({
     id: z.string().max(200),
@@ -153,6 +177,7 @@ const JobListingSchema = z
       )
       .max(100)
       .optional(),
+    companyIntel: JobCompanyIntelSchema.optional(),
   })
   .strict();
 
@@ -207,6 +232,16 @@ const SalaryComparisonResultSchema = z
   })
   .strict();
 
+const ChatAttachmentUploadSchema = z
+  .object({
+    name: z.string().trim().min(1).max(260),
+    mimeType: z.string().max(160),
+    sizeBytes: z.number().int().min(1).max(5_500_000),
+    kind: z.enum(['cv', 'job_spec', 'document']).optional(),
+    dataBase64: z.string().trim().min(1).max(7_500_000),
+  })
+  .strict();
+
 export const ChatBodySchema = z
   .object({
     messages: z
@@ -225,6 +260,7 @@ export const ChatBodySchema = z
     drafts: z.array(EmailDraftSchema).max(50).optional(),
     followUps: z.array(FollowUpRecordSchema).max(100).optional(),
     userEmail: z.string().max(320).optional(),
+    attachments: z.array(ChatAttachmentUploadSchema).max(2).optional(),
   })
   .strict();
 
@@ -258,6 +294,29 @@ export const CvParseBodySchema = z
   .object({
     rawText: z.string().trim().min(1).max(50000),
     currentProfile: CandidateProfileSchema,
+  })
+  .strict();
+
+export const CvParseFileBodySchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(260),
+    mimeType: z.string().max(160).optional(),
+    dataBase64: z.string().trim().min(1).max(7_500_000),
+    currentProfile: CandidateProfileSchema,
+    uiLang: UiLangSchema.optional(),
+  })
+  .strict();
+
+export const CompanyIntelBodySchema = z
+  .object({
+    jobTitle: z.string().trim().min(1).max(240),
+    company: z.string().trim().min(1).max(200),
+    location: z.string().max(200).optional(),
+    sourceUrl: z.string().max(1500).optional(),
+    requirements: z.array(z.string().max(400)).max(25).optional(),
+    whyItFits: z.string().max(2000).optional(),
+    profile: PartialCandidateProfileSchema.optional(),
+    uiLang: UiLangSchema.optional(),
   })
   .strict();
 

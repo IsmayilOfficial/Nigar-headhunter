@@ -129,6 +129,24 @@ export interface SavedJobContact {
   notes?: string;
 }
 
+export interface JobCompanyIntelSource {
+  title: string;
+  uri: string;
+}
+
+export interface JobCompanyIntel {
+  companyOverview: string;
+  cultureAndWorkStyle: string;
+  recentSignals: string[];
+  interviewProcessStages: string[];
+  likelyQuestions: string[];
+  watchoutsAndRedFlags: string[];
+  smartQuestionsToAsk: string[];
+  compensationNotes?: string;
+  sources: JobCompanyIntelSource[];
+  generatedAt: string;
+}
+
 export interface JobListing {
   id: string;
   title: string;
@@ -154,6 +172,7 @@ export interface JobListing {
   linkedVersionLabel?: string;
   activityLog?: SavedJobActivityEntry[];
   contacts?: SavedJobContact[];
+  companyIntel?: JobCompanyIntel;
 }
 
 export interface QuickImportJobResult {
@@ -235,12 +254,26 @@ export interface ChatToolEvent {
   payload?: unknown;
 }
 
+export type ChatAttachmentKind = 'cv' | 'job_spec' | 'document';
+
+export interface ChatAttachmentMeta {
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: ChatAttachmentKind;
+}
+
+export interface ChatAttachmentUpload extends ChatAttachmentMeta {
+  dataBase64: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   timestamp: string;
   toolEvents?: ChatToolEvent[];
+  attachments?: ChatAttachmentMeta[];
 }
 
 export interface JobAlertSettings {

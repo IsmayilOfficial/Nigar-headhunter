@@ -20,6 +20,7 @@ import type {
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
 import { SalaryExpectationSuggestInput } from './SalaryExpectationSuggestInput.tsx';
+import { CvFileDropzone } from './CvFileDropzone.tsx';
 
 type ProfileSubTab = 'details' | 'import';
 
@@ -271,6 +272,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {profileSubTab === 'import' && (
         <div className="space-y-6">
+      {/* Drag-and-Drop PDF / DOCX / TXT CV Upload & Parse */}
+      <CvFileDropzone
+        uiLang={uiLang}
+        currentProfile={form}
+        onParsed={({ profile: nextProfile, extractedText }) => {
+          setForm(nextProfile);
+          if (extractedText) {
+            setRawCvText(extractedText);
+          }
+          onSaveProfile(nextProfile);
+          setToastText(copy.savedNotice);
+          setSavedToast(true);
+          setTimeout(() => setSavedToast(false), 3000);
+        }}
+      />
+
       {/* LinkedIn URL Fast Onboarding Import */}
       <form
         onSubmit={handleImportLinkedIn}
