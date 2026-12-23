@@ -112,6 +112,7 @@ import { InsightsView } from './components/InsightsView.tsx';
 import { CommandPaletteModal } from './components/CommandPaletteModal.tsx';
 import { LandingPage } from './components/LandingPage.tsx';
 import { ApplicationKitModal } from './components/ApplicationKitModal.tsx';
+import { PWAInstallBanner } from './components/PWAInstallBanner.tsx';
 import { getGuestTrialState } from './lib/guestTrial.ts';
 
 export default function App() {
@@ -1397,33 +1398,36 @@ export default function App() {
   if (showLanding && !firebaseUser) {
     const guestState = getGuestTrialState();
     return (
-      <LandingPage
-        uiLang={uiLang}
-        theme={theme}
-        isSignedIn={Boolean(firebaseUser)}
-        guestRemaining={guestState.remaining}
-        guestLimit={guestState.limit}
-        onChangeLang={handleLanguageChange}
-        onToggleTheme={handleToggleTheme}
-        onOpenApp={enterWorkspace}
-        onStartDemo={() => {
-          handleLoadDemo();
-          enterWorkspace();
-        }}
-        onStartVoiceTrial={() => {
-          enterWorkspace();
-          setInterviewPrefill({
-            role: workspace.profile.targetRole || '',
-            industry: workspace.profile.industry || '',
-            initialSubTab: 'simulator',
-            voiceMode: true,
-          });
-          setActiveTab('interview');
-        }}
-        onGoogleSignIn={() => {
-          void handleGoogleSignIn().then(() => enterWorkspace());
-        }}
-      />
+      <>
+        <LandingPage
+          uiLang={uiLang}
+          theme={theme}
+          isSignedIn={Boolean(firebaseUser)}
+          guestRemaining={guestState.remaining}
+          guestLimit={guestState.limit}
+          onChangeLang={handleLanguageChange}
+          onToggleTheme={handleToggleTheme}
+          onOpenApp={enterWorkspace}
+          onStartDemo={() => {
+            handleLoadDemo();
+            enterWorkspace();
+          }}
+          onStartVoiceTrial={() => {
+            enterWorkspace();
+            setInterviewPrefill({
+              role: workspace.profile.targetRole || '',
+              industry: workspace.profile.industry || '',
+              initialSubTab: 'simulator',
+              voiceMode: true,
+            });
+            setActiveTab('interview');
+          }}
+          onGoogleSignIn={() => {
+            void handleGoogleSignIn().then(() => enterWorkspace());
+          }}
+        />
+        <PWAInstallBanner uiLang={uiLang} />
+      </>
     );
   }
 
@@ -2269,6 +2273,7 @@ export default function App() {
           }));
         }}
       />
+      <PWAInstallBanner uiLang={uiLang} />
     </div>
   );
 }
