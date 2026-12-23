@@ -4,7 +4,7 @@ export const EN_COPY = {
   nav: {
     chat: 'Chat with Nigar',
     profile: 'Candidate Profile',
-    documents: 'CV & Letters',
+    documents: 'Personal Brand',
     jobs: 'Job Search',
     interview: 'Interview Prep',
     outreach: 'Gmail & Follow-ups',
@@ -297,9 +297,9 @@ export const EN_COPY = {
     },
   },
   documents: {
-    pageTitle: 'CV & Cover Letter Studio',
+    pageTitle: 'Personal Brand: CV & LinkedIn Studio',
     pageSubtitle:
-      'Strictly professional, ATS-friendly documents with zero fluff.',
+      'ATS-ready CVs, cover letters, LinkedIn thought-leadership posts, and AI profile optimization.',
     subTabs: {
       create: 'Create & Preview',
       ats: 'ATS Match',

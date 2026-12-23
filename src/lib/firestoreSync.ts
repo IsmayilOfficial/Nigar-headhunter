@@ -132,7 +132,8 @@ export function isWorkspaceMeaningful(ws: WorkspaceState): boolean {
       ws.savedJobs.length > 0 ||
       ws.drafts.length > 0 ||
       ws.followUps.length > 0 ||
-      (ws.postInterviewDebriefs || []).length > 0
+      (ws.postInterviewDebriefs || []).length > 0 ||
+      (ws.linkedinPosts || []).length > 0
   );
 }
 
@@ -204,6 +205,9 @@ export async function loadCloudWorkspace(uid: string): Promise<CloudWorkspaceSna
           ? data.scheduledCalendarEvents
           : [],
         careerGrowthInsights: data.careerGrowthInsights || null,
+        linkedinPosts: Array.isArray(data.linkedinPosts)
+          ? data.linkedinPosts.slice(0, 50)
+          : [],
       };
     }
 
@@ -244,6 +248,7 @@ export async function saveCloudWorkspace(
       jobAlerts: workspace.jobAlerts || createDefaultJobAlerts(workspace.profile),
       interviewPrep: workspace.interviewPrep || null,
       careerGrowthInsights: workspace.careerGrowthInsights || null,
+      linkedinPosts: (workspace.linkedinPosts || []).slice(0, 50),
     });
 
     await setDoc(doc(db, wsPath), corePayload);

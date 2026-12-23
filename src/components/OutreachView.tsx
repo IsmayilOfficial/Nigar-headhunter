@@ -13,6 +13,7 @@ import {
   BellRing,
   Check,
   ArrowRight,
+  MessageSquare,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -35,6 +36,7 @@ import { recordDailyActivity } from '../lib/activityStreak.ts';
 import { GoogleSignInButton } from './GoogleSignInButton.tsx';
 import { FollowUpTemplatesCard } from './FollowUpTemplatesCard.tsx';
 import { FollowUpCadenceCard } from './FollowUpCadenceCard.tsx';
+import { LinkedInDmGeneratorCard } from './LinkedInDmGeneratorCard.tsx';
 
 interface OutreachViewProps {
   uiLang: UiLanguage;
@@ -58,6 +60,7 @@ interface OutreachViewProps {
   onMarkFollowUpReplied: (record: FollowUpRecord) => void;
   onAddFollowUp: (record: FollowUpRecord) => void;
   savedJobs?: JobListing[];
+  isSignedIn?: boolean;
   onUpdateSavedJobStatus?: (
     sourceUrl: string,
     status: SavedJobApplicationStatus
@@ -130,6 +133,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   onMarkFollowUpReplied,
   onAddFollowUp,
   savedJobs = [],
+  isSignedIn = false,
   onUpdateSavedJobStatus,
 }) => {
   const copy = UI_COPY[uiLang].outreach;
@@ -137,7 +141,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   const syncCopy = copy.kanbanSync;
   const stageLabels = UI_COPY[uiLang].jobs.pipelineSummary.stages;
   const [outreachSubTab, setOutreachSubTab] = useState<
-    'drafts' | 'inbox' | 'followups'
+    'drafts' | 'inbox' | 'followups' | 'linkedin_dms'
   >('drafts');
   const [inbox, setInbox] = useState<InboxEmail[]>([]);
   const [loadingInbox, setLoadingInbox] = useState(false);
@@ -383,6 +387,28 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
               }`}
             >
               {followUps.length}
+            </span>
+          </button>
+
+          <button
+            id="outreach-subtab-linkedin-dms"
+            type="button"
+            role="tab"
+            aria-selected={outreachSubTab === 'linkedin_dms'}
+            onClick={() => setOutreachSubTab('linkedin_dms')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+              outreachSubTab === 'linkedin_dms'
+                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>
+              {uiLang === 'ru'
+                ? 'LinkedIn DM'
+                : uiLang === 'az'
+                  ? 'LinkedIn DM'
+                  : 'LinkedIn DMs'}
             </span>
           </button>
         </div>
@@ -1045,6 +1071,23 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
           <p className="text-sm text-slate-500 dark:text-slate-400">{copy.noFollowUps}</p>
         )}
       </section>
+        </div>
+      )}
+
+      {/* LinkedIn DM & Referral Message Generator Sub-tab Panel */}
+      {outreachSubTab === 'linkedin_dms' && (
+        <div
+          id="outreach-linkedin-dms-panel"
+          role="tabpanel"
+          aria-labelledby="outreach-subtab-linkedin-dms"
+        >
+          <LinkedInDmGeneratorCard
+            uiLang={uiLang}
+            profile={profile}
+            savedJobs={savedJobs}
+            isSignedIn={isSignedIn || Boolean(gmailToken)}
+            onGoogleSignIn={onGoogleSignIn}
+          />
         </div>
       )}
     </div>

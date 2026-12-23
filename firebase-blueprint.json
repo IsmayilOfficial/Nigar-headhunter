@@ -51,6 +51,10 @@
         "careerGrowthInsights": {
           "type": "object",
           "description": "Latest generated career growth insights snapshot, or null."
+        },
+        "linkedinPosts": {
+          "type": "array",
+          "description": "Bounded list of saved LinkedIn thought-leadership post drafts (max 50)."
         }
       },
       "required": [

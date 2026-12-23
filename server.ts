@@ -31,6 +31,9 @@ import type {
   InterviewSimulatorFeedback,
   InterviewStarTip,
   JobListing,
+  LinkedInDmDraft,
+  LinkedInDmGoal,
+  LinkedInOptimizationResult,
   LinkedInPostDraft,
   LinkedInPostFormat,
   LinkedInPostTone,
@@ -109,6 +112,8 @@ import {
   GmailAnalyzeBodySchema,
   GmailSendBodySchema,
   ImportLinkedInBodySchema,
+  LinkedInDmBodySchema,
+  LinkedInOptimizeBodySchema,
   LinkedInPostBodySchema,
   InterviewDebriefBodySchema,
   InterviewFeedbackBodySchema,
@@ -2199,6 +2204,359 @@ STRICT RULES:
     res.json({ post });
   } catch (err) {
     sendRouteError('linkedin-post', err, req, res, { isGemini: true });
+  }
+});
+
+app.post(
+  '/api/linkedin/optimize',
+  requireDailyGeminiBudget,
+  validateBody(LinkedInOptimizeBodySchema),
+  async (req: AuthenticatedRequest, res) => {
+  try {
+    const {
+      language,
+      targetRole,
+      profile,
+      cvContent = '',
+      uiLang = 'az',
+    } = req.body as {
+      language: DocLanguage;
+      targetRole: string;
+      profile: Partial<CandidateProfile>;
+      cvContent?: string;
+      uiLang?: UiLanguage;
+    };
+
+    const langName =
+      language === 'az'
+        ? 'Azerbaijani (azərbaycan dili)'
+        : language === 'ru'
+        ? 'Russian (русский язык)'
+        : 'English';
+
+    const expSummary = (profile.experience || [])
+      .slice(0, 4)
+      .map((exp) => {
+        const bullets = (exp.highlights || []).slice(0, 4).join(' | ');
+        return `${exp.role} at ${exp.company} (${exp.startDate}–${exp.current ? 'Present' : exp.endDate})${bullets ? `: ${bullets}` : ''}`;
+      })
+      .join('\n');
+
+    const systemInstruction = `You are a senior LinkedIn recruiter & executive profile strategist specializing in Baku, CIS, and global hiring markets.
+
+STRICT RULES:
+1. Write headlines, about, keywords, and quickWins naturally in ${langName}.
+2. Ground EVERY claim, metric, role, company, and skill strictly in the provided candidate profile and CV excerpt. NEVER invent numbers, employers, certifications, or awards.
+3. Provide 3 distinct LinkedIn headlines (each strictly <= 220 characters):
+   - Variant 1: Keyword-rich recruiter search format.
+   - Variant 2: Value-proposition / impact format.
+   - Variant 3: Crisp executive / regional positioning format.
+4. Write a crisp, scannable LinkedIn About section (110–190 words) with short paragraphs and bullet highlights — no buzzword fluff or clichés.
+5. List 8–12 high-value recruiter search keywords directly relevant to the target role and candidate's real toolkit.
+6. Provide 3 concrete, high-impact "quickWins" (specific profile improvements based on what is missing or weak in their supplied profile).`;
+
+    const prompt = [
+      `Target Role: ${targetRole}`,
+      `Full Name: ${profile.fullName || 'Not specified'}`,
+      `Industry: ${profile.industry || 'Not specified'}`,
+      `Location: ${profile.location || 'Not specified'}`,
+      `Years of Experience: ${profile.yearsOfExperience || 'Not specified'}`,
+      `Work Mode: ${profile.workMode || 'any'}`,
+      `Skills: ${(profile.skills || []).slice(0, 20).join(', ') || 'Not specified'}`,
+      `Languages: ${(profile.languages || []).join(', ') || 'Not specified'}`,
+      `Certifications: ${(profile.certifications || []).slice(0, 8).join(', ') || 'None listed'}`,
+      `Current Summary: ${profile.summary || 'Not provided'}`,
+      expSummary ? `\nExperience Highlights:\n${expSummary}` : '',
+      cvContent.trim() ? `\nActive CV Excerpt:\n${cvContent.trim().slice(0, 5000)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const schema = {
+      type: 'object',
+      properties: {
+        headlines: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '3 distinct LinkedIn headline variants, each under 220 characters.',
+        },
+        about: {
+          type: 'string',
+          description: 'Recruiter-ready LinkedIn About section grounded strictly in candidate facts.',
+        },
+        keywords: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '8 to 12 searchable LinkedIn skills/keywords.',
+        },
+        quickWins: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '3 concrete improvements to strengthen recruiter visibility.',
+        },
+      },
+      required: ['headlines', 'about', 'keywords', 'quickWins'],
+    };
+
+    consumeDailyGeminiCall(geminiUserContext.getStore()?.uid);
+    let interaction;
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        interaction = await ai.interactions.create({
+          model: MODEL_NAME,
+          input: prompt,
+          system_instruction: systemInstruction,
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema,
+          },
+        });
+        break;
+      } catch (err) {
+        if (err instanceof DailyBudgetExceededError) throw err;
+        lastErr = err;
+        const status = getErrorStatus(err);
+        if ((status === 429 || status === 503) && attempt === 0) {
+          await sleep(1200);
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (!interaction) throw lastErr || new Error('Failed to optimize LinkedIn profile');
+
+    const rawText = (interaction.output_text || '').trim();
+    if (!rawText) throw new Error('Empty response received from LinkedIn optimizer');
+
+    const parsed = JSON.parse(rawText) as {
+      headlines?: string[];
+      about?: string;
+      keywords?: string[];
+      quickWins?: string[];
+    };
+
+    const headlines = (Array.isArray(parsed.headlines) ? parsed.headlines : [])
+      .map((h) => String(h).trim().slice(0, 220))
+      .filter(Boolean)
+      .slice(0, 3);
+    const about = String(parsed.about || '').trim();
+    const keywords = (Array.isArray(parsed.keywords) ? parsed.keywords : [])
+      .map((k) => String(k).trim())
+      .filter(Boolean)
+      .slice(0, 12);
+    const quickWins = (Array.isArray(parsed.quickWins) ? parsed.quickWins : [])
+      .map((q) => String(q).trim())
+      .filter(Boolean)
+      .slice(0, 4);
+
+    if (headlines.length === 0 || !about) {
+      throw new Error('Incomplete LinkedIn optimization generated');
+    }
+
+    const checklist = [
+      {
+        label: uiLang === 'ru' ? 'Указана целевая роль' : uiLang === 'az' ? 'Hədəf vəzifə əlavə edilib' : 'Target role defined',
+        done: Boolean(targetRole.trim()),
+      },
+      {
+        label: uiLang === 'ru' ? 'Минимум 5 ключевых навыков' : uiLang === 'az' ? 'Ən azı 5 əsas bacarıq' : 'At least 5 searchable skills',
+        done: (profile.skills || []).length >= 5,
+      },
+      {
+        label: uiLang === 'ru' ? 'Добавлен опыт с достижениями' : uiLang === 'az' ? 'Nailiyyətli təcrübə əlavə edilib' : 'Experience achievements present',
+        done: (profile.experience || []).length > 0,
+      },
+      {
+        label: uiLang === 'ru' ? 'Указан город / формат работы' : uiLang === 'az' ? 'Şəhər və iş formatı qeyd olunub' : 'Location & work mode set',
+        done: Boolean(profile.location),
+      },
+      {
+        label: uiLang === 'ru' ? 'Есть контакты / LinkedIn URL' : uiLang === 'az' ? 'Əlaqə / LinkedIn linki var' : 'Contact email or LinkedIn URL',
+        done: Boolean(profile.email || profile.linkedin),
+      },
+    ];
+    const score = Math.round(
+      (checklist.filter((c) => c.done).length / checklist.length) * 100
+    );
+
+    const optimization: LinkedInOptimizationResult = {
+      headlines,
+      about,
+      keywords,
+      quickWins,
+      checklist,
+      score,
+      generatedAt: new Date().toISOString(),
+    };
+
+    res.json({ optimization });
+  } catch (err) {
+    sendRouteError('linkedin-optimize', err, req, res, { isGemini: true });
+  }
+});
+
+app.post(
+  '/api/linkedin/dm',
+  requireDailyGeminiBudget,
+  validateBody(LinkedInDmBodySchema),
+  async (req: AuthenticatedRequest, res) => {
+  try {
+    const {
+      language,
+      goal,
+      recipientName = '',
+      company,
+      role,
+      sharedContext = '',
+      profile,
+    } = req.body as {
+      language: DocLanguage;
+      goal: LinkedInDmGoal;
+      recipientName?: string;
+      company: string;
+      role: string;
+      sharedContext?: string;
+      profile: Partial<CandidateProfile>;
+    };
+
+    const langName =
+      language === 'az'
+        ? 'Azerbaijani (azərbaycan dili)'
+        : language === 'ru'
+        ? 'Russian (русский язык)'
+        : 'English';
+
+    const goalInstructions: Record<LinkedInDmGoal, string> = {
+      hiring_manager:
+        'Direct, high-signal note to the hiring manager highlighting 1–2 relevant real achievements and asking for a quick intro chat.',
+      recruiter:
+        'Concise, easy-to-scan message to a recruiter/talent partner clearly stating fit for the open role and readiness to share CV.',
+      referral:
+        'Warm, low-pressure message to a team member/peer asking if they are open to sharing context or referring the candidate for the role.',
+      follow_up:
+        'Polite, value-adding LinkedIn bump after applying or connecting, keeping it brief and confident.',
+      informational:
+        'Genuine networking note asking for 10–15 minutes of insight about the team/product — not directly pitching a job.',
+    };
+
+    const expLines = (profile.experience || [])
+      .slice(0, 3)
+      .map((exp) => {
+        const bullets = (exp.highlights || []).slice(0, 3).join(' | ');
+        return `${exp.role} at ${exp.company}${bullets ? `: ${bullets}` : ''}`;
+      })
+      .join('\n');
+
+    const systemInstruction = `You write concise, human, high-reply LinkedIn DMs and referral messages for professionals targeting Baku, CIS, and global employers.
+
+STRICT RULES:
+1. Write EVERYTHING naturally in ${langName}.
+2. Ground EVERY claim, skill, and achievement strictly in the provided candidate profile. NEVER invent metrics, mutual friends, awards, or facts.
+3. "connectionNote" MUST be strictly under 280 characters (LinkedIn's invite limit is 300 chars).
+4. "message" should be 65–120 words, natural and respectful, with zero cringe/sycophancy ("Hope this finds you well", "I'm deeply passionate about").
+5. "followUpMessage" should be 35–65 words for sending 5–7 days later if there is no reply.
+6. End each message with a low-friction next step.`;
+
+    const prompt = [
+      `Outreach Goal: ${goal} — ${goalInstructions[goal]}`,
+      `Recipient Name: ${recipientName.trim() || 'Not specified (use polite greeting)'}`,
+      `Target Company: ${company}`,
+      `Target Role: ${role}`,
+      sharedContext.trim() ? `Shared Context / Note: ${sharedContext.trim()}` : '',
+      '',
+      `Candidate Name: ${profile.fullName || 'Candidate'}`,
+      `Candidate Current/Target Role: ${profile.targetRole || role}`,
+      `Years of Experience: ${profile.yearsOfExperience || 'Not specified'}`,
+      `Core Skills: ${(profile.skills || []).slice(0, 8).join(', ') || 'Not specified'}`,
+      expLines ? `Recent Highlights:\n${expLines}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const schema = {
+      type: 'object',
+      properties: {
+        connectionNote: {
+          type: 'string',
+          description: 'Short LinkedIn connection invite note strictly under 280 characters.',
+        },
+        message: {
+          type: 'string',
+          description: 'Main LinkedIn DM / referral request (65-120 words).',
+        },
+        followUpMessage: {
+          type: 'string',
+          description: 'Short, polite bump message to send 5-7 days later (35-65 words).',
+        },
+      },
+      required: ['connectionNote', 'message', 'followUpMessage'],
+    };
+
+    consumeDailyGeminiCall(geminiUserContext.getStore()?.uid);
+    let interaction;
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        interaction = await ai.interactions.create({
+          model: MODEL_NAME,
+          input: prompt,
+          system_instruction: systemInstruction,
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema,
+          },
+        });
+        break;
+      } catch (err) {
+        if (err instanceof DailyBudgetExceededError) throw err;
+        lastErr = err;
+        const status = getErrorStatus(err);
+        if ((status === 429 || status === 503) && attempt === 0) {
+          await sleep(1200);
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (!interaction) throw lastErr || new Error('Failed to generate LinkedIn DM');
+
+    const rawText = (interaction.output_text || '').trim();
+    if (!rawText) throw new Error('Empty response received from LinkedIn DM generator');
+
+    const parsed = JSON.parse(rawText) as {
+      connectionNote?: string;
+      message?: string;
+      followUpMessage?: string;
+    };
+
+    const connectionNote = String(parsed.connectionNote || '').trim().slice(0, 300);
+    const message = String(parsed.message || '').trim();
+    const followUpMessage = String(parsed.followUpMessage || '').trim();
+    if (!connectionNote || !message) {
+      throw new Error('Incomplete LinkedIn DM generated');
+    }
+
+    const draft: LinkedInDmDraft = {
+      id: `li_dm_${Date.now()}`,
+      language,
+      goal,
+      recipientName: recipientName.trim(),
+      company,
+      role,
+      connectionNote,
+      message,
+      followUpMessage,
+      createdAt: new Date().toISOString(),
+    };
+
+    res.json({ draft });
+  } catch (err) {
+    sendRouteError('linkedin-dm', err, req, res, { isGemini: true });
   }
 });
 

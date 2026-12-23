@@ -19,6 +19,7 @@ import type {
   DocumentVersion,
   GeneratedDocument,
   JobListing,
+  LinkedInPostDraft,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
@@ -50,6 +51,8 @@ interface DocumentsViewProps {
   onDocumentCreated: (doc: GeneratedDocument) => void;
   onUpdateDocument: (doc: GeneratedDocument) => void;
   onDeleteDocument: (id: string) => void;
+  linkedinPosts?: LinkedInPostDraft[];
+  onChangeLinkedinPosts?: (posts: LinkedInPostDraft[]) => void;
   isSignedIn?: boolean;
   onGoogleSignIn?: () => void;
 }
@@ -258,6 +261,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   onDocumentCreated,
   onUpdateDocument,
   onDeleteDocument,
+  linkedinPosts = [],
+  onChangeLinkedinPosts = () => {},
   isSignedIn = false,
   onGoogleSignIn = () => {},
 }) => {
@@ -1058,6 +1063,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             profile={profile}
             activeCvContent={activeContent || undefined}
             activeCvTitle={activeDoc?.title}
+            linkedinPosts={linkedinPosts}
+            onChangeLinkedinPosts={onChangeLinkedinPosts}
             isSignedIn={isSignedIn}
             onGoogleSignIn={onGoogleSignIn}
           />
@@ -1065,6 +1072,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
           <LinkedInOptimizerCard
             uiLang={uiLang}
             profile={profile}
+            activeCvContent={activeContent || undefined}
             isSignedIn={isSignedIn}
             onGoogleSignIn={onGoogleSignIn}
           />

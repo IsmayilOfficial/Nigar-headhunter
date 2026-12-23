@@ -29,6 +29,8 @@ interface LinkedInPostGeneratorCardProps {
   profile: CandidateProfile;
   activeCvContent?: string;
   activeCvTitle?: string;
+  linkedinPosts: LinkedInPostDraft[];
+  onChangeLinkedinPosts: (nextPosts: LinkedInPostDraft[]) => void;
   isSignedIn: boolean;
   onGoogleSignIn: () => void;
 }
@@ -269,6 +271,8 @@ export const LinkedInPostGeneratorCard: React.FC<LinkedInPostGeneratorCardProps>
   profile,
   activeCvContent,
   activeCvTitle,
+  linkedinPosts,
+  onChangeLinkedinPosts,
   isSignedIn,
   onGoogleSignIn,
 }) => {
@@ -287,16 +291,23 @@ export const LinkedInPostGeneratorCard: React.FC<LinkedInPostGeneratorCardProps>
   const [editedText, setEditedText] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [savedPosts, setSavedPosts] = useState<LinkedInPostDraft[]>(() => {
+  const savedPosts = linkedinPosts;
+
+  // One-time migration of legacy localStorage drafts into workspace/cloud state
+  useEffect(() => {
+    if (linkedinPosts.length > 0) return;
     try {
       const raw = window.localStorage.getItem(SAVED_POSTS_STORAGE_KEY);
-      if (!raw) return [];
+      if (!raw) return;
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed.slice(0, 10) : [];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        onChangeLinkedinPosts(parsed.slice(0, 50));
+        window.localStorage.removeItem(SAVED_POSTS_STORAGE_KEY);
+      }
     } catch {
-      return [];
+      // ignore storage errors
     }
-  });
+  }, [linkedinPosts.length, onChangeLinkedinPosts]);
 
   useEffect(() => {
     if (!targetRole && profile.targetRole) {
@@ -322,13 +333,7 @@ export const LinkedInPostGeneratorCard: React.FC<LinkedInPostGeneratorCardProps>
   }, [allAchievements, selectedIds.length]);
 
   const persistSaved = (next: LinkedInPostDraft[]) => {
-    const trimmed = next.slice(0, 10);
-    setSavedPosts(trimmed);
-    try {
-      window.localStorage.setItem(SAVED_POSTS_STORAGE_KEY, JSON.stringify(trimmed));
-    } catch {
-      // ignore storage quota errors
-    }
+    onChangeLinkedinPosts(next.slice(0, 50));
   };
 
   const toggleAchievement = (id: string) => {
@@ -772,7 +777,14 @@ export const LinkedInPostGeneratorCard: React.FC<LinkedInPostGeneratorCardProps>
           {savedPosts.length > 0 && (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-400">
-                <span>{t.savedHeading}</span>
+                <span>
+                  {t.savedHeading}{' '}
+                  {isSignedIn && (
+                    <span className="font-normal text-teal-700 dark:text-teal-400">
+                      · {uiLang === 'ru' ? 'синхронизировано' : uiLang === 'az' ? 'buludla sinxron' : 'synced'}
+                    </span>
+                  )}
+                </span>
                 <span className="font-mono tabular-nums">{savedPosts.length}</span>
               </div>
               <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-md bg-white dark:bg-slate-900">

@@ -251,6 +251,7 @@ export interface WorkspaceState {
   jobAlerts?: JobAlertSettings;
   scheduledCalendarEvents?: ScheduledJobEvent[];
   careerGrowthInsights?: CareerGrowthInsightsResult | null;
+  linkedinPosts?: LinkedInPostDraft[];
 }
 
 export type InterviewEmployerType =
@@ -693,5 +694,35 @@ export interface LinkedInPostDraft {
   callToAction: string;
   hashtags: string[];
   sourceAchievement: string;
+  createdAt: string;
+}
+
+export interface LinkedInOptimizationResult {
+  headlines: string[];
+  about: string;
+  keywords: string[];
+  quickWins: string[];
+  checklist: { label: string; done: boolean }[];
+  score: number;
+  generatedAt: string;
+}
+
+export type LinkedInDmGoal =
+  | 'hiring_manager'
+  | 'recruiter'
+  | 'referral'
+  | 'follow_up'
+  | 'informational';
+
+export interface LinkedInDmDraft {
+  id: string;
+  language: DocLanguage;
+  goal: LinkedInDmGoal;
+  recipientName: string;
+  company: string;
+  role: string;
+  connectionNote: string;
+  message: string;
+  followUpMessage: string;
   createdAt: string;
 }

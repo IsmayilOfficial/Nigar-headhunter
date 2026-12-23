@@ -14,7 +14,7 @@ export const UI_COPY = {
     nav: {
       chat: 'Nigar ilə Söhbət',
       profile: 'Namizəd Profili',
-      documents: 'CV və Məktublar',
+      documents: 'Şəxsi Brend',
       jobs: 'Vakansiya Axtarışı',
       interview: 'Müsahibə Hazırlığı',
       outreach: 'Gmail və İzləmə',
@@ -294,8 +294,8 @@ export const UI_COPY = {
       },
     },
     documents: {
-      pageTitle: 'CV və Müraciət Məktubu Studiyası',
-      pageSubtitle: 'ATS sistemlərinə uyğun, tam peşəkar sənədlər. Burada heç bir bədii şişirtmə yoxdur.',
+      pageTitle: 'Şəxsi Brend, CV və LinkedIn Studiyası',
+      pageSubtitle: 'ATS uyğun CV-lər, müraciət məktubları, LinkedIn paylaşımları və profil optimizasiyası.',
       subTabs: {
         create: 'Yarat və Baxış',
         ats: 'ATS Uyğunluğu',
@@ -1553,7 +1553,7 @@ export const UI_COPY = {
     nav: {
       chat: 'Чат с Нигар',
       profile: 'Профиль кандидата',
-      documents: 'Резюме и письма',
+      documents: 'Личный бренд',
       jobs: 'Поиск вакансий',
       interview: 'Подготовка к интервью',
       outreach: 'Gmail и отклики',
@@ -1833,8 +1833,8 @@ export const UI_COPY = {
       },
     },
     documents: {
-      pageTitle: 'Студия резюме и сопроводительных писем',
-      pageSubtitle: 'Строго профессиональные, дружелюбные к ATS документы — без лишних шуток в тексте.',
+      pageTitle: 'Личный бренд: CV и LinkedIn',
+      pageSubtitle: 'ATS-резюме, сопроводительные письма, экспертные посты и оптимизация LinkedIn-профиля.',
       subTabs: {
         create: 'Создать и просмотр',
         ats: 'ATS-совпадение',

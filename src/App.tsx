@@ -1982,6 +1982,13 @@ export default function App() {
                   documents: prev.documents.filter((d) => d.id !== id),
                 }));
               }}
+              linkedinPosts={workspace.linkedinPosts || []}
+              onChangeLinkedinPosts={(nextPosts) => {
+                setWorkspace((prev) => ({
+                  ...prev,
+                  linkedinPosts: nextPosts.slice(0, 50),
+                }));
+              }}
               isSignedIn={Boolean(firebaseUser)}
               onGoogleSignIn={handleGoogleSignIn}
             />
@@ -2144,6 +2151,7 @@ export default function App() {
               onMarkFollowUpReplied={handleMarkFollowUpReplied}
               onAddFollowUp={handleAddFollowUp}
               savedJobs={workspace.savedJobs}
+              isSignedIn={Boolean(firebaseUser)}
               onUpdateSavedJobStatus={handleUpdateSavedJobStatus}
             />
           )}

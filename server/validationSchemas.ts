@@ -283,6 +283,35 @@ export const LinkedInPostBodySchema = z
   })
   .strict();
 
+export const LinkedInOptimizeBodySchema = z
+  .object({
+    language: DocLangSchema,
+    targetRole: z.string().trim().min(1).max(200),
+    profile: PartialCandidateProfileSchema,
+    cvContent: z.string().max(30000).optional(),
+    uiLang: UiLangSchema.optional(),
+  })
+  .strict();
+
+export const LinkedInDmBodySchema = z
+  .object({
+    language: DocLangSchema,
+    goal: z.enum([
+      'hiring_manager',
+      'recruiter',
+      'referral',
+      'follow_up',
+      'informational',
+    ]),
+    recipientName: z.string().max(160).optional(),
+    company: z.string().trim().min(1).max(200),
+    role: z.string().trim().min(1).max(200),
+    sharedContext: z.string().max(600).optional(),
+    profile: PartialCandidateProfileSchema,
+    uiLang: UiLangSchema.optional(),
+  })
+  .strict();
+
 export const SkillHeatmapBodySchema = z
   .object({
     skills: z.array(z.string().max(120)).max(80).optional(),
