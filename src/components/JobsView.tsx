@@ -136,6 +136,7 @@ interface JobsViewProps {
   ) => void;
   onRemoveSavedJobActivity?: (sourceUrl: string, entryId: string) => void;
   initialDrawerJobUrl?: string | null;
+  initialDrawerTab?: SavedJobDrawerTab;
   onClearInitialDrawerJob?: () => void;
   onOpenApplicationKit?: (job: JobListing) => void;
 }
@@ -192,6 +193,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   onAddSavedJobActivity,
   onRemoveSavedJobActivity,
   initialDrawerJobUrl,
+  initialDrawerTab,
   onClearInitialDrawerJob,
   onOpenApplicationKit,
 }) => {
@@ -204,11 +206,11 @@ export const JobsView: React.FC<JobsViewProps> = ({
     if (initialDrawerJobUrl) {
       setJobsSubTab('pipeline');
       setViewMode('saved');
-      setDrawerInitialTab('overview');
+      setDrawerInitialTab(initialDrawerTab || 'overview');
       setDrawerJobUrl(initialDrawerJobUrl);
       onClearInitialDrawerJob?.();
     }
-  }, [initialDrawerJobUrl, onClearInitialDrawerJob]);
+  }, [initialDrawerJobUrl, initialDrawerTab, onClearInitialDrawerJob]);
   const [query, setQuery] = useState(profile.targetRole || '');
   const [location, setLocation] = useState(profile.location || 'Bakı, Azərbaycan');
   const [salaryCurrency, setSalaryCurrency] = useState<SalaryCurrency>(() =>

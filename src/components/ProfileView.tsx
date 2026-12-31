@@ -10,12 +10,15 @@ import {
   User,
   Upload,
   ArrowRight,
+  Download,
+  ShieldCheck,
 } from 'lucide-react';
 import type {
   CandidateProfile,
   EducationItem,
   ExperienceItem,
   UiLanguage,
+  WorkspaceState,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
@@ -27,14 +30,18 @@ type ProfileSubTab = 'details' | 'import';
 interface ProfileViewProps {
   uiLang: UiLanguage;
   profile: CandidateProfile;
+  workspace?: WorkspaceState;
   onSaveProfile: (updated: CandidateProfile) => void;
+  onRestoreWorkspace?: (next: WorkspaceState) => void;
   onOpenInsights?: () => void;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   uiLang,
   profile,
+  workspace,
   onSaveProfile,
+  onRestoreWorkspace,
   onOpenInsights,
 }) => {
   const copy = UI_COPY[uiLang].profile;
@@ -49,6 +56,147 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [linkedinSummary, setLinkedinSummary] = useState('');
   const [savedToast, setSavedToast] = useState(false);
   const [toastText, setToastText] = useState('');
+  const [backupError, setBackupError] = useState('');
+  const [backupSuccess, setBackupSuccess] = useState('');
+  const [pendingRestore, setPendingRestore] = useState<{
+    filename: string;
+    data: WorkspaceState;
+    counts: { jobs: number; docs: number; drafts: number; followUps: number; debriefs: number };
+  } | null>(null);
+
+  const handleExportBackupJson = () => {
+    if (!workspace) return;
+    const dateKey = new Date().toISOString().slice(0, 10);
+    const payload = {
+      schema: 'nigar-workspace-backup-v1',
+      exportedAt: new Date().toISOString(),
+      workspace,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nigar_backup_${dateKey}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setBackupError('');
+    setBackupSuccess(
+      uiLang === 'az'
+        ? `Yedək yükləndi: nigar_backup_${dateKey}.json`
+        : uiLang === 'ru'
+        ? `Бэкап скачан: nigar_backup_${dateKey}.json`
+        : `Backup exported: nigar_backup_${dateKey}.json`
+    );
+    setTimeout(() => setBackupSuccess(''), 3500);
+  };
+
+  const handleSelectBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !workspace || !onRestoreWorkspace) return;
+    setBackupError('');
+    setBackupSuccess('');
+    setPendingRestore(null);
+
+    if (file.size > 5 * 1024 * 1024) {
+      setBackupError(
+        uiLang === 'az'
+          ? 'Fayl ölçüsü 5 MB limitini keçir.'
+          : uiLang === 'ru'
+          ? 'Размер файла превышает лимит 5 МБ.'
+          : 'Backup file exceeds the 5 MB limit.'
+      );
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Invalid JSON structure');
+      }
+      const root = parsed as Record<string, unknown>;
+      const candidate =
+        root.workspace && typeof root.workspace === 'object' && !Array.isArray(root.workspace)
+          ? (root.workspace as Record<string, unknown>)
+          : root;
+
+      if (!candidate.profile || typeof candidate.profile !== 'object') {
+        throw new Error('Missing profile section');
+      }
+
+      const safeWorkspace: WorkspaceState = {
+        ...workspace,
+        profile: {
+          ...workspace.profile,
+          ...(candidate.profile as Partial<CandidateProfile>),
+        },
+        documents: Array.isArray(candidate.documents)
+          ? (candidate.documents as WorkspaceState['documents'])
+          : workspace.documents,
+        savedJobs: Array.isArray(candidate.savedJobs)
+          ? (candidate.savedJobs as WorkspaceState['savedJobs'])
+          : workspace.savedJobs,
+        drafts: Array.isArray(candidate.drafts)
+          ? (candidate.drafts as WorkspaceState['drafts'])
+          : workspace.drafts,
+        followUps: Array.isArray(candidate.followUps)
+          ? (candidate.followUps as WorkspaceState['followUps'])
+          : workspace.followUps,
+        interviewChecklist: Array.isArray(candidate.interviewChecklist)
+          ? (candidate.interviewChecklist as WorkspaceState['interviewChecklist'])
+          : workspace.interviewChecklist,
+        postInterviewDebriefs: Array.isArray(candidate.postInterviewDebriefs)
+          ? (candidate.postInterviewDebriefs as WorkspaceState['postInterviewDebriefs'])
+          : workspace.postInterviewDebriefs,
+        scheduledCalendarEvents: Array.isArray(candidate.scheduledCalendarEvents)
+          ? (candidate.scheduledCalendarEvents as WorkspaceState['scheduledCalendarEvents'])
+          : workspace.scheduledCalendarEvents,
+        linkedinPosts: Array.isArray(candidate.linkedinPosts)
+          ? (candidate.linkedinPosts as WorkspaceState['linkedinPosts'])
+          : workspace.linkedinPosts,
+      };
+
+      setPendingRestore({
+        filename: file.name,
+        data: safeWorkspace,
+        counts: {
+          jobs: safeWorkspace.savedJobs.length,
+          docs: safeWorkspace.documents.length,
+          drafts: safeWorkspace.drafts.length,
+          followUps: safeWorkspace.followUps.length,
+          debriefs: (safeWorkspace.postInterviewDebriefs || []).length,
+        },
+      });
+    } catch {
+      setBackupError(
+        uiLang === 'az'
+          ? 'Yedək faylı oxunmadı. Zəhmət olmasa düzgün NIGAR JSON faylı seçin.'
+          : uiLang === 'ru'
+          ? 'Не удалось прочитать файл. Выберите корректный JSON-бэкап NIGAR.'
+          : 'Could not read backup file. Please choose a valid NIGAR JSON export.'
+      );
+    }
+  };
+
+  const handleConfirmRestore = () => {
+    if (!pendingRestore || !onRestoreWorkspace) return;
+    onRestoreWorkspace(pendingRestore.data);
+    setPendingRestore(null);
+    setBackupError('');
+    setBackupSuccess(
+      uiLang === 'az'
+        ? 'İş sahəsi uğurla bərpa edildi.'
+        : uiLang === 'ru'
+        ? 'Рабочее пространство успешно восстановлено.'
+        : 'Workspace restored from backup.'
+    );
+    setTimeout(() => setBackupSuccess(''), 4000);
+  };
 
   useEffect(() => {
     setForm(profile);
@@ -371,6 +519,128 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         />
         {parseError && <p className="text-xs text-red-600 dark:text-red-400">{parseError}</p>}
       </section>
+
+      {/* Workspace JSON Backup & Restore */}
+      {workspace && (
+        <section
+          id="profile-backup-restore-section"
+          data-testid="profile-backup-restore-section"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {uiLang === 'az'
+                    ? 'Yedəkləmə və Bərpa (JSON)'
+                    : uiLang === 'ru'
+                    ? 'Резервная копия и восстановление (JSON)'
+                    : 'Backup & Restore (JSON)'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {uiLang === 'az'
+                    ? 'Profil, saxlanılmış vakansiyalar, CV-lər, qaralamalar və debrief tarixçəsini tam ixrac və ya bərpa edin.'
+                    : uiLang === 'ru'
+                    ? 'Экспортируйте или восстановите профиль, вакансии, резюме, черновики и историю интервью.'
+                    : 'Export or restore your profile, saved jobs, CVs, drafts, follow-ups, and interview debriefs.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                id="profile-export-json-btn"
+                type="button"
+                onClick={handleExportBackupJson}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>
+                  {uiLang === 'az'
+                    ? 'Yedək ixrac et (.json)'
+                    : uiLang === 'ru'
+                    ? 'Экспорт (.json)'
+                    : 'Export Backup (.json)'}
+                </span>
+              </button>
+
+              {onRestoreWorkspace && (
+                <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>
+                    {uiLang === 'az'
+                      ? 'Fayldan bərpa et'
+                      : uiLang === 'ru'
+                      ? 'Восстановить (.json)'
+                      : 'Restore (.json)'}
+                  </span>
+                  <input
+                    id="profile-restore-json-input"
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={(e) => void handleSelectBackupFile(e)}
+                  />
+                </label>
+              )}
+            </div>
+          </div>
+
+          {pendingRestore && (
+            <div className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-2.5 text-xs">
+              <div className="font-semibold text-amber-900 dark:text-amber-200">
+                {uiLang === 'az'
+                  ? `Bərpaya hazırdır: ${pendingRestore.filename}`
+                  : uiLang === 'ru'
+                  ? `Готово к восстановлению: ${pendingRestore.filename}`
+                  : `Ready to restore: ${pendingRestore.filename}`}
+              </div>
+              <div className="flex flex-wrap gap-3 font-mono tabular-nums text-[11px] text-amber-800 dark:text-amber-300">
+                <span>{pendingRestore.counts.jobs} jobs</span>
+                <span>· {pendingRestore.counts.docs} CVs</span>
+                <span>· {pendingRestore.counts.drafts} drafts</span>
+                <span>· {pendingRestore.counts.followUps} follow-ups</span>
+                <span>· {pendingRestore.counts.debriefs} debriefs</span>
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  id="profile-confirm-restore-btn"
+                  type="button"
+                  onClick={handleConfirmRestore}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-md"
+                >
+                  {uiLang === 'az'
+                    ? 'Bərpanı təsdiqlə'
+                    : uiLang === 'ru'
+                    ? 'Подтвердить восстановление'
+                    : 'Confirm Restore'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingRestore(null)}
+                  className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  {uiLang === 'az' ? 'Ləğv et' : uiLang === 'ru' ? 'Отмена' : 'Cancel'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {backupError && (
+            <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{backupError}</span>
+            </p>
+          )}
+          {backupSuccess && (
+            <p className="text-xs text-teal-700 dark:text-teal-300 flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5 shrink-0" />
+              <span>{backupSuccess}</span>
+            </p>
+          )}
+        </section>
+      )}
         </div>
       )}
 

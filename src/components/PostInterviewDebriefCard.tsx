@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   BookOpenCheck,
+  Briefcase,
   Check,
   CheckCircle2,
   ClipboardList,
+  Mail,
   Plus,
   RefreshCw,
   Save,
@@ -13,10 +15,13 @@ import {
 } from 'lucide-react';
 import type {
   DocLanguage,
+  EmailDraft,
   InterviewPerformanceOutcome,
   InterviewPerformanceRating,
+  JobListing,
   PostInterviewDebriefEntry,
   PostInterviewLessonsSummary,
+  SavedJobActivityEntry,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
@@ -26,11 +31,18 @@ import { getDebriefRating } from '../lib/storage.ts';
 interface PostInterviewDebriefCardProps {
   uiLang: UiLanguage;
   defaultRole: string;
+  candidateName?: string;
   language: DocLanguage;
   debriefs: PostInterviewDebriefEntry[];
+  savedJobs?: JobListing[];
   activeId?: string | null;
   onActiveIdChange?: (id: string | null) => void;
   onUpdateDebriefs: (next: PostInterviewDebriefEntry[]) => void;
+  onAddSavedJobActivity?: (
+    sourceUrl: string,
+    entry: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>
+  ) => void;
+  onCreateThankYouDraft?: (draft: EmailDraft) => void;
 }
 
 function getTodayDateInput(): string {
@@ -54,11 +66,15 @@ export const PostInterviewDebriefCard: React.FC<
 > = ({
   uiLang,
   defaultRole,
+  candidateName = '',
   language,
   debriefs,
+  savedJobs = [],
   activeId: controlledActiveId,
   onActiveIdChange,
   onUpdateDebriefs,
+  onAddSavedJobActivity,
+  onCreateThankYouDraft,
 }) => {
   const copy = UI_COPY[uiLang].interview.debrief;
 
@@ -96,6 +112,122 @@ export const PostInterviewDebriefCard: React.FC<
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
+  const [linkedJobUrl, setLinkedJobUrl] = useState<string>('');
+  const [loggedStamp, setLoggedStamp] = useState<string | null>(null);
+  const [thankYouCreated, setThankYouCreated] = useState(false);
+
+  // Auto-match a saved job by company/role when user hasn't picked one manually
+  useEffect(() => {
+    if (!savedJobs.length) return;
+    if (linkedJobUrl && savedJobs.some((j) => j.sourceUrl === linkedJobUrl)) {
+      return;
+    }
+    const comp = company.trim().toLowerCase();
+    const roleVal = role.trim().toLowerCase();
+    if (!comp && !roleVal) {
+      setLinkedJobUrl(savedJobs[0].sourceUrl);
+      return;
+    }
+    const match = savedJobs.find(
+      (j) =>
+        (comp && j.company.toLowerCase().includes(comp)) ||
+        (roleVal && j.title.toLowerCase().includes(roleVal))
+    );
+    if (match) {
+      setLinkedJobUrl(match.sourceUrl);
+    } else if (!linkedJobUrl) {
+      setLinkedJobUrl(savedJobs[0].sourceUrl);
+    }
+  }, [savedJobs, company, role, linkedJobUrl]);
+
+  const handleLogDebriefToTimeline = () => {
+    if (!onAddSavedJobActivity || !linkedJobUrl) return;
+    const target = savedJobs.find((j) => j.sourceUrl === linkedJobUrl);
+    if (!target) return;
+    const stagePart = interviewStage.trim() ? ` (${interviewStage.trim()})` : '';
+    const summary =
+      uiLang === 'az'
+        ? `Müsahibə debrief${stagePart}: ${performanceRating}/5`
+        : uiLang === 'ru'
+        ? `Дебриф интервью${stagePart}: ${performanceRating}/5`
+        : `Interview debrief${stagePart}: ${performanceRating}/5`;
+    const detail =
+      activeEntry?.lessonsSummary?.headline?.trim() ||
+      notes.trim().slice(0, 220) ||
+      undefined;
+    onAddSavedJobActivity(target.sourceUrl, {
+      kind: 'action',
+      summary,
+      detail,
+    });
+    const stamp = `${target.sourceUrl}:${performanceRating}:${interviewDate}`;
+    setLoggedStamp(stamp);
+    setTimeout(() => setLoggedStamp((curr) => (curr === stamp ? null : curr)), 3000);
+  };
+
+  const handleDraftThankYou = () => {
+    if (!onCreateThankYouDraft) return;
+    const target = savedJobs.find((j) => j.sourceUrl === linkedJobUrl);
+    const emailContact = (target?.contacts || []).find(
+      (c) => c.channel === 'email' && c.handleOrEmail && c.handleOrEmail.includes('@')
+    );
+    const to = emailContact?.handleOrEmail?.trim() || '';
+    const contactName = emailContact?.name?.trim() || '';
+    const targetCompany = company.trim() || target?.company || '';
+    const targetRole = role.trim() || target?.title || defaultRole.trim();
+    const stageText = interviewStage.trim();
+    const sigName = candidateName.trim();
+
+    const greeting = contactName
+      ? uiLang === 'az'
+        ? `Salam ${contactName},`
+        : uiLang === 'ru'
+        ? `Здравствуйте, ${contactName},`
+        : `Hi ${contactName},`
+      : uiLang === 'az'
+      ? 'Salam,'
+      : uiLang === 'ru'
+      ? 'Здравствуйте,'
+      : 'Hi team,';
+
+    const subject =
+      uiLang === 'az'
+        ? `Təşəkkür edirəm — ${targetRole}${targetCompany ? ` (${targetCompany})` : ''}`
+        : uiLang === 'ru'
+        ? `Спасибо за интервью — ${targetRole}${targetCompany ? ` (${targetCompany})` : ''}`
+        : `Thank you for the interview — ${targetRole}${targetCompany ? ` (${targetCompany})` : ''}`;
+
+    const lessonLine = activeEntry?.lessonsSummary?.strengthsObserved?.[0]
+      ? uiLang === 'az'
+        ? `\n\nXüsusilə ${stageText || 'müsahibə'} zamanı müzakirə etdiyimiz mövzular və komandanızın yanaşması mənim üçün çox maraqlı oldu.`
+        : uiLang === 'ru'
+        ? `\n\nМне особенно понравился разговор${stageText ? ` (${stageText})` : ''} и задачи, которые стоят перед командой.`
+        : `\n\nI especially enjoyed our conversation${stageText ? ` (${stageText})` : ''} and learning more about the team's priorities.`
+      : '';
+
+    const body =
+      uiLang === 'az'
+        ? `${greeting}\n\n${targetCompany} şirkətində "${targetRole}" vəzifəsi üzrə vaxt ayırıb müsahibə apardığınız üçün səmimi təşəkkür edirəm.${lessonLine}\n\nRol üzrə marağım daha da artdı və komandaya dəyər qatmaq imkanını səbirsizliklə gözləyirəm. Əlavə sualınız olarsa məmnuniyyətlə cavablandıraram.\n\nHörmətlə,\n${sigName || '[Adınız]'}`
+        : uiLang === 'ru'
+        ? `${greeting}\n\nБлагодарю вас за уделённое время и содержательное интервью на позицию «${targetRole}»${targetCompany ? ` в ${targetCompany}` : ''}.${lessonLine}\n\nМоя заинтересованность в роли стала ещё выше, и буду рад(а) обсудить следующие шаги. Если потребуются дополнительные материалы, с удовольствием поделюсь.\n\nС уважением,\n${sigName || '[Ваше имя]'}`
+        : `${greeting}\n\nThank you so much for taking the time to speak with me about the ${targetRole} role${targetCompany ? ` at ${targetCompany}` : ''}.${lessonLine}\n\nOur conversation made me even more excited about the opportunity to contribute to the team. Please let me know if there is anything else I can share as you consider next steps.\n\nBest regards,\n${sigName || '[Your Name]'}`;
+
+    const draft: EmailDraft = {
+      id: `draft_thanks_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      to,
+      subject,
+      body,
+      company: targetCompany || undefined,
+      role: targetRole || undefined,
+      status: 'pending_confirmation',
+      isFollowUp: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    onCreateThankYouDraft(draft);
+    setThankYouCreated(true);
+    setTimeout(() => setThankYouCreated(false), 3000);
+  };
 
   // Sync form fields when user clicks a different debrief entry (including from chart)
   useEffect(() => {
@@ -520,6 +652,109 @@ export const PostInterviewDebriefCard: React.FC<
             </button>
           </div>
         </div>
+
+        {(onAddSavedJobActivity || onCreateThankYouDraft) && (
+          <div
+            data-testid="debrief-pipeline-sync-bar"
+            className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 p-3 rounded-md bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800"
+          >
+            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+              <Briefcase className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                {uiLang === 'az'
+                  ? 'Əlaqəli vakansiya:'
+                  : uiLang === 'ru'
+                  ? 'Связанная вакансия:'
+                  : 'Link to saved job:'}
+              </span>
+              {savedJobs.length > 0 ? (
+                <select
+                  id="debrief-job-select"
+                  value={linkedJobUrl}
+                  onChange={(e) => setLinkedJobUrl(e.target.value)}
+                  className="min-w-0 flex-1 md:max-w-xs px-2.5 py-1 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                >
+                  {savedJobs.map((job) => (
+                    <option key={job.sourceUrl} value={job.sourceUrl}>
+                      {job.title} — {job.company}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {uiLang === 'az'
+                    ? 'Saxlanılmış vakansiya yoxdur'
+                    : uiLang === 'ru'
+                    ? 'Нет сохранённых вакансий'
+                    : 'No saved jobs yet'}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onCreateThankYouDraft && (
+                <button
+                  id="debrief-thank-you-btn"
+                  type="button"
+                  disabled={!company.trim() && !role.trim() && !linkedJobUrl}
+                  onClick={handleDraftThankYou}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 dark:bg-teal-700 rounded-md hover:bg-slate-800 dark:hover:bg-teal-600 disabled:opacity-50 whitespace-nowrap"
+                >
+                  {thankYouCreated ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <Mail className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {thankYouCreated
+                      ? uiLang === 'az'
+                        ? 'Qaralama yaradıldı'
+                        : uiLang === 'ru'
+                        ? 'Черновик создан'
+                        : 'Draft Created'
+                      : uiLang === 'az'
+                      ? 'Təşəkkür məktubu yaz'
+                      : uiLang === 'ru'
+                      ? 'Письмо благодарности'
+                      : 'Draft Thank-You'}
+                  </span>
+                </button>
+              )}
+
+              {onAddSavedJobActivity && savedJobs.length > 0 && (
+                <button
+                  id="debrief-log-timeline-btn"
+                  type="button"
+                  disabled={!linkedJobUrl}
+                  onClick={handleLogDebriefToTimeline}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 disabled:opacity-50 whitespace-nowrap"
+                >
+                  {loggedStamp ===
+                  `${linkedJobUrl}:${performanceRating}:${interviewDate}` ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>
+                        {uiLang === 'az'
+                          ? 'Tarixçəyə yazıldı'
+                          : uiLang === 'ru'
+                          ? 'В таймлайне'
+                          : 'Logged to timeline'}
+                      </span>
+                    </>
+                  ) : (
+                    <span>
+                      {uiLang === 'az'
+                        ? 'Tarixçəyə yaz'
+                        : uiLang === 'ru'
+                        ? 'В таймлайн'
+                        : 'Log to Timeline'}
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </form>
 
       {error && (

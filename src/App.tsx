@@ -156,6 +156,7 @@ export default function App() {
   }>({});
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [initialDrawerJobUrl, setInitialDrawerJobUrl] = useState<string | null>(null);
+  const [initialDrawerTab, setInitialDrawerTab] = useState<'overview' | 'intel' | 'timeline'>('overview');
   const [focusWeeklyReportVersion, setFocusWeeklyReportVersion] = useState(0);
 
   // Firebase / Gmail Auth state (access token cached in memory only)
@@ -2219,9 +2220,14 @@ export default function App() {
             <ProfileView
               uiLang={uiLang}
               profile={workspace.profile}
+              workspace={workspace}
               onSaveProfile={(updated) => {
                 recordDailyActivity('profile');
                 setWorkspace((prev) => ({ ...prev, profile: updated }));
+              }}
+              onRestoreWorkspace={(nextWorkspace) => {
+                recordDailyActivity('profile');
+                setWorkspace(nextWorkspace);
               }}
               onOpenInsights={() => setActiveTab('insights')}
             />
@@ -2337,7 +2343,11 @@ export default function App() {
               onAddSavedJobActivity={handleAddSavedJobActivity}
               onRemoveSavedJobActivity={handleRemoveSavedJobActivity}
               initialDrawerJobUrl={initialDrawerJobUrl}
-              onClearInitialDrawerJob={() => setInitialDrawerJobUrl(null)}
+              initialDrawerTab={initialDrawerTab}
+              onClearInitialDrawerJob={() => {
+                setInitialDrawerJobUrl(null);
+                setInitialDrawerTab('overview');
+              }}
               onOpenApplicationKit={(job) => setApplicationKitJob(job)}
             />
           )}
@@ -2398,6 +2408,14 @@ export default function App() {
                 }));
               }}
               onAddSavedJobActivity={handleAddSavedJobActivity}
+              onCreateThankYouDraft={(draft) => {
+                recordDailyActivity('outreach');
+                setWorkspace((prev) => ({
+                  ...prev,
+                  drafts: [draft, ...prev.drafts],
+                }));
+                setConfirmDraft(draft);
+              }}
               onClearPrefill={() => setInterviewPrefill({})}
             />
           )}
@@ -2641,8 +2659,17 @@ export default function App() {
           setFocusWeeklyReportVersion((v) => v + 1);
         }}
         onOpenJobTimeline={(job) => {
+          setInitialDrawerTab('overview');
           setInitialDrawerJobUrl(job.sourceUrl);
           setActiveTab('jobs');
+        }}
+        onOpenJobIntel={(job) => {
+          setInitialDrawerTab('intel');
+          setInitialDrawerJobUrl(job.sourceUrl);
+          setActiveTab('jobs');
+        }}
+        onOpenJobApplyKit={(job) => {
+          setApplicationKitJob(job);
         }}
       />
 

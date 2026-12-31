@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Briefcase,
+  Building2,
   Compass,
   FileText,
   History,
   Mail,
   MessageSquare,
   Moon,
+  PackageCheck,
   Printer,
   Scale,
   ScanSearch,
@@ -41,6 +43,8 @@ interface CommandPaletteModalProps {
   onTriggerNegotiateSalary: (job?: JobListing) => void;
   onOpenWeeklyReport: () => void;
   onOpenJobTimeline: (job: JobListing) => void;
+  onOpenJobIntel?: (job: JobListing) => void;
+  onOpenJobApplyKit?: (job: JobListing) => void;
 }
 
 interface PaletteCommandItem {
@@ -70,6 +74,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onTriggerNegotiateSalary,
   onOpenWeeklyReport,
   onOpenJobTimeline,
+  onOpenJobIntel,
+  onOpenJobApplyKit,
 }) => {
   const copy = UI_COPY[uiLang];
   const paletteCopy = copy.commandPalette;
@@ -538,6 +544,44 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                             <History className="w-3 h-3" />
                             <span>{paletteCopy.jobActionOpen}</span>
                           </button>
+                          {onOpenJobIntel && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenJobIntel(job);
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-800 dark:text-sky-300 bg-white dark:bg-slate-950 border border-sky-200 dark:border-sky-800 rounded hover:bg-sky-50 dark:hover:bg-sky-950/40"
+                            >
+                              <Building2 className="w-3 h-3" />
+                              <span>
+                                {uiLang === 'az'
+                                  ? 'Analiz'
+                                  : uiLang === 'ru'
+                                  ? 'Интел'
+                                  : 'Intel'}
+                              </span>
+                            </button>
+                          )}
+                          {onOpenJobApplyKit && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenJobApplyKit(job);
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/50"
+                            >
+                              <PackageCheck className="w-3 h-3" />
+                              <span>
+                                {uiLang === 'az'
+                                  ? 'Apply Kit'
+                                  : uiLang === 'ru'
+                                  ? 'Apply Kit'
+                                  : 'Apply Kit'}
+                              </span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {

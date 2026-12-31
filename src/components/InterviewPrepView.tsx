@@ -14,6 +14,7 @@ import {
 import type {
   CandidateProfile,
   DocLanguage,
+  EmailDraft,
   FollowUpRecord,
   InterviewAnswerFeedback,
   InterviewChecklistItem,
@@ -63,6 +64,7 @@ interface InterviewPrepViewProps {
     sourceUrl: string,
     entry: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>
   ) => void;
+  onCreateThankYouDraft?: (draft: EmailDraft) => void;
   onClearPrefill?: () => void;
 }
 
@@ -97,6 +99,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   onUpdateChecklist,
   onUpdateDebriefs,
   onAddSavedJobActivity,
+  onCreateThankYouDraft,
   onClearPrefill,
 }) => {
   const copy = UI_COPY[uiLang].interview;
@@ -489,11 +492,15 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           <PostInterviewDebriefCard
             uiLang={uiLang}
             defaultRole={role || profile.targetRole || ''}
+            candidateName={profile.fullName || ''}
             language={language}
             debriefs={debriefs}
+            savedJobs={savedJobs}
             activeId={selectedDebriefId}
             onActiveIdChange={setSelectedDebriefId}
             onUpdateDebriefs={onUpdateDebriefs}
+            onAddSavedJobActivity={onAddSavedJobActivity}
+            onCreateThankYouDraft={onCreateThankYouDraft}
           />
         </div>
       )}

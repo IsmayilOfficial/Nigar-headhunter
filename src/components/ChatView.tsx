@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Send,
   RotateCcw,
@@ -14,6 +14,8 @@ import {
   Mic,
   MoreHorizontal,
   ChevronDown,
+  ChevronUp,
+  Search,
   Sparkles,
   X,
   Paperclip,
@@ -176,7 +178,68 @@ export const ChatView: React.FC<ChatViewProps> = ({
   });
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const optionsMenuRef = useRef<HTMLDivElement>(null);
+  const messageNodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeMatchIdx, setActiveMatchIdx] = useState(0);
+
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+
+  const matchingMsgIds = useMemo(() => {
+    if (!normalizedSearch) return [] as string[];
+    return messages
+      .filter((m) => m.text.toLowerCase().includes(normalizedSearch))
+      .map((m) => m.id);
+  }, [messages, normalizedSearch]);
+
+  const activeMatchMsgId =
+    matchingMsgIds.length > 0
+      ? matchingMsgIds[Math.min(activeMatchIdx, matchingMsgIds.length - 1)]
+      : null;
+
+  useEffect(() => {
+    setActiveMatchIdx(0);
+  }, [normalizedSearch]);
+
+  useEffect(() => {
+    if (!activeMatchMsgId) return;
+    const node = messageNodeRefs.current[activeMatchMsgId];
+    node?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [activeMatchMsgId, activeMatchIdx]);
+
+  const renderHighlightedText = (text: string, isCurrentMatch: boolean) => {
+    if (!normalizedSearch) return text;
+    const lowerText = text.toLowerCase();
+    const parts: React.ReactNode[] = [];
+    let cursor = 0;
+    let matchPos = lowerText.indexOf(normalizedSearch, cursor);
+    let keyIdx = 0;
+    while (matchPos !== -1) {
+      if (matchPos > cursor) {
+        parts.push(text.slice(cursor, matchPos));
+      }
+      parts.push(
+        <mark
+          key={`hl_${keyIdx++}`}
+          className={`rounded px-0.5 ${
+            isCurrentMatch
+              ? 'bg-amber-300 text-slate-950'
+              : 'bg-amber-100/90 text-slate-900 dark:bg-amber-500/40 dark:text-amber-50'
+          }`}
+        >
+          {text.slice(matchPos, matchPos + normalizedSearch.length)}
+        </mark>
+      );
+      cursor = matchPos + normalizedSearch.length;
+      matchPos = lowerText.indexOf(normalizedSearch, cursor);
+    }
+    if (cursor < text.length) {
+      parts.push(text.slice(cursor));
+    }
+    return parts.length > 0 ? parts : text;
+  };
 
   const handleCopyMessage = async (id: string, text: string) => {
     try {
@@ -402,8 +465,48 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
         </div>
 
-        {/* Consolidated Dropdown Menu for Infrequently Used Options */}
-        <div ref={optionsMenuRef} className="relative shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {messages.length > 0 && (
+            <button
+              id="chat-search-toggle-btn"
+              type="button"
+              onClick={() => {
+                setSearchOpen((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setTimeout(() => searchInputRef.current?.focus(), 20);
+                  } else {
+                    setSearchQuery('');
+                  }
+                  return next;
+                });
+              }}
+              aria-label={
+                uiLang === 'az'
+                  ? 'Söhbətdə axtar'
+                  : uiLang === 'ru'
+                  ? 'Поиск по чату'
+                  : 'Search chat'
+              }
+              title={
+                uiLang === 'az'
+                  ? 'Söhbətdə axtar'
+                  : uiLang === 'ru'
+                  ? 'Поиск по чату'
+                  : 'Search chat'
+              }
+              className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors ${
+                searchOpen
+                  ? 'bg-teal-50 text-teal-800 border-teal-300 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-700'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Search className="w-4 h-4" />
+            </button>
+          )}
+
+          {/* Consolidated Dropdown Menu for Infrequently Used Options */}
+          <div ref={optionsMenuRef} className="relative shrink-0">
           <button
             id="chat-options-menu-btn"
             type="button"
@@ -569,6 +672,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
         </div>
+        </div>
       </header>
 
       {/* Guided Setup Modal + Active Demo Mode Bar Only (no idle banner clutter) */}
@@ -637,6 +741,90 @@ export const ChatView: React.FC<ChatViewProps> = ({
             }
             onNavigate={onNavigate}
           />
+        </div>
+      )}
+
+      {/* In-Chat Search Bar */}
+      {searchOpen && (
+        <div
+          id="chat-search-bar"
+          data-testid="chat-search-bar"
+          className="flex items-center gap-2 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shrink-0"
+        >
+          <Search className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+          <input
+            ref={searchInputRef}
+            id="chat-search-input"
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setSearchOpen(false);
+                setSearchQuery('');
+              } else if (e.key === 'Enter' && matchingMsgIds.length > 0) {
+                e.preventDefault();
+                setActiveMatchIdx((prev) =>
+                  e.shiftKey
+                    ? (prev - 1 + matchingMsgIds.length) % matchingMsgIds.length
+                    : (prev + 1) % matchingMsgIds.length
+                );
+              }
+            }}
+            placeholder={
+              uiLang === 'az'
+                ? 'Söhbətdə söz axtar...'
+                : uiLang === 'ru'
+                ? 'Найти сообщение в чате...'
+                : 'Search messages...'
+            }
+            className="flex-1 min-w-0 bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+          />
+          {normalizedSearch && (
+            <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              {matchingMsgIds.length > 0
+                ? `${Math.min(activeMatchIdx + 1, matchingMsgIds.length)} / ${matchingMsgIds.length}`
+                : '0 / 0'}
+            </span>
+          )}
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              disabled={matchingMsgIds.length === 0}
+              onClick={() =>
+                setActiveMatchIdx(
+                  (prev) =>
+                    (prev - 1 + matchingMsgIds.length) % matchingMsgIds.length
+                )
+              }
+              aria-label="Previous match"
+              className="p-1 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-35 rounded"
+            >
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={matchingMsgIds.length === 0}
+              onClick={() =>
+                setActiveMatchIdx((prev) => (prev + 1) % matchingMsgIds.length)
+              }
+              aria-label="Next match"
+              className="p-1 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-35 rounded"
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen(false);
+                setSearchQuery('');
+              }}
+              aria-label="Close search"
+              className="p-1 text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -757,8 +945,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       ))}
                     </div>
                   )}
-                  <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm bg-slate-900 dark:bg-teal-700 text-white px-4 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap shadow-xs">
-                    {msg.text}
+                  <div
+                    ref={(el) => {
+                      messageNodeRefs.current[msg.id] = el;
+                    }}
+                    className={`max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm bg-slate-900 dark:bg-teal-700 text-white px-4 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap shadow-xs ${
+                      activeMatchMsgId === msg.id
+                        ? 'ring-2 ring-amber-400 ring-offset-1 dark:ring-offset-slate-950'
+                        : ''
+                    }`}
+                  >
+                    {renderHighlightedText(msg.text, activeMatchMsgId === msg.id)}
                   </div>
                   <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity px-1">
                     {timeLabel}
@@ -768,7 +965,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
             }
 
             return (
-              <div key={msg.id} className="group flex items-start gap-3">
+              <div
+                key={msg.id}
+                ref={(el) => {
+                  messageNodeRefs.current[msg.id] = el;
+                }}
+                className={`group flex items-start gap-3 rounded-lg transition-colors ${
+                  activeMatchMsgId === msg.id
+                    ? 'ring-2 ring-amber-400/80 bg-amber-50/40 dark:bg-amber-950/20 p-2 -mx-2'
+                    : ''
+                }`}
+              >
                 <div className="w-7 h-7 rounded-full overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0 mt-0.5">
                   {!portraitFailed ? (
                     <img
@@ -848,7 +1055,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   </div>
 
                   <div className="text-[14.5px] leading-[1.65] text-slate-800 dark:text-slate-100 whitespace-pre-wrap">
-                    {msg.text}
+                    {renderHighlightedText(msg.text, activeMatchMsgId === msg.id)}
                   </div>
 
                   {/* Inline Tool Result Actions */}
