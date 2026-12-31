@@ -1422,19 +1422,42 @@ export default function App() {
     setActiveTab('interview');
   };
 
-  const handleDraftEmailForJob = (job: JobListing) => {
+  const handleDraftEmailForJob = (
+    job: JobListing,
+    contact?: NonNullable<JobListing['contacts']>[number]
+  ) => {
     recordDailyActivity('outreach');
-    logJobWorkflowAction(job.sourceUrl, UI_COPY[uiLang].jobs.draftEmail);
+    const contactEmail =
+      contact?.handleOrEmail &&
+      contact.handleOrEmail.includes('@') &&
+      !contact.handleOrEmail.trim().startsWith('@')
+        ? contact.handleOrEmail.trim()
+        : '';
+    logJobWorkflowAction(
+      job.sourceUrl,
+      contact
+        ? `${UI_COPY[uiLang].jobs.draftEmail}: ${contact.name}`
+        : UI_COPY[uiLang].jobs.draftEmail
+    );
+    const greetingAz = contact?.name
+      ? `Hörmətli ${contact.name},`
+      : `Hörmətli ${job.company} komandası,`;
+    const greetingRu = contact?.name
+      ? `Здравствуйте, ${contact.name},`
+      : `Здравствуйте, команда ${job.company},`;
+    const greetingEn = contact?.name
+      ? `Dear ${contact.name},`
+      : `Dear ${job.company} hiring team,`;
     const draft: EmailDraft = {
       id: `draft_${Date.now()}`,
-      to: '',
+      to: contactEmail,
       subject: `${job.title} — ${workspace.profile.fullName || 'Application'}`,
       body:
         uiLang === 'az'
-          ? `Hörmətli ${job.company} komandası,\n\n${job.title} vakansiyası ilə bağlı müraciət etmək istəyirəm. ${job.whyItFits}\n\nCV-mi nəzərdən keçirməyinizi xahiş edirəm.\n\nHörmətlə,\n${workspace.profile.fullName || ''}`
+          ? `${greetingAz}\n\n${job.title} vakansiyası ilə bağlı müraciət etmək istəyirəm. ${job.whyItFits}\n\nCV-mi nəzərdən keçirməyinizi xahiş edirəm.\n\nHörmətlə,\n${workspace.profile.fullName || ''}`
           : uiLang === 'ru'
-            ? `Здравствуйте, команда ${job.company},\n\nОткликаюсь на позицию ${job.title}. ${job.whyItFits}\n\nБуду рад(а) обсудить мой опыт на собеседовании.\n\nС уважением,\n${workspace.profile.fullName || ''}`
-            : `Dear ${job.company} hiring team,\n\nI am writing to apply for the ${job.title} position. ${job.whyItFits}\n\nPlease find my CV attached for your consideration.\n\nBest regards,\n${workspace.profile.fullName || ''}`,
+            ? `${greetingRu}\n\nОткликаюсь на позицию ${job.title}. ${job.whyItFits}\n\nБуду рад(а) обсудить мой опыт на собеседовании.\n\nС уважением,\n${workspace.profile.fullName || ''}`
+            : `${greetingEn}\n\nI am writing to apply for the ${job.title} position. ${job.whyItFits}\n\nPlease find my CV attached for your consideration.\n\nBest regards,\n${workspace.profile.fullName || ''}`,
       company: job.company,
       role: job.title,
       status: 'pending_confirmation',

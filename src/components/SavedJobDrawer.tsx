@@ -26,6 +26,7 @@ import type {
   SavedJobActivityEntry,
   SavedJobActivityKind,
   SavedJobApplicationStatus,
+  SavedJobContact,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
@@ -66,7 +67,7 @@ interface SavedJobDrawerProps {
   onRemoveActivityEntry?: (sourceUrl: string, entryId: string) => void;
   onTailorCvForJob: (job: JobListing) => void;
   onAtsMatchForJob?: (job: JobListing) => void;
-  onDraftEmailForJob: (job: JobListing) => void;
+  onDraftEmailForJob: (job: JobListing, contact?: SavedJobContact) => void;
   onPrepInterviewForJob?: (job: JobListing) => void;
   onNegotiateSalaryForJob?: (job: JobListing) => void;
   onScheduleJobInCalendar?: (job: JobListing) => void;
@@ -823,6 +824,10 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
               if (activity) {
                 onAddActivityEntry(job.sourceUrl, activity);
               }
+            }}
+            onDraftEmailForContact={(contact) => {
+              onClose();
+              onDraftEmailForJob(job, contact);
             }}
           />
 

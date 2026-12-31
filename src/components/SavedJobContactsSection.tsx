@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   Check,
+  Copy,
+  Mail,
   MessageSquarePlus,
   Plus,
   Send,
@@ -23,6 +25,7 @@ interface SavedJobContactsSectionProps {
     nextContacts: SavedJobContact[],
     activity?: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>
   ) => void;
+  onDraftEmailForContact?: (contact: SavedJobContact) => void;
 }
 
 function addDaysDateKey(days: number): string {
@@ -155,6 +158,7 @@ export const SavedJobContactsSection: React.FC<SavedJobContactsSectionProps> = (
   uiLang,
   job,
   onUpdateContacts,
+  onDraftEmailForContact,
 }) => {
   const c = COPY[uiLang];
   const contacts = Array.isArray(job.contacts) ? job.contacts : [];
@@ -166,6 +170,22 @@ export const SavedJobContactsSection: React.FC<SavedJobContactsSectionProps> = (
   const [channel, setChannel] = useState<SavedJobContactChannel>('linkedin');
   const [handleOrEmail, setHandleOrEmail] = useState('');
   const [nextBumpAt, setNextBumpAt] = useState(() => addDaysDateKey(4));
+  const [copiedContactId, setCopiedContactId] = useState<string | null>(null);
+
+  const handleCopyContact = async (contact: SavedJobContact) => {
+    const raw = contact.handleOrEmail?.trim();
+    if (!raw) return;
+    try {
+      await navigator.clipboard.writeText(raw);
+      setCopiedContactId(contact.id);
+      window.setTimeout(
+        () => setCopiedContactId((prev) => (prev === contact.id ? null : prev)),
+        1800
+      );
+    } catch {
+      // Ignore clipboard errors in restricted contexts
+    }
+  };
 
   const handleAddContact = (e: React.FormEvent) => {
     e.preventDefault();
@@ -451,7 +471,57 @@ export const SavedJobContactsSection: React.FC<SavedJobContactsSectionProps> = (
                     <option value="referred">{c.statuses.referred}</option>
                   </select>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {contact.handleOrEmail?.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyContact(contact)}
+                        title={
+                          uiLang === 'az'
+                            ? 'E-poçt/əlaqəni kopyala'
+                            : uiLang === 'ru'
+                            ? 'Копировать email/контакт'
+                            : 'Copy email/contact'
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+                      >
+                        {copiedContactId === contact.id ? (
+                          <Check className="w-3 h-3 text-teal-700 dark:text-teal-400" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>
+                          {copiedContactId === contact.id
+                            ? uiLang === 'az'
+                              ? 'Kopyalandı'
+                              : uiLang === 'ru'
+                              ? 'Скопировано'
+                              : 'Copied'
+                            : uiLang === 'az'
+                            ? 'Kopyala'
+                            : uiLang === 'ru'
+                            ? 'Копировать'
+                            : 'Copy'}
+                        </span>
+                      </button>
+                    )}
+                    {onDraftEmailForContact && (
+                      <button
+                        id={`contact-draft-email-btn-${contact.id}`}
+                        type="button"
+                        onClick={() => onDraftEmailForContact(contact)}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+                      >
+                        <Mail className="w-3 h-3" />
+                        <span>
+                          {uiLang === 'az'
+                            ? 'Məktub yaz'
+                            : uiLang === 'ru'
+                            ? 'Написать'
+                            : 'Draft Email'}
+                        </span>
+                      </button>
+                    )}
                     {contact.status !== 'replied' &&
                       contact.status !== 'referred' && (
                         <>

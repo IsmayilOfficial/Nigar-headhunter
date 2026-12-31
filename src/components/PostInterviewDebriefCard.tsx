@@ -6,6 +6,8 @@ import {
   Check,
   CheckCircle2,
   ClipboardList,
+  Copy,
+  Download,
   Mail,
   Plus,
   RefreshCw,
@@ -115,6 +117,7 @@ export const PostInterviewDebriefCard: React.FC<
   const [linkedJobUrl, setLinkedJobUrl] = useState<string>('');
   const [loggedStamp, setLoggedStamp] = useState<string | null>(null);
   const [thankYouCreated, setThankYouCreated] = useState(false);
+  const [copiedDebrief, setCopiedDebrief] = useState(false);
 
   // Auto-match a saved job by company/role when user hasn't picked one manually
   useEffect(() => {
@@ -379,6 +382,78 @@ export const PostInterviewDebriefCard: React.FC<
     company.trim() || role.trim() || notes.trim() || activeEntry
   );
 
+  const buildDebriefMarkdown = (): string => {
+    const heading = [company.trim(), role.trim()].filter(Boolean).join(' — ') || copy.title;
+    const lines: string[] = [
+      `# ${copy.title}: ${heading}`,
+      interviewDate ? `**${copy.dateLabel}:** ${interviewDate}` : '',
+      interviewStage.trim() ? `**${copy.stageLabel}:** ${interviewStage.trim()}` : '',
+      `**${copy.ratingLabel}:** ${performanceRating}/5 (${copy.ratingScale[performanceRating]})`,
+    ];
+    if (notes.trim()) {
+      lines.push('', `## Notes`, notes.trim());
+    }
+    const summary = activeEntry?.lessonsSummary;
+    if (summary) {
+      lines.push('', `## Lessons Summary`, `**${summary.headline}**`);
+      if (summary.strengthsObserved.length > 0) {
+        lines.push(
+          '',
+          `### Strengths Observed`,
+          ...summary.strengthsObserved.map((s) => `- ${s}`)
+        );
+      }
+      if (summary.improvementAreas.length > 0) {
+        lines.push(
+          '',
+          `### Improvement Areas`,
+          ...summary.improvementAreas.map((a) => `- ${a}`)
+        );
+      }
+      if (summary.keyLessons.length > 0) {
+        lines.push(
+          '',
+          `### Key Lessons`,
+          ...summary.keyLessons.map(
+            (item) => `- **${item.lesson}** — ${item.actionStep}`
+          )
+        );
+      }
+      if (summary.nextInterviewFocus) {
+        lines.push('', `### Next Interview Focus`, summary.nextInterviewFocus);
+      }
+    }
+    return lines.filter((line) => line !== undefined).join('\n').replace(/\n{3,}/g, '\n\n');
+  };
+
+  const handleCopyDebrief = async () => {
+    try {
+      await navigator.clipboard.writeText(buildDebriefMarkdown());
+      setCopiedDebrief(true);
+      window.setTimeout(() => setCopiedDebrief(false), 2000);
+    } catch {
+      // Ignore clipboard failures in restricted contexts
+    }
+  };
+
+  const handleDownloadDebriefMd = () => {
+    const safeSlug = (company.trim() || role.trim() || 'debrief')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    const blob = new Blob([buildDebriefMarkdown()], {
+      type: 'text/markdown;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `debrief_${safeSlug || 'entry'}_${interviewDate || getTodayDateInput()}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <section
       id="post-interview-debrief-section"
@@ -412,14 +487,56 @@ export const PostInterviewDebriefCard: React.FC<
         </div>
 
         {(activeEntry || notes.trim() || company.trim()) && (
-          <button
-            type="button"
-            onClick={handleStartNew}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 self-start"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{copy.newEntryBtn}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
+            <button
+              id="debrief-copy-summary-btn"
+              type="button"
+              onClick={() => void handleCopyDebrief()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            >
+              {copiedDebrief ? (
+                <Check className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {copiedDebrief
+                  ? uiLang === 'az'
+                    ? 'Kopyalandı'
+                    : uiLang === 'ru'
+                    ? 'Скопировано'
+                    : 'Copied'
+                  : uiLang === 'az'
+                  ? 'Kopyala'
+                  : uiLang === 'ru'
+                  ? 'Копировать'
+                  : 'Copy'}
+              </span>
+            </button>
+            <button
+              id="debrief-download-md-btn"
+              type="button"
+              onClick={handleDownloadDebriefMd}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>
+                {uiLang === 'az'
+                  ? '.md yüklə'
+                  : uiLang === 'ru'
+                  ? 'Скачать .md'
+                  : 'Download .md'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={handleStartNew}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{copy.newEntryBtn}</span>
+            </button>
+          </div>
         )}
       </div>
 

@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
+  Download,
   Edit3,
   Loader2,
   Plus,
   RefreshCw,
+  Search,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -291,7 +294,48 @@ export const LinkedInPostGeneratorCard: React.FC<LinkedInPostGeneratorCardProps>
   const [editedText, setEditedText] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [savedSearchQuery, setSavedSearchQuery] = useState('');
   const savedPosts = linkedinPosts;
+
+  const downloadMarkdownFile = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadActivePostMd = () => {
+    if (!activePost) return;
+    const text = isEditing ? editedText : assembleFullPost(activePost);
+    const md = [
+      `# LinkedIn Post Draft`,
+      `**Tone:** ${t.tones[activePost.tone]} | **Language:** ${activePost.language.toUpperCase()} | **Created:** ${new Date(activePost.createdAt).toLocaleDateString()}`,
+      '',
+      text,
+    ].join('\n');
+    const dateKey = new Date().toISOString().slice(0, 10);
+    downloadMarkdownFile(`linkedin_post_${dateKey}.md`, md);
+  };
+
+  const handleDownloadAllPostsMd = (posts: LinkedInPostDraft[]) => {
+    if (posts.length === 0) return;
+    const sections = posts.map((p, idx) =>
+      [
+        `## ${idx + 1}. ${p.hook.slice(0, 80)}`,
+        `*${p.language.toUpperCase()} · ${t.tones[p.tone]} · ${new Date(p.createdAt).toLocaleDateString()}*`,
+        '',
+        assembleFullPost(p),
+      ].join('\n')
+    );
+    const md = [`# LinkedIn Post Drafts (${posts.length})`, '', ...sections].join('\n\n---\n\n');
+    const dateKey = new Date().toISOString().slice(0, 10);
+    downloadMarkdownFile(`linkedin_posts_${dateKey}.md`, md);
+  };
 
   // One-time migration of legacy localStorage drafts into workspace/cloud state
   useEffect(() => {
@@ -744,6 +788,21 @@ export const LinkedInPostGeneratorCard: React.FC<LinkedInPostGeneratorCardProps>
 
                     <button
                       type="button"
+                      onClick={handleDownloadActivePostMd}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>
+                        {uiLang === 'az'
+                          ? '.md yüklə'
+                          : uiLang === 'ru'
+                          ? 'Скачать .md'
+                          : 'Download .md'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setIsEditing((prev) => !prev)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-800 dark:text-teal-300 hover:underline ml-auto"
                     >
@@ -774,65 +833,146 @@ export const LinkedInPostGeneratorCard: React.FC<LinkedInPostGeneratorCardProps>
             </div>
           )}
 
-          {savedPosts.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-400">
-                <span>
-                  {t.savedHeading}{' '}
-                  {isSignedIn && (
-                    <span className="font-normal text-teal-700 dark:text-teal-400">
-                      · {uiLang === 'ru' ? 'синхронизировано' : uiLang === 'az' ? 'buludla sinxron' : 'synced'}
-                    </span>
-                  )}
-                </span>
-                <span className="font-mono tabular-nums">{savedPosts.length}</span>
-              </div>
-              <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-md bg-white dark:bg-slate-900">
-                {savedPosts.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs ${
-                      activePost?.id === item.id
-                        ? 'bg-teal-50/50 dark:bg-teal-950/20'
-                        : ''
-                    }`}
+          {savedPosts.length > 0 && (() => {
+            const normQ = savedSearchQuery.trim().toLowerCase();
+            const filteredPosts = normQ
+              ? savedPosts.filter((p) => {
+                  const hay = [
+                    p.hook,
+                    p.body,
+                    p.callToAction,
+                    (p.hashtags || []).join(' '),
+                    p.tone,
+                    t.tones[p.tone],
+                    p.language,
+                  ]
+                    .join(' ')
+                    .toLowerCase();
+                  return hay.includes(normQ);
+                })
+              : savedPosts;
+
+            return (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  <span>
+                    {t.savedHeading}{' '}
+                    <span className="font-mono tabular-nums">({savedPosts.length})</span>
+                    {isSignedIn && (
+                      <span className="font-normal text-teal-700 dark:text-teal-400">
+                        {' '}
+                        · {uiLang === 'ru' ? 'синхронизировано' : uiLang === 'az' ? 'buludla sinxron' : 'synced'}
+                      </span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadAllPostsMd(filteredPosts)}
+                    disabled={filteredPosts.length === 0}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 disabled:opacity-50 whitespace-nowrap"
                   >
+                    <Download className="w-3 h-3" />
+                    <span>
+                      {uiLang === 'az'
+                        ? 'Hamısını .md yüklə'
+                        : uiLang === 'ru'
+                        ? 'Скачать все .md'
+                        : 'Export .md'}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={savedSearchQuery}
+                    onChange={(e) => setSavedSearchQuery(e.target.value)}
+                    placeholder={
+                      uiLang === 'az'
+                        ? 'Saxlanmış paylaşımlarda axtar...'
+                        : uiLang === 'ru'
+                        ? 'Поиск по сохранённым постам...'
+                        : 'Search saved posts...'
+                    }
+                    aria-label={
+                      uiLang === 'az'
+                        ? 'Saxlanmış paylaşımlarda axtar'
+                        : uiLang === 'ru'
+                        ? 'Поиск по сохранённым постам'
+                        : 'Search saved posts'
+                    }
+                    className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                  />
+                  {savedSearchQuery && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setActivePost(item);
-                        setEditedText(assembleFullPost(item));
-                        setIsEditing(false);
-                      }}
-                      className="min-w-0 flex-1 text-left"
+                      onClick={() => setSavedSearchQuery('')}
+                      aria-label={uiLang === 'az' ? 'Təmizlə' : uiLang === 'ru' ? 'Очистить' : 'Clear'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                     >
-                      <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {item.hook}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
-                        {item.language.toUpperCase()} · {t.tones[item.tone]} ·{' '}
-                        {new Date(item.createdAt).toLocaleDateString()}
-                      </div>
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        persistSaved(savedPosts.filter((p) => p.id !== item.id));
-                        if (activePost?.id === item.id) {
-                          setActivePost(null);
-                          setEditedText('');
-                        }
-                      }}
-                      aria-label={t.deleteAria}
-                      className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                  )}
+                </div>
+
+                {filteredPosts.length > 0 ? (
+                  <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-md bg-white dark:bg-slate-900">
+                    {filteredPosts.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs ${
+                          activePost?.id === item.id
+                            ? 'bg-teal-50/50 dark:bg-teal-950/20'
+                            : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActivePost(item);
+                            setEditedText(assembleFullPost(item));
+                            setIsEditing(false);
+                          }}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                            {item.hook}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
+                            {item.language.toUpperCase()} · {t.tones[item.tone]} ·{' '}
+                            {new Date(item.createdAt).toLocaleDateString()}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            persistSaved(savedPosts.filter((p) => p.id !== item.id));
+                            if (activePost?.id === item.id) {
+                              setActivePost(null);
+                              setEditedText('');
+                            }
+                          }}
+                          aria-label={t.deleteAria}
+                          className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                ) : (
+                  <p className="py-4 text-xs text-center text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded-md bg-white dark:bg-slate-900">
+                    {uiLang === 'az'
+                      ? 'Axtarışa uyğun paylaşım tapılmadı.'
+                      : uiLang === 'ru'
+                      ? 'Посты по вашему запросу не найдены.'
+                      : 'No saved posts match your search.'}
+                  </p>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </div>
     </section>

@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   ExternalLink,
   Plus,
   RefreshCw,
@@ -625,6 +626,73 @@ export const InterviewVisualCalendarCard: React.FC<
     setSelectedDateKey(item.dateKey);
   };
 
+  const escapeIcsText = (value: string) =>
+    value
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
+
+  const toIcsUtcStamp = (d: Date) =>
+    d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+
+  const toIcsDateOnly = (dateKey: string) => dateKey.replace(/-/g, '');
+
+  const handleExportIcs = () => {
+    if (allItems.length === 0) return;
+    const nowStamp = toIcsUtcStamp(new Date());
+    const lines: string[] = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//NIGAR Career Assistant//Interview Calendar//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+    ];
+
+    for (const item of allItems) {
+      lines.push('BEGIN:VEVENT');
+      lines.push(`UID:${item.id.replace(/[^a-zA-Z0-9_-]/g, '_')}@nigar.app`);
+      lines.push(`DTSTAMP:${nowStamp}`);
+      if (item.isDeadline) {
+        const start = parseDateKeyToLocalDate(item.dateKey);
+        const end = addDaysLocal(start, 1);
+        lines.push(`DTSTART;VALUE=DATE:${toIcsDateOnly(item.dateKey)}`);
+        lines.push(`DTEND;VALUE=DATE:${toIcsDateOnly(toLocalDateKey(end))}`);
+      } else {
+        const start = new Date(item.sortTimestamp);
+        const end = new Date(item.sortTimestamp + 60 * 60 * 1000);
+        lines.push(`DTSTART:${toIcsUtcStamp(start)}`);
+        lines.push(`DTEND:${toIcsUtcStamp(end)}`);
+      }
+      const summary = [item.title, item.company && !item.title.includes(item.company) ? `(${item.company})` : '']
+        .filter(Boolean)
+        .join(' ');
+      lines.push(`SUMMARY:${escapeIcsText(summary || 'Interview Event')}`);
+      const descParts = [
+        item.company ? `Company: ${item.company}` : '',
+        item.role ? `Role: ${item.role}` : '',
+        item.jobUrl ? `Job: ${item.jobUrl}` : '',
+      ].filter(Boolean);
+      if (descParts.length > 0) {
+        lines.push(`DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`);
+      }
+      lines.push('END:VEVENT');
+    }
+
+    lines.push('END:VCALENDAR');
+    const blob = new Blob([lines.join('\r\n')], {
+      type: 'text/calendar;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `nigar_interview_calendar_${todayKey}.ics`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const handleOpenAddForm = () => {
     setFormDate(selectedDateKey || todayKey);
     setFormError('');
@@ -774,6 +842,24 @@ export const InterviewVisualCalendarCard: React.FC<
                 <Plus className="w-3.5 h-3.5" />
               )}
               <span>{showAddForm ? copy.cancelAddBtn : copy.addEventBtn}</span>
+            </button>
+          )}
+
+          {allItems.length > 0 && (
+            <button
+              id="visual-calendar-export-ics-btn"
+              type="button"
+              onClick={handleExportIcs}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>
+                {uiLang === 'az'
+                  ? '.ics ixrac'
+                  : uiLang === 'ru'
+                  ? 'Экспорт .ics'
+                  : 'Export .ics'}
+              </span>
             </button>
           )}
 

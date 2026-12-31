@@ -42,6 +42,7 @@ import type {
   SalaryTrendsResult,
   SavedJobActivityEntry,
   SavedJobApplicationStatus,
+  SavedJobContact,
   ScheduledJobEvent,
   UiLanguage,
 } from '../types.ts';
@@ -112,7 +113,7 @@ interface JobsViewProps {
   ) => void;
   onTailorCvForJob: (job: JobListing) => void;
   onAtsMatchForJob?: (job: JobListing) => void;
-  onDraftEmailForJob: (job: JobListing) => void;
+  onDraftEmailForJob: (job: JobListing, contact?: SavedJobContact) => void;
   onPrepInterviewForJob?: (job: JobListing) => void;
   onNegotiateSalaryForJob?: (job: JobListing) => void;
   jobAlerts: JobAlertSettings;
@@ -275,6 +276,9 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [savedSearchQuery, setSavedSearchQuery] = useState('');
   const [savedOnlyStale, setSavedOnlyStale] = useState(false);
   const [savedHideRejected, setSavedHideRejected] = useState(false);
+  const [savedSortBy, setSavedSortBy] = useState<
+    'newest' | 'stalest' | 'salary' | 'company'
+  >('newest');
   const [compareJobId, setCompareJobId] = useState<string | null>(null);
   const [comparisonsByJob, setComparisonsByJob] = useState<
     Record<string, SalaryComparisonResult>
@@ -504,8 +508,51 @@ export const JobsView: React.FC<JobsViewProps> = ({
     return true;
   };
 
+  const parseMaxSalaryValue = (raw?: string): number => {
+    if (!raw) return -1;
+    const nums = raw
+      .replace(/,/g, '')
+      .match(/\d+(?:\.\d+)?/g)
+      ?.map((n) => Number(n))
+      .filter((n) => Number.isFinite(n));
+    return nums && nums.length > 0 ? Math.max(...nums) : -1;
+  };
+
+  const getJobTimestamp = (job: JobListing): number => {
+    const raw = job.savedAt || job.postedAt;
+    if (!raw) return 0;
+    const ts = new Date(raw).getTime();
+    return Number.isNaN(ts) ? 0 : ts;
+  };
+
+  const sortSavedJobs = (list: JobListing[]): JobListing[] => {
+    const copyList = [...list];
+    if (savedSortBy === 'stalest') {
+      copyList.sort((a, b) => {
+        const sa = getJobStaleInfo(a, uiLang);
+        const sb = getJobStaleInfo(b, uiLang);
+        if (sa.isStale !== sb.isStale) return sa.isStale ? -1 : 1;
+        return sb.daysSinceUpdate - sa.daysSinceUpdate;
+      });
+      return copyList;
+    }
+    if (savedSortBy === 'salary') {
+      copyList.sort((a, b) => parseMaxSalaryValue(b.salary) - parseMaxSalaryValue(a.salary));
+      return copyList;
+    }
+    if (savedSortBy === 'company') {
+      copyList.sort((a, b) => {
+        const cmp = (a.company || '').localeCompare(b.company || '');
+        return cmp !== 0 ? cmp : (a.title || '').localeCompare(b.title || '');
+      });
+      return copyList;
+    }
+    copyList.sort((a, b) => getJobTimestamp(b) - getJobTimestamp(a));
+    return copyList;
+  };
+
   const baseJobs = viewMode === 'saved' ? savedJobs : jobs;
-  const displayedJobs = baseJobs.filter((job) => {
+  const filteredBaseJobs = baseJobs.filter((job) => {
     if (viewMode === 'saved') {
       if (savedStatusFilter !== 'all' && (job.applicationStatus || 'saved') !== savedStatusFilter) {
         return false;
@@ -514,9 +561,11 @@ export const JobsView: React.FC<JobsViewProps> = ({
     }
     return jobPassesSalaryFilter(job);
   });
+  const displayedJobs =
+    viewMode === 'saved' ? sortSavedJobs(filteredBaseJobs) : filteredBaseJobs;
 
-  const filteredKanbanJobs = savedJobs.filter(
-    (job) => jobPassesSavedFilters(job) && jobPassesSalaryFilter(job)
+  const filteredKanbanJobs = sortSavedJobs(
+    savedJobs.filter((job) => jobPassesSavedFilters(job) && jobPassesSalaryFilter(job))
   );
 
   const totalSavedCount = savedJobs.length;
@@ -1106,6 +1155,37 @@ export const JobsView: React.FC<JobsViewProps> = ({
                       : 'Hide rejected'}
                   </span>
                 </button>
+
+                <select
+                  id="saved-jobs-sort-select"
+                  value={savedSortBy}
+                  onChange={(e) =>
+                    setSavedSortBy(
+                      e.target.value as 'newest' | 'stalest' | 'salary' | 'company'
+                    )
+                  }
+                  aria-label={
+                    uiLang === 'az'
+                      ? 'Sıralama'
+                      : uiLang === 'ru'
+                      ? 'Сортировка'
+                      : 'Sort saved jobs'
+                  }
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                >
+                  <option value="newest">
+                    {uiLang === 'az' ? 'Ən yenilər' : uiLang === 'ru' ? 'Сначала новые' : 'Sort: Newest'}
+                  </option>
+                  <option value="stalest">
+                    {uiLang === 'az' ? 'Ən sakit qalanlar' : uiLang === 'ru' ? 'Сначала затихшие' : 'Sort: Stalest first'}
+                  </option>
+                  <option value="salary">
+                    {uiLang === 'az' ? 'Maaş (yüksək → aşağı)' : uiLang === 'ru' ? 'Зарплата (убыв.)' : 'Sort: Salary'}
+                  </option>
+                  <option value="company">
+                    {uiLang === 'az' ? 'Şirkət (A–Z)' : uiLang === 'ru' ? 'Компания (А–Я)' : 'Sort: Company'}
+                  </option>
+                </select>
               </div>
             </div>
           )}
