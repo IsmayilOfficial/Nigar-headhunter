@@ -3,12 +3,15 @@ import {
   AlertCircle,
   Check,
   Copy,
+  Download,
   FileSignature,
+  Mail,
   RefreshCw,
   X,
 } from 'lucide-react';
 import type {
   CandidateProfile,
+  EmailDraft,
   JobListing,
   SalaryComparisonResult,
   SalaryNegotiationScriptResult,
@@ -27,6 +30,7 @@ interface JobNegotiationScriptPanelProps {
   defaultCurrency: 'AZN' | 'USD';
   cachedResult?: SalaryNegotiationScriptResult;
   onResultSaved: (jobId: string, result: SalaryNegotiationScriptResult) => void;
+  onCreateEmailDraft?: (draft: EmailDraft) => void;
   onClose: () => void;
 }
 
@@ -41,6 +45,7 @@ export const JobNegotiationScriptPanel: React.FC<
   defaultCurrency,
   cachedResult,
   onResultSaved,
+  onCreateEmailDraft,
   onClose,
 }) => {
   const copy = UI_COPY[uiLang].jobs.negotiationScript;
@@ -110,6 +115,81 @@ export const JobNegotiationScriptPanel: React.FC<
     activeScriptTab === 'call'
       ? result?.liveCallScript || ''
       : result?.emailScript || '';
+
+  const handleDownloadMd = () => {
+    if (!result) return;
+    const lines: string[] = [
+      `# Negotiation Script: ${job.company} — ${job.title}`,
+      `**Experience Level:** ${result.experienceLevelLabel}`,
+      `**Target Ask:** ${result.targetAskSummary}`,
+      `**Market Anchor:** ${result.marketAnchorUsed}`,
+      '',
+      `## Opening Statement`,
+      result.openingStatement,
+      '',
+      `## Live Call Script`,
+      result.liveCallScript,
+      '',
+      `## Email Script`,
+      result.emailScript,
+    ];
+    if (result.talkingPoints.length > 0) {
+      lines.push(
+        '',
+        `## Value Talking Points`,
+        ...result.talkingPoints.map(
+          (tp) => `- **${tp.anchorPoint}:** ${tp.evidenceFromProfile}`
+        )
+      );
+    }
+    if (result.objectionHandlers.length > 0) {
+      lines.push(
+        '',
+        `## Objection Handlers`,
+        ...result.objectionHandlers.map(
+          (obj) => `- **"${obj.employerPushback}"** → ${obj.recommendedResponse}`
+        )
+      );
+    }
+    if (result.walkAwayTip) {
+      lines.push('', `## Walk-Away Tip`, result.walkAwayTip);
+    }
+    const safeCompany = (job.company || 'offer')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    const blob = new Blob([lines.join('\n')], {
+      type: 'text/markdown;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `negotiation_script_${safeCompany || 'job'}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSendToDrafts = () => {
+    if (!result || !onCreateEmailDraft) return;
+    const draft: EmailDraft = {
+      id: `draft_${Date.now()}`,
+      to: '',
+      subject:
+        uiLang === 'az'
+          ? `${job.title} — Əməkhaqqı müzakirəsi (${profile.fullName || ''})`
+          : uiLang === 'ru'
+          ? `${job.title} — Обсуждение компенсации (${profile.fullName || ''})`
+          : `Compensation Discussion: ${job.title} — ${profile.fullName || ''}`,
+      body: result.emailScript,
+      company: job.company,
+      role: job.title,
+      status: 'pending_confirmation',
+      createdAt: new Date().toISOString(),
+    };
+    onCreateEmailDraft(draft);
+  };
 
   return (
     <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
@@ -245,22 +325,58 @@ export const JobNegotiationScriptPanel: React.FC<
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => void handleCopy(activeText, activeScriptTab)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
-              >
-                {copiedTab === activeScriptTab ? (
-                  <Check className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
+              <div className="flex flex-wrap items-center gap-1.5">
+                {onCreateEmailDraft && (
+                  <button
+                    id="neg-script-create-draft-btn"
+                    type="button"
+                    onClick={handleSendToDrafts}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 rounded-md whitespace-nowrap shrink-0"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>
+                      {uiLang === 'az'
+                        ? 'Qaralama yarat'
+                        : uiLang === 'ru'
+                        ? 'В черновики'
+                        : 'Create Draft'}
+                    </span>
+                  </button>
                 )}
-                <span>
-                  {copiedTab === activeScriptTab
-                    ? copy.copiedBtn
-                    : copy.copyBtn}
-                </span>
-              </button>
+
+                <button
+                  id="neg-script-download-md-btn"
+                  type="button"
+                  onClick={handleDownloadMd}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {uiLang === 'az'
+                      ? '.md yüklə'
+                      : uiLang === 'ru'
+                      ? 'Скачать .md'
+                      : 'Download .md'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopy(activeText, activeScriptTab)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                >
+                  {copiedTab === activeScriptTab ? (
+                    <Check className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {copiedTab === activeScriptTab
+                      ? copy.copiedBtn
+                      : copy.copyBtn}
+                  </span>
+                </button>
+              </div>
             </div>
 
             <div className="p-3.5 bg-slate-50 dark:bg-slate-950/60 rounded-md text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed font-sans">

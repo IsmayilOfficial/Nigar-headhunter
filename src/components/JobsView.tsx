@@ -142,6 +142,7 @@ interface JobsViewProps {
   onClearInitialDrawerJob?: () => void;
   onOpenApplicationKit?: (job: JobListing) => void;
   onClearClosedSavedJobs?: () => void;
+  onCreateDraft?: (draft: EmailDraft) => void;
 }
 
 function extractNumericSalary(raw?: string): string {
@@ -200,6 +201,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   onClearInitialDrawerJob,
   onOpenApplicationKit,
   onClearClosedSavedJobs,
+  onCreateDraft,
 }) => {
   const copy = UI_COPY[uiLang].jobs;
   const [jobsSubTab, setJobsSubTab] = useState<JobsSubTab>('pipeline');
@@ -1801,6 +1803,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
                         onResultSaved={(id, result) =>
                           setScriptsByJob((prev) => ({ ...prev, [id]: result }))
                         }
+                        onCreateEmailDraft={onCreateDraft}
                         onClose={() => setNegotiationJobId(null)}
                       />
                     )}

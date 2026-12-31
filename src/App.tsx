@@ -2331,6 +2331,14 @@ export default function App() {
                   ),
                 }));
               }}
+              onCreateDraft={(draft) => {
+                recordDailyActivity('outreach');
+                setWorkspace((prev) => ({
+                  ...prev,
+                  drafts: [draft, ...prev.drafts],
+                }));
+                setConfirmDraft(draft);
+              }}
               onTailorCvForJob={handleTailorCvForJob}
               onAtsMatchForJob={handleAtsMatchForJob}
               onDraftEmailForJob={handleDraftEmailForJob}

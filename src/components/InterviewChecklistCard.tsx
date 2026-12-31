@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
+  Download,
   ListChecks,
   Plus,
   RotateCcw,
@@ -103,6 +104,30 @@ export const InterviewChecklistCard: React.FC<InterviewChecklistCardProps> = ({
     return item.title;
   };
 
+  const handleDownloadChecklistMd = () => {
+    const lines: string[] = [
+      `# ${copy.title}`,
+      `**Progress:** ${completedCount}/${totalCount} (${progressPercent}%)`,
+      '',
+      ...items.map(
+        (item) =>
+          `- [${item.completed ? 'x' : ' '}] ${getDisplayTitle(item)} *(${copy.categories[item.category]})*`
+      ),
+    ];
+    const dateKey = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([lines.join('\n')], {
+      type: 'text/markdown;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `interview_checklist_${dateKey}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -185,14 +210,36 @@ export const InterviewChecklistCard: React.FC<InterviewChecklistCardProps> = ({
           })}
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          {items.length > 0 && (
+            <button
+              id="interview-checklist-download-md-btn"
+              type="button"
+              onClick={handleDownloadChecklistMd}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3 h-3" />
+              <span>
+                {uiLang === 'az'
+                  ? '.md yüklə'
+                  : uiLang === 'ru'
+                  ? 'Скачать .md'
+                  : 'Download .md'}
+              </span>
+            </button>
+          )}
           {completedCount > 0 && (
             <button
+              id="interview-checklist-reset-completed-btn"
               type="button"
               onClick={handleClearCompleted}
               className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 font-medium whitespace-nowrap shrink-0"
             >
-              {copy.clearCompletedBtn}
+              {uiLang === 'az'
+                ? 'Tamamlananları sıfırla'
+                : uiLang === 'ru'
+                ? 'Сбросить отмеченные'
+                : 'Reset Completed'}
             </button>
           )}
           <button

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import { Check, Copy, Download, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import type {
   CandidateProfile,
   DocLanguage,
@@ -104,6 +104,53 @@ export const LinkedInOptimizerCard: React.FC<LinkedInOptimizerCardProps> = ({
     uiLang === 'ru' ? 'Копировать' : uiLang === 'az' ? 'Kopyala' : 'Copy';
   const copiedLabel =
     uiLang === 'ru' ? 'Скопировано' : uiLang === 'az' ? 'Kopyalandı' : 'Copied';
+
+  const buildOptimizationMarkdown = (): string => {
+    if (!result) return '';
+    const targetRole = roleInput.trim() || profile.targetRole || 'Target Role';
+    const lines: string[] = [
+      `# LinkedIn Optimization Kit: ${targetRole}`,
+      `**Readiness Score:** ${result.score}% | **Language:** ${lang.toUpperCase()}`,
+      '',
+      `## Recommended Headlines`,
+      ...result.headlines.map((hl, i) => `${i + 1}. ${hl}`),
+      '',
+      `## About`,
+      result.about,
+    ];
+    if (result.quickWins && result.quickWins.length > 0) {
+      lines.push('', `## High-Impact Quick Wins`, ...result.quickWins.map((w) => `- ${w}`));
+    }
+    if (result.keywords && result.keywords.length > 0) {
+      lines.push('', `## Search Keywords`, result.keywords.join(', '));
+    }
+    if (result.checklist && result.checklist.length > 0) {
+      lines.push(
+        '',
+        `## Readiness Checklist`,
+        ...result.checklist.map((item) => `- [${item.done ? 'x' : ' '}] ${item.label}`)
+      );
+    }
+    return lines.join('\n');
+  };
+
+  const handleDownloadMd = () => {
+    const md = buildOptimizationMarkdown();
+    if (!md) return;
+    const safeRole = (roleInput.trim() || profile.targetRole || 'linkedin')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `linkedin_profile_${safeRole || 'kit'}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <section
@@ -222,17 +269,60 @@ export const LinkedInOptimizerCard: React.FC<LinkedInOptimizerCardProps> = ({
       {result && (
         <div className="space-y-4 pt-3 border-t border-slate-100 dark:border-slate-800">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
-              {uiLang === 'ru'
-                ? 'Варианты заголовков LinkedIn'
-                : uiLang === 'az'
-                  ? 'LinkedIn başlıq variantları'
-                  : 'Recommended Headlines'}
-            </span>
-            <span className="font-mono tabular-nums font-semibold text-teal-800 dark:text-teal-300">
-              {result.score}%{' '}
-              {uiLang === 'ru' ? 'готовность профиля' : uiLang === 'az' ? 'hazırlıq' : 'profile readiness'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                {uiLang === 'ru'
+                  ? 'Варианты заголовков LinkedIn'
+                  : uiLang === 'az'
+                    ? 'LinkedIn başlıq variantları'
+                    : 'Recommended Headlines'}
+              </span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                ·
+              </span>
+              <span className="font-mono tabular-nums font-semibold text-teal-800 dark:text-teal-300">
+                {result.score}%{' '}
+                {uiLang === 'ru' ? 'готовность профиля' : uiLang === 'az' ? 'hazırlıq' : 'profile readiness'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                id="linkedin-optimizer-copy-all-btn"
+                type="button"
+                onClick={() => void handleCopy('all', buildOptimizationMarkdown())}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                {copiedId === 'all' ? (
+                  <Check className="w-3 h-3 text-teal-700 dark:text-teal-400" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                <span>
+                  {copiedId === 'all'
+                    ? copiedLabel
+                    : uiLang === 'ru'
+                    ? 'Копировать всё'
+                    : uiLang === 'az'
+                    ? 'Hamısını kopyala'
+                    : 'Copy All'}
+                </span>
+              </button>
+              <button
+                id="linkedin-optimizer-download-md-btn"
+                type="button"
+                onClick={handleDownloadMd}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+              >
+                <Download className="w-3 h-3" />
+                <span>
+                  {uiLang === 'ru'
+                    ? 'Скачать .md'
+                    : uiLang === 'az'
+                    ? '.md yüklə'
+                    : 'Download .md'}
+                </span>
+              </button>
+            </div>
           </div>
 
           <div className="space-y-2">

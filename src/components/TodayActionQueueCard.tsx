@@ -257,6 +257,9 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
   );
   const [panelOpen, setPanelOpen] = useState(!defaultCollapsed);
   const [expanded, setExpanded] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<
+    'all' | 'follow_up' | 'stale_job' | 'draft' | 'interview'
+  >('all');
 
   const formatEventWhen = (iso: string): string => {
     const dt = new Date(iso);
@@ -468,11 +471,36 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
 
   if (items.length === 0) return null;
 
+  const matchesTab = (item: ActionQueueItem, tab: typeof categoryFilter) => {
+    if (tab === 'all') return true;
+    if (tab === 'follow_up') {
+      return item.category === 'follow_up' || item.category === 'contact_bump';
+    }
+    return item.category === tab;
+  };
+
+  const tabCounts = {
+    all: items.length,
+    follow_up: items.filter((i) => matchesTab(i, 'follow_up')).length,
+    stale_job: items.filter((i) => matchesTab(i, 'stale_job')).length,
+    draft: items.filter((i) => matchesTab(i, 'draft')).length,
+    interview: items.filter((i) => matchesTab(i, 'interview')).length,
+  };
+
+  const filteredItems = items.filter((item) => matchesTab(item, categoryFilter));
   const doneCount = items.filter((item) => Boolean(doneMap[item.id])).length;
-  const activeItems = items.filter((item) => !doneMap[item.id]);
-  const completedItems = items.filter((item) => Boolean(doneMap[item.id]));
+  const activeItems = filteredItems.filter((item) => !doneMap[item.id]);
+  const completedItems = filteredItems.filter((item) => Boolean(doneMap[item.id]));
   const ordered = [...activeItems, ...completedItems];
   const visibleItems = expanded ? ordered : ordered.slice(0, 4);
+
+  const tabLabels: Record<typeof categoryFilter, string> = {
+    all: uiLang === 'az' ? 'Hamısı' : uiLang === 'ru' ? 'Все' : 'All',
+    follow_up: uiLang === 'az' ? 'Follow-up' : uiLang === 'ru' ? 'Follow-up' : 'Follow-ups',
+    stale_job: uiLang === 'az' ? 'Sakit' : uiLang === 'ru' ? 'Затихшие' : 'Stale',
+    draft: uiLang === 'az' ? 'Qaralama' : uiLang === 'ru' ? 'Черновики' : 'Drafts',
+    interview: uiLang === 'az' ? 'Müsahibə' : uiLang === 'ru' ? 'Интервью' : 'Interviews',
+  };
 
   const renderIcon = (category: QueueCategory, urgent: boolean) => {
     if (category === 'follow_up' || category === 'stale_job') {
@@ -603,7 +631,48 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
         </div>
       </div>
 
-      {activeItems.length === 0 ? (
+      <div
+        role="tablist"
+        aria-label="Action queue category filter"
+        className="flex flex-wrap items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md w-fit"
+      >
+        {(
+          ['all', 'follow_up', 'stale_job', 'draft', 'interview'] as const
+        ).map((tab) => {
+          const active = categoryFilter === tab;
+          const count = tabCounts[tab];
+          if (tab !== 'all' && count === 0 && !active) return null;
+          return (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setCategoryFilter(tab)}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
+                active
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <span>{tabLabels[tab]}</span>
+              <span className="font-mono tabular-nums text-[10px] text-slate-400 dark:text-slate-500">
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {filteredItems.length === 0 ? (
+        <div className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+          {uiLang === 'az'
+            ? 'Bu kateqoriyada tapşırıq yoxdur.'
+            : uiLang === 'ru'
+            ? 'В этой категории нет задач.'
+            : 'No items in this category.'}
+        </div>
+      ) : activeItems.length === 0 ? (
         <div className="flex items-center gap-2 px-3 py-2 rounded-md border border-teal-200/80 dark:border-teal-900/70 bg-teal-50/50 dark:bg-teal-950/25 text-xs text-teal-900 dark:text-teal-200">
           <CheckCircle2 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
           <span>{c.allCaughtUp}</span>
