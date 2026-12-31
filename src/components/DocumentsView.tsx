@@ -13,6 +13,8 @@ import {
   Target,
   PenSquare,
   Columns2,
+  Search,
+  X,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -287,6 +289,10 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const [downloadingDocx, setDownloadingDocx] = useState(false);
   const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
   const [splitLiveEditor, setSplitLiveEditor] = useState(true);
+  const [docTypeFilter, setDocTypeFilter] = useState<'all' | 'cv' | 'cover_letter'>('all');
+  const [docSearchQuery, setDocSearchQuery] = useState('');
+  const [renamingDocId, setRenamingDocId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const [pdfError, setPdfError] = useState('');
   const [pdfSuccessNotice, setPdfSuccessNotice] = useState('');
   const [previewMode, setPreviewMode] = useState<'formatted' | 'raw' | 'diff'>(
@@ -1429,53 +1435,152 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             </button>
           </form>
 
-          {documents.length > 0 && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-200 dark:divide-slate-800">
-              {documents.map((doc) => {
-                const isSelected = activeDoc?.id === doc.id;
-                const docVersions = getNormalizedVersions(doc);
-                const isExportingThis = downloadingPdf && downloadingDocId === doc.id;
-                return (
-                  <div
-                    key={doc.id}
-                    className={`flex items-center justify-between gap-2 px-4 py-3 transition-colors ${
-                      isSelected ? 'bg-slate-50 dark:bg-slate-800/70' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectDoc(doc.id)}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <div
-                        className={`text-sm font-semibold truncate ${
-                          isSelected ? 'text-teal-800 dark:text-teal-300' : 'text-slate-900 dark:text-slate-100'
-                        }`}
-                      >
-                        {doc.title}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
-                        {copy.docTypeShort[doc.type]} · {doc.language.toUpperCase()} · {docVersions.length}{' '}
-                        {copy.versions.versionsCountLabel} ·{' '}
-                        {new Date(doc.createdAt).toLocaleDateString()}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={downloadingPdf}
-                      onClick={() => void handleDownloadAtsPdf(doc)}
-                      aria-label={`${copy.quickExportPdfAria}: ${doc.title}`}
-                      title={copy.downloadPdfBtn}
-                      className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-teal-700 dark:text-teal-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded hover:bg-teal-50 dark:hover:bg-teal-950/40 disabled:opacity-50 shrink-0"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>{isExportingThis ? '...' : 'PDF'}</span>
-                    </button>
+          {documents.length > 0 && (() => {
+            const cvCount = documents.filter((d) => d.type === 'cv').length;
+            const clCount = documents.filter((d) => d.type === 'cover_letter').length;
+            const normalizedQuery = docSearchQuery.trim().toLowerCase();
+            const filteredDocuments = documents.filter((doc) => {
+              if (docTypeFilter !== 'all' && doc.type !== docTypeFilter) return false;
+              if (!normalizedQuery) return true;
+              const haystack = `${doc.title} ${doc.language} ${copy.docTypeShort[doc.type]}`.toLowerCase();
+              return haystack.includes(normalizedQuery);
+            });
+            const filterLabels = {
+              all: uiLang === 'az' ? 'Hamısı' : uiLang === 'ru' ? 'Все' : 'All',
+              cv: 'CV',
+              cover_letter:
+                uiLang === 'az'
+                  ? 'Məktub'
+                  : uiLang === 'ru'
+                  ? 'Письмо'
+                  : 'Cover Letter',
+            };
+            const searchPlaceholder =
+              uiLang === 'az'
+                ? 'Sənəd axtar...'
+                : uiLang === 'ru'
+                ? 'Поиск документа...'
+                : 'Search documents...';
+            const emptyMatchText =
+              uiLang === 'az'
+                ? 'Filtrə uyğun sənəd tapılmadı.'
+                : uiLang === 'ru'
+                ? 'Документы по фильтру не найдены.'
+                : 'No documents match your filter.';
+
+            return (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+                <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
+                  <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-md">
+                    {(
+                      [
+                        { id: 'all', count: documents.length },
+                        { id: 'cv', count: cvCount },
+                        { id: 'cover_letter', count: clCount },
+                      ] as const
+                    ).map((tab) => {
+                      const active = docTypeFilter === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setDocTypeFilter(tab.id)}
+                          className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                          }`}
+                        >
+                          <span>{filterLabels[tab.id]}</span>
+                          <span className="font-mono tabular-nums text-[10px] text-slate-400 dark:text-slate-500">
+                            {tab.count}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
-          )}
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={docSearchQuery}
+                      onChange={(e) => setDocSearchQuery(e.target.value)}
+                      placeholder={searchPlaceholder}
+                      aria-label={searchPlaceholder}
+                      className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                    />
+                    {docSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setDocSearchQuery('')}
+                        aria-label={uiLang === 'az' ? 'Təmizlə' : uiLang === 'ru' ? 'Очистить' : 'Clear'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {filteredDocuments.length > 0 ? (
+                  <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {filteredDocuments.map((doc) => {
+                      const isSelected = activeDoc?.id === doc.id;
+                      const docVersions = getNormalizedVersions(doc);
+                      const isExportingThis = downloadingPdf && downloadingDocId === doc.id;
+                      return (
+                        <div
+                          key={doc.id}
+                          className={`flex items-center justify-between gap-2 px-4 py-3 transition-colors ${
+                            isSelected ? 'bg-slate-50 dark:bg-slate-800/70' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (renamingDocId && renamingDocId !== doc.id) {
+                                setRenamingDocId(null);
+                              }
+                              onSelectDoc(doc.id);
+                            }}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <div
+                              className={`text-sm font-semibold truncate ${
+                                isSelected ? 'text-teal-800 dark:text-teal-300' : 'text-slate-900 dark:text-slate-100'
+                              }`}
+                            >
+                              {doc.title}
+                            </div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
+                              {copy.docTypeShort[doc.type]} · {doc.language.toUpperCase()} · {docVersions.length}{' '}
+                              {copy.versions.versionsCountLabel} ·{' '}
+                              {new Date(doc.createdAt).toLocaleDateString()}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={downloadingPdf}
+                            onClick={() => void handleDownloadAtsPdf(doc)}
+                            aria-label={`${copy.quickExportPdfAria}: ${doc.title}`}
+                            title={copy.downloadPdfBtn}
+                            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-teal-700 dark:text-teal-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded hover:bg-teal-50 dark:hover:bg-teal-950/40 disabled:opacity-50 shrink-0"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>{isExportingThis ? '...' : 'PDF'}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="px-4 py-5 text-xs text-center text-slate-500 dark:text-slate-400">
+                    {emptyMatchText}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Right Column: Clean ATS-Formatted Preview, Versioning & PDF Download */}
@@ -1486,11 +1591,87 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
               className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden print-document"
             >
               <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 no-print">
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                    {activeDoc.title}
-                  </h3>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <div className="min-w-0 flex-1">
+                  {renamingDocId === activeDoc.id ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const trimmed = renameDraft.trim();
+                        if (trimmed && trimmed !== activeDoc.title) {
+                          onUpdateDocument({ ...activeDoc, title: trimmed });
+                        }
+                        setRenamingDocId(null);
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <input
+                        type="text"
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            setRenamingDocId(null);
+                          }
+                        }}
+                        autoFocus
+                        aria-label={
+                          uiLang === 'az'
+                            ? 'Sənədin adını dəyiş'
+                            : uiLang === 'ru'
+                            ? 'Переименовать документ'
+                            : 'Rename document'
+                        }
+                        className="min-w-0 flex-1 max-w-xs px-2 py-1 text-sm font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-teal-600 dark:border-teal-500 rounded focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!renameDraft.trim()}
+                        aria-label={uiLang === 'az' ? 'Yadda saxla' : uiLang === 'ru' ? 'Сохранить' : 'Save'}
+                        className="p-1 text-teal-700 dark:text-teal-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded hover:bg-teal-50 dark:hover:bg-teal-950/40 disabled:opacity-50"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRenamingDocId(null)}
+                        aria-label={uiLang === 'az' ? 'Ləğv et' : uiLang === 'ru' ? 'Отмена' : 'Cancel'}
+                        className="p-1 text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {activeDoc.title}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenameDraft(activeDoc.title);
+                          setRenamingDocId(activeDoc.id);
+                        }}
+                        title={
+                          uiLang === 'az'
+                            ? 'Adını dəyiş'
+                            : uiLang === 'ru'
+                            ? 'Переименовать'
+                            : 'Rename'
+                        }
+                        aria-label={
+                          uiLang === 'az'
+                            ? 'Sənədin adını dəyiş'
+                            : uiLang === 'ru'
+                            ? 'Переименовать документ'
+                            : 'Rename document'
+                        }
+                        className="p-1 text-slate-400 hover:text-teal-700 dark:hover:text-teal-300 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 shrink-0 transition-colors"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
                     {activeDoc.type === 'cv' ? 'ATS CV' : 'Cover Letter'} ·{' '}
                     {activeDoc.language.toUpperCase()} · v
                     {displayedVersionObj?.versionNumber || 1}

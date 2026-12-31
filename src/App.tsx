@@ -2456,6 +2456,12 @@ export default function App() {
               onSnoozeFollowUp={handleSnoozeFollowUp}
               onMarkFollowUpReplied={handleMarkFollowUpReplied}
               onAddFollowUp={handleAddFollowUp}
+              onDeleteFollowUp={(followUpId) => {
+                setWorkspace((prev) => ({
+                  ...prev,
+                  followUps: prev.followUps.filter((fu) => fu.id !== followUpId),
+                }));
+              }}
               savedJobs={workspace.savedJobs}
               isSignedIn={Boolean(firebaseUser)}
               onUpdateSavedJobStatus={handleUpdateSavedJobStatus}

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, FileSpreadsheet, Printer } from 'lucide-react';
+import { Check, Copy, Download, FileSpreadsheet, Printer } from 'lucide-react';
 import type {
   SavedJobApplicationStatus,
   UiLanguage,
@@ -189,7 +189,7 @@ export const WeeklyStatusReportCard: React.FC<WeeklyStatusReportCardProps> = ({
 
   const todayDisplay = formatShortDate(new Date().toISOString(), uiLang);
 
-  const handleCopyMarkdown = async () => {
+  const buildReportMarkdown = () => {
     const lines = [
       `# ${copy.title} (${copy.periods[period]})`,
       `${copy.generatedLabel}: ${todayDisplay}`,
@@ -226,13 +226,32 @@ export const WeeklyStatusReportCard: React.FC<WeeklyStatusReportCardProps> = ({
       lines.push('', `## ${copy.focusNoteLabel}`, focusNote.trim());
     }
 
+    return lines.filter(Boolean).join('\n');
+  };
+
+  const handleCopyMarkdown = async () => {
     try {
-      await navigator.clipboard.writeText(lines.filter(Boolean).join('\n'));
+      await navigator.clipboard.writeText(buildReportMarkdown());
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       // Fallback ignored in restricted clipboard contexts
     }
+  };
+
+  const handleDownloadMarkdown = () => {
+    const dateKey = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([buildReportMarkdown()], {
+      type: 'text/markdown;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `weekly_status_report_${dateKey}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -310,6 +329,22 @@ export const WeeklyStatusReportCard: React.FC<WeeklyStatusReportCardProps> = ({
               <Copy className="w-3.5 h-3.5" />
             )}
             <span>{copied ? copy.copiedBtn : copy.copyBtn}</span>
+          </button>
+
+          <button
+            id="weekly-report-download-md-btn"
+            type="button"
+            onClick={handleDownloadMarkdown}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 transition-colors whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>
+              {uiLang === 'az'
+                ? '.md yüklə'
+                : uiLang === 'ru'
+                ? 'Скачать .md'
+                : 'Download .md'}
+            </span>
           </button>
 
           <button

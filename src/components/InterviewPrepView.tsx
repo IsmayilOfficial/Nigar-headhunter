@@ -10,6 +10,11 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Scale,
+  Check,
+  Copy,
+  Download,
+  Search,
+  X,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -119,6 +124,8 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<
     'all' | InterviewQuestionCategory
   >('all');
+  const [prepSearchQuery, setPrepSearchQuery] = useState('');
+  const [copiedPrep, setCopiedPrep] = useState(false);
 
   const [activeSubView, setActiveSubView] = useState<
     'prep' | 'simulator' | 'negotiation' | 'debrief' | 'calendar'
@@ -306,9 +313,124 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
     }
   };
 
-  const filteredQuestions = (interviewPrep?.questions || []).filter((q) =>
-    categoryFilter === 'all' ? true : q.category === categoryFilter
-  );
+  const normalizedPrepQuery = prepSearchQuery.trim().toLowerCase();
+  const filteredQuestions = (interviewPrep?.questions || []).filter((q) => {
+    if (categoryFilter !== 'all' && q.category !== categoryFilter) return false;
+    if (!normalizedPrepQuery) return true;
+    const haystack = [
+      q.question,
+      q.interviewerIntent,
+      q.starFramework.situationHint,
+      q.starFramework.taskHint,
+      q.starFramework.actionHint,
+      q.starFramework.resultHint,
+      q.avoidSaying,
+      q.userDraftAnswer || '',
+    ]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(normalizedPrepQuery);
+  });
+
+  const buildPrepKitMarkdown = (): string => {
+    if (!interviewPrep) return '';
+    const lines: string[] = [
+      `# ${copy.pageTitle}: ${interviewPrep.role}`,
+      `${interviewPrep.industry ? `**Industry:** ${interviewPrep.industry}` : ''}`,
+      interviewPrep.bakuMarketContext ? `\n## Market Context\n${interviewPrep.bakuMarketContext}` : '',
+    ];
+    if (interviewPrep.interviewStages.length > 0) {
+      lines.push(
+        `\n## Interview Stages`,
+        ...interviewPrep.interviewStages.map((s, i) => `${i + 1}. ${s}`)
+      );
+    }
+    if (interviewPrep.keyCompetencies.length > 0) {
+      lines.push(
+        `\n## Key Competencies`,
+        ...interviewPrep.keyCompetencies.map((c) => `- ${c}`)
+      );
+    }
+    if (interviewPrep.localPitfalls.length > 0) {
+      lines.push(
+        `\n## Pitfalls to Avoid`,
+        ...interviewPrep.localPitfalls.map((p) => `- ${p}`)
+      );
+    }
+    if (interviewPrep.starTips.length > 0) {
+      lines.push(
+        `\n## STAR Framework Tips`,
+        ...interviewPrep.starTips.map(
+          (t) => `- **${t.letter} — ${t.title}:** ${t.bakuTip}${t.exampleMetric ? ` *(e.g. ${t.exampleMetric})*` : ''}`
+        )
+      );
+    }
+    lines.push(`\n## ${copy.questionsTitle}`);
+    for (const [idx, q] of interviewPrep.questions.entries()) {
+      lines.push(
+        `\n### ${idx + 1}. ${q.question}`,
+        `*${copy.categories[q.category]}*`,
+        `**${copy.intentLabel}:** ${q.interviewerIntent}`,
+        `- **${copy.starLabels.S}:** ${q.starFramework.situationHint}`,
+        `- **${copy.starLabels.T}:** ${q.starFramework.taskHint}`,
+        `- **${copy.starLabels.A}:** ${q.starFramework.actionHint}`,
+        `- **${copy.starLabels.R}:** ${q.starFramework.resultHint}`,
+        `- **${copy.avoidLabel}:** ${q.avoidSaying}`
+      );
+      if (q.userDraftAnswer?.trim()) {
+        lines.push(`\n**My Draft Answer:**\n${q.userDraftAnswer.trim()}`);
+      }
+      if (q.aiFeedback) {
+        lines.push(`\n**Feedback:** ${q.aiFeedback.feedback}`);
+        if (q.aiFeedback.strengths.length > 0) {
+          lines.push(
+            `**${copy.strengthsLabel}:** ${q.aiFeedback.strengths.join('; ')}`
+          );
+        }
+        if (q.aiFeedback.improvements.length > 0) {
+          lines.push(
+            `**${copy.improvementsLabel}:** ${q.aiFeedback.improvements.join('; ')}`
+          );
+        }
+        if (q.aiFeedback.polishedExample.trim()) {
+          lines.push(
+            `**Polished Example:** ${q.aiFeedback.polishedExample.trim()}`
+          );
+        }
+      }
+    }
+    return lines.filter((line) => line !== '').join('\n');
+  };
+
+  const handleCopyPrepKit = async () => {
+    const md = buildPrepKitMarkdown();
+    if (!md) return;
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopiedPrep(true);
+      window.setTimeout(() => setCopiedPrep(false), 2000);
+    } catch {
+      // Ignore clipboard errors in restricted contexts
+    }
+  };
+
+  const handleDownloadPrepKit = () => {
+    const md = buildPrepKitMarkdown();
+    if (!md || !interviewPrep) return;
+    const safeRole = (interviewPrep.role || 'interview')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `interview_prep_${safeRole || 'kit'}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const countByCategory = (cat: 'all' | InterviewQuestionCategory) => {
     const all = interviewPrep?.questions || [];
@@ -841,43 +963,131 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
 
           {/* 3. Typical Questions & Interactive STAR Practice */}
           <section className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                {copy.questionsTitle}
-              </h2>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {copy.questionsTitle}
+                </h2>
 
-              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md self-start">
-                {(
-                  [
-                    'all',
-                    'behavioral_star',
-                    'technical_case',
-                    'hr_cultural',
-                  ] as const
-                ).map((cat) => {
-                  const active = categoryFilter === cat;
-                  return (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPrepKit()}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                  >
+                    {copiedPrep ? (
+                      <Check className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {copiedPrep
+                        ? uiLang === 'az'
+                          ? 'Kopyalandı'
+                          : uiLang === 'ru'
+                          ? 'Скопировано'
+                          : 'Copied'
+                        : uiLang === 'az'
+                        ? 'Hamısını kopyala'
+                        : uiLang === 'ru'
+                        ? 'Копировать всё'
+                        : 'Copy All'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadPrepKit}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>
+                      {uiLang === 'az'
+                        ? '.md yüklə'
+                        : uiLang === 'ru'
+                        ? 'Скачать .md'
+                        : 'Download .md'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md self-start">
+                  {(
+                    [
+                      'all',
+                      'behavioral_star',
+                      'technical_case',
+                      'hr_cultural',
+                    ] as const
+                  ).map((cat) => {
+                    const active = categoryFilter === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setCategoryFilter(cat)}
+                        className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        }`}
+                      >
+                        {copy.categories[cat]}{' '}
+                        <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500 ml-1">
+                          {countByCategory(cat)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="relative sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={prepSearchQuery}
+                    onChange={(e) => setPrepSearchQuery(e.target.value)}
+                    placeholder={
+                      uiLang === 'az'
+                        ? 'Suallarda axtar...'
+                        : uiLang === 'ru'
+                        ? 'Поиск по вопросам...'
+                        : 'Search questions...'
+                    }
+                    aria-label={
+                      uiLang === 'az'
+                        ? 'Suallarda axtar'
+                        : uiLang === 'ru'
+                        ? 'Поиск по вопросам'
+                        : 'Search questions'
+                    }
+                    className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                  />
+                  {prepSearchQuery && (
                     <button
-                      key={cat}
                       type="button"
-                      onClick={() => setCategoryFilter(cat)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                        active
-                          ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                      }`}
+                      onClick={() => setPrepSearchQuery('')}
+                      aria-label={uiLang === 'az' ? 'Təmizlə' : uiLang === 'ru' ? 'Очистить' : 'Clear'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                     >
-                      {copy.categories[cat]}{' '}
-                      <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500 ml-1">
-                        {countByCategory(cat)}
-                      </span>
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  );
-                })}
+                  )}
+                </div>
               </div>
             </div>
 
             <div className="space-y-4">
+              {filteredQuestions.length === 0 && (
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {uiLang === 'az'
+                    ? 'Axtarışa uyğun sual tapılmadı.'
+                    : uiLang === 'ru'
+                    ? 'Вопросы по вашему запросу не найдены.'
+                    : 'No interview questions match your search.'}
+                </div>
+              )}
               {filteredQuestions.map((item, idx) => {
                 const isOpen = Boolean(expandedIds[item.id]);
                 const isCritiquing = critiquingId === item.id;

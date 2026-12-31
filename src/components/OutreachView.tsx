@@ -62,6 +62,7 @@ interface OutreachViewProps {
   onSnoozeFollowUp: (record: FollowUpRecord) => void;
   onMarkFollowUpReplied: (record: FollowUpRecord) => void;
   onAddFollowUp: (record: FollowUpRecord) => void;
+  onDeleteFollowUp?: (followUpId: string) => void;
   savedJobs?: JobListing[];
   isSignedIn?: boolean;
   onUpdateSavedJobStatus?: (
@@ -136,6 +137,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   onSnoozeFollowUp,
   onMarkFollowUpReplied,
   onAddFollowUp,
+  onDeleteFollowUp,
   savedJobs = [],
   isSignedIn = false,
   onUpdateSavedJobStatus,
@@ -157,6 +159,9 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   const [newBody, setNewBody] = useState('');
   const [newCompany, setNewCompany] = useState('');
   const [draftFilter, setDraftFilter] = useState<'all' | 'pending' | 'sent'>('all');
+  const [followUpFilter, setFollowUpFilter] = useState<
+    'all' | 'ready' | 'waiting' | 'replied'
+  >('all');
 
   const [showAddFollowUp, setShowAddFollowUp] = useState(false);
   const [fuCompany, setFuCompany] = useState('');
@@ -1210,124 +1215,231 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
           </form>
         )}
 
-        {followUps.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                  <th className="py-2 pr-4 font-semibold">
-                    {uiLang === 'az' ? 'Şirkət' : uiLang === 'ru' ? 'Компания' : 'Company'}
-                  </th>
-                  <th className="py-2 pr-4 font-semibold">
-                    {uiLang === 'az' ? 'Vəzifə' : uiLang === 'ru' ? 'Должность' : 'Role'}
-                  </th>
-                  <th className="py-2 pr-4 font-semibold">
-                    {uiLang === 'az' ? 'Müraciət tarixi' : uiLang === 'ru' ? 'Дата отправки' : 'Applied'}
-                  </th>
-                  <th className="py-2 pr-4 font-semibold">
-                    {uiLang === 'az' ? 'Növbəti Follow-up' : uiLang === 'ru' ? 'Следующий Follow-up' : 'Next Follow-up'}
-                  </th>
-                  <th className="py-2 pr-4 font-semibold text-right">
-                    {uiLang === 'az' ? 'Say' : uiLang === 'ru' ? 'Кол-во' : 'Count'}
-                  </th>
-                  <th className="py-2 text-right font-semibold">
-                    {uiLang === 'az' ? 'Əməliyyat' : uiLang === 'ru' ? 'Действие' : 'Action'}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {followUps.map((fu) => {
-                  const dueInfo = dueMap.get(fu.id);
+        {followUps.length > 0 ? (() => {
+          const readyCount = followUps.filter(
+            (fu) =>
+              fu.status !== 'replied' &&
+              fu.status !== 'closed' &&
+              (fu.status === 'ready' || dueMap.has(fu.id))
+          ).length;
+          const repliedCount = followUps.filter((fu) => fu.status === 'replied').length;
+          const waitingCount = followUps.filter(
+            (fu) =>
+              fu.status !== 'replied' &&
+              fu.status !== 'closed' &&
+              fu.status !== 'ready' &&
+              !dueMap.has(fu.id)
+          ).length;
+          const filteredFollowUps = followUps.filter((fu) => {
+            if (followUpFilter === 'all') return true;
+            if (followUpFilter === 'replied') return fu.status === 'replied';
+            if (followUpFilter === 'ready') {
+              return (
+                fu.status !== 'replied' &&
+                fu.status !== 'closed' &&
+                (fu.status === 'ready' || dueMap.has(fu.id))
+              );
+            }
+            return (
+              fu.status !== 'replied' &&
+              fu.status !== 'closed' &&
+              fu.status !== 'ready' &&
+              !dueMap.has(fu.id)
+            );
+          });
+          const tabLabels = {
+            all: uiLang === 'az' ? 'Hamısı' : uiLang === 'ru' ? 'Все' : 'All',
+            ready: uiLang === 'az' ? 'Hazır' : uiLang === 'ru' ? 'Готово' : 'Ready',
+            waiting: uiLang === 'az' ? 'Gözləmədə' : uiLang === 'ru' ? 'Ожидание' : 'Waiting',
+            replied: uiLang === 'az' ? 'Cavablanıb' : uiLang === 'ru' ? 'Отвечено' : 'Replied',
+          };
+          const emptyTabText =
+            uiLang === 'az'
+              ? 'Bu statusda follow-up yoxdur.'
+              : uiLang === 'ru'
+              ? 'Нет follow-up в этом статусе.'
+              : 'No follow-ups in this status.';
+          const deleteLabel =
+            uiLang === 'az'
+              ? 'Follow-up sil'
+              : uiLang === 'ru'
+              ? 'Удалить follow-up'
+              : 'Delete follow-up';
+
+          return (
+            <div className="space-y-3">
+              <div
+                role="tablist"
+                aria-label="Follow-up status filter"
+                className="inline-flex flex-wrap items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md"
+              >
+                {(
+                  [
+                    { id: 'all', count: followUps.length },
+                    { id: 'ready', count: readyCount },
+                    { id: 'waiting', count: waitingCount },
+                    { id: 'replied', count: repliedCount },
+                  ] as const
+                ).map((tab) => {
+                  const active = followUpFilter === tab.id;
                   return (
-                    <tr
-                      key={fu.id}
-                      className={
-                        dueInfo
-                          ? 'bg-amber-50/70 dark:bg-amber-950/25 hover:bg-amber-50 dark:hover:bg-amber-950/40'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                      }
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setFollowUpFilter(tab.id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm font-semibold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
                     >
-                      <td className="py-2.5 pr-4 font-medium text-slate-900 dark:text-slate-100">
-                        {fu.company}
-                      </td>
-                      <td className="py-2.5 pr-4 text-slate-700 dark:text-slate-300">{fu.role}</td>
-                      <td className="py-2.5 pr-4 font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
-                        {new Date(fu.appliedAt).toLocaleDateString()}
-                      </td>
-                      <td className="py-2.5 pr-4 font-mono tabular-nums text-xs">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {dueInfo ? (
-                            <BellRing className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
-                          ) : (
-                            <Clock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
-                          )}
-                          <span
-                            className={
-                              dueInfo
-                                ? 'font-semibold text-amber-900 dark:text-amber-200'
-                                : 'text-slate-700 dark:text-slate-300'
-                            }
-                          >
-                            {new Date(fu.nextFollowUpDate).toLocaleDateString()}
-                          </span>
-                          {dueInfo && (
-                            <span className="font-sans font-medium text-amber-800 dark:text-amber-300">
-                              ·{' '}
-                              {dueInfo.isToday
-                                ? alertCopy.dueTodayLabel
-                                : `${dueInfo.daysOverdue} ${alertCopy.overdueSuffix}`}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-2.5 pr-4 font-mono tabular-nums text-xs text-right text-slate-700 dark:text-slate-300">
-                        {fu.followUpsSent}/2
-                      </td>
-                      <td className="py-2.5 text-right">
-                        {fu.status === 'replied' ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-teal-800 dark:text-teal-300">
-                            <Check className="w-3.5 h-3.5" />
-                            <span>{alertCopy.repliedStatusLabel}</span>
-                          </span>
-                        ) : fu.followUpsSent >= 2 || fu.status === 'closed' ? (
-                          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                            {copy.maxReached}
-                          </span>
-                        ) : (
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {dueInfo && (
-                              <button
-                                type="button"
-                                onClick={() => onSnoozeFollowUp(fu)}
-                                className="px-2 py-1 text-xs font-medium text-amber-900 dark:text-amber-200 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded hover:bg-amber-100/70 dark:hover:bg-amber-900/40 whitespace-nowrap"
-                              >
-                                {alertCopy.snoozeBtn}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onMarkFollowUpReplied(fu)}
-                              className="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
-                            >
-                              {alertCopy.markRepliedBtn}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onPrepareFollowUpDraft(fu)}
-                              className="px-2.5 py-1 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
-                            >
-                              {copy.prepareFollowUp}
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
+                      <span>{tabLabels[tab.id]}</span>
+                      <span className="font-mono tabular-nums text-[10px] text-slate-400 dark:text-slate-500">
+                        {tab.count}
+                      </span>
+                    </button>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
+              </div>
+
+              {filteredFollowUps.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+                        <th className="py-2 pr-4 font-semibold">
+                          {uiLang === 'az' ? 'Şirkət' : uiLang === 'ru' ? 'Компания' : 'Company'}
+                        </th>
+                        <th className="py-2 pr-4 font-semibold">
+                          {uiLang === 'az' ? 'Vəzifə' : uiLang === 'ru' ? 'Должность' : 'Role'}
+                        </th>
+                        <th className="py-2 pr-4 font-semibold">
+                          {uiLang === 'az' ? 'Müraciət tarixi' : uiLang === 'ru' ? 'Дата отправки' : 'Applied'}
+                        </th>
+                        <th className="py-2 pr-4 font-semibold">
+                          {uiLang === 'az' ? 'Növbəti Follow-up' : uiLang === 'ru' ? 'Следующий Follow-up' : 'Next Follow-up'}
+                        </th>
+                        <th className="py-2 pr-4 font-semibold text-right">
+                          {uiLang === 'az' ? 'Say' : uiLang === 'ru' ? 'Кол-во' : 'Count'}
+                        </th>
+                        <th className="py-2 text-right font-semibold">
+                          {uiLang === 'az' ? 'Əməliyyat' : uiLang === 'ru' ? 'Действие' : 'Action'}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {filteredFollowUps.map((fu) => {
+                        const dueInfo = dueMap.get(fu.id);
+                        return (
+                          <tr
+                            key={fu.id}
+                            className={
+                              dueInfo
+                                ? 'bg-amber-50/70 dark:bg-amber-950/25 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                            }
+                          >
+                            <td className="py-2.5 pr-4 font-medium text-slate-900 dark:text-slate-100">
+                              {fu.company}
+                            </td>
+                            <td className="py-2.5 pr-4 text-slate-700 dark:text-slate-300">{fu.role}</td>
+                            <td className="py-2.5 pr-4 font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
+                              {new Date(fu.appliedAt).toLocaleDateString()}
+                            </td>
+                            <td className="py-2.5 pr-4 font-mono tabular-nums text-xs">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {dueInfo ? (
+                                  <BellRing className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+                                ) : (
+                                  <Clock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                                )}
+                                <span
+                                  className={
+                                    dueInfo
+                                      ? 'font-semibold text-amber-900 dark:text-amber-200'
+                                      : 'text-slate-700 dark:text-slate-300'
+                                  }
+                                >
+                                  {new Date(fu.nextFollowUpDate).toLocaleDateString()}
+                                </span>
+                                {dueInfo && (
+                                  <span className="font-sans font-medium text-amber-800 dark:text-amber-300">
+                                    ·{' '}
+                                    {dueInfo.isToday
+                                      ? alertCopy.dueTodayLabel
+                                      : `${dueInfo.daysOverdue} ${alertCopy.overdueSuffix}`}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-2.5 pr-4 font-mono tabular-nums text-xs text-right text-slate-700 dark:text-slate-300">
+                              {fu.followUpsSent}/2
+                            </td>
+                            <td className="py-2.5 text-right">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                {fu.status === 'replied' ? (
+                                  <span className="inline-flex items-center gap-1 text-xs font-medium text-teal-800 dark:text-teal-300">
+                                    <Check className="w-3.5 h-3.5" />
+                                    <span>{alertCopy.repliedStatusLabel}</span>
+                                  </span>
+                                ) : fu.followUpsSent >= 2 || fu.status === 'closed' ? (
+                                  <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                                    {copy.maxReached}
+                                  </span>
+                                ) : (
+                                  <>
+                                    {dueInfo && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onSnoozeFollowUp(fu)}
+                                        className="px-2 py-1 text-xs font-medium text-amber-900 dark:text-amber-200 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded hover:bg-amber-100/70 dark:hover:bg-amber-900/40 whitespace-nowrap"
+                                      >
+                                        {alertCopy.snoozeBtn}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => onMarkFollowUpReplied(fu)}
+                                      className="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+                                    >
+                                      {alertCopy.markRepliedBtn}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onPrepareFollowUpDraft(fu)}
+                                      className="px-2.5 py-1 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+                                    >
+                                      {copy.prepareFollowUp}
+                                    </button>
+                                  </>
+                                )}
+                                {onDeleteFollowUp && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteFollowUp(fu.id)}
+                                    aria-label={deleteLabel}
+                                    title={deleteLabel}
+                                    className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="py-4 text-xs text-slate-500 dark:text-slate-400">{emptyTabText}</p>
+              )}
+            </div>
+          );
+        })() : (
           <p className="text-sm text-slate-500 dark:text-slate-400">{copy.noFollowUps}</p>
         )}
       </section>
