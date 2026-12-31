@@ -4,6 +4,9 @@ import {
   AlertTriangle,
   Award,
   Building2,
+  Check,
+  Copy,
+  Download,
   ExternalLink,
   HelpCircle,
   ListChecks,
@@ -72,8 +75,92 @@ export const CompanyIntelPanel: React.FC<CompanyIntelPanelProps> = ({
   const copy = UI_COPY[uiLang].jobs.companyIntel;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [copiedBrief, setCopiedBrief] = useState(false);
 
   const intel = job.companyIntel;
+
+  const buildIntelMarkdown = (): string => {
+    if (!intel) return '';
+    const lines: string[] = [
+      `# ${job.company} — ${job.title}`,
+      `${copy.updatedAtPrefix}: ${formatShortTimestamp(intel.generatedAt, uiLang)}`,
+    ];
+    if (intel.companyOverview) {
+      lines.push('', `## ${copy.overviewLabel}`, intel.companyOverview);
+    }
+    if (intel.cultureAndWorkStyle) {
+      lines.push('', `## ${copy.cultureLabel}`, intel.cultureAndWorkStyle);
+    }
+    if (intel.recentSignals?.length) {
+      lines.push(
+        '',
+        `## ${copy.signalsLabel}`,
+        ...intel.recentSignals.map((s) => `- ${s}`)
+      );
+    }
+    if (intel.interviewProcessStages?.length) {
+      lines.push(
+        '',
+        `## ${copy.processLabel}`,
+        ...intel.interviewProcessStages.map((s, i) => `${i + 1}. ${s}`)
+      );
+    }
+    if (intel.likelyQuestions?.length) {
+      lines.push(
+        '',
+        `## ${copy.questionsLabel}`,
+        ...intel.likelyQuestions.map((q) => `- ${q}`)
+      );
+    }
+    if (intel.smartQuestionsToAsk?.length) {
+      lines.push(
+        '',
+        `## ${copy.askQuestionsLabel}`,
+        ...intel.smartQuestionsToAsk.map((q) => `- ${q}`)
+      );
+    }
+    if (intel.watchoutsAndRedFlags?.length) {
+      lines.push(
+        '',
+        `## ${copy.watchoutsLabel}`,
+        ...intel.watchoutsAndRedFlags.map((w) => `- ${w}`)
+      );
+    }
+    if (intel.compensationNotes) {
+      lines.push('', `## ${copy.compNotesLabel}`, intel.compensationNotes);
+    }
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n');
+  };
+
+  const handleCopyIntel = async () => {
+    const md = buildIntelMarkdown();
+    if (!md) return;
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopiedBrief(true);
+      window.setTimeout(() => setCopiedBrief(false), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleDownloadIntelMd = () => {
+    const md = buildIntelMarkdown();
+    if (!md) return;
+    const safeSlug = (job.company || 'company')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `company_intel_${safeSlug || 'brief'}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const handleResearch = async () => {
     if (loading || !job.company.trim()) return;
@@ -173,6 +260,48 @@ export const CompanyIntelPanel: React.FC<CompanyIntelPanelProps> = ({
           {copy.updatedAtPrefix}: {formatShortTimestamp(intel.generatedAt, uiLang)}
         </span>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            id="company-intel-copy-btn"
+            type="button"
+            onClick={() => void handleCopyIntel()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+          >
+            {copiedBrief ? (
+              <Check className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {copiedBrief
+                ? uiLang === 'az'
+                  ? 'Kopyalandı'
+                  : uiLang === 'ru'
+                  ? 'Скопировано'
+                  : 'Copied'
+                : uiLang === 'az'
+                ? 'Xülasəni kopyala'
+                : uiLang === 'ru'
+                ? 'Копировать бриф'
+                : 'Copy Brief'}
+            </span>
+          </button>
+
+          <button
+            id="company-intel-download-md-btn"
+            type="button"
+            onClick={handleDownloadIntelMd}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>
+              {uiLang === 'az'
+                ? '.md yüklə'
+                : uiLang === 'ru'
+                ? 'Скачать .md'
+                : 'Download .md'}
+            </span>
+          </button>
+
           <button
             id="company-intel-refresh-btn"
             type="button"

@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   AlertCircle,
+  Copy,
+  Download,
   Loader2,
   Sparkles,
   Wand2,
@@ -163,6 +166,7 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
     matchedDefaultJobUrl
   );
   const [customText, setCustomText] = useState<string>(initialCustomText);
+  const [copiedMissing, setCopiedMissing] = useState(false);
 
   useEffect(() => {
     if (defaultCompany.trim() && matchedDefaultJobUrl) {
@@ -215,6 +219,57 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
   const deltaPoints =
     lastFixReport ? lastFixReport.afterScore - lastFixReport.beforeScore : 0;
 
+  const handleCopyMissingKeywords = async () => {
+    if (matchResult.missingKeywords.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(matchResult.missingKeywords.join(', '));
+      setCopiedMissing(true);
+      window.setTimeout(() => setCopiedMissing(false), 1800);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleDownloadAtsReportMd = () => {
+    if (matchResult.totalKeywords === 0) return;
+    const targetLabel = selectedJob
+      ? `${selectedJob.company} — ${selectedJob.title}`
+      : 'Custom Job Description';
+    const lines: string[] = [
+      `# ATS Match Report: ${targetLabel}`,
+      `**Score:** ${matchResult.score}% (${copy.tiers[matchResult.tier]})`,
+      `**Word Count:** ${sectionChecks.wordCount}`,
+      '',
+      `## ${copy.matchedLabel} (${matchResult.matchedKeywords.length}/${matchResult.totalKeywords})`,
+      matchResult.matchedKeywords.length > 0
+        ? matchResult.matchedKeywords.map((kw) => `- ${kw}`).join('\n')
+        : '- None',
+      '',
+      `## ${copy.missingLabel} (${matchResult.missingKeywords.length})`,
+      matchResult.missingKeywords.length > 0
+        ? matchResult.missingKeywords.map((kw) => `- ${kw}`).join('\n')
+        : '- None',
+      '',
+      `## ${copy.sectionsLabel}`,
+      ...checkItems.map((item) => `- [${item.ok ? 'x' : ' '}] ${item.label}`),
+    ];
+    const safeSlug = (selectedJob?.company || 'custom')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    const blob = new Blob([lines.join('\n')], {
+      type: 'text/markdown;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ats_report_${safeSlug || 'cv'}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <section
       id="cv-ats-match-panel"
@@ -256,6 +311,24 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {matchResult.totalKeywords > 0 && (
+            <button
+              id="ats-download-report-md-btn"
+              type="button"
+              onClick={handleDownloadAtsReportMd}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+            >
+              <Download className="w-3 h-3" />
+              <span>
+                {uiLang === 'az'
+                  ? 'Hesabat .md'
+                  : uiLang === 'ru'
+                  ? 'Отчёт .md'
+                  : 'Report .md'}
+              </span>
+            </button>
+          )}
+
           {selectedJob && onLaunchApplicationKit && (
             <button
               id="ats-open-application-kit-btn"
@@ -452,6 +525,32 @@ export const CvAtsMatchPanel: React.FC<CvAtsMatchPanelProps> = ({
 
                 {matchResult.missingKeywords.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      id="ats-copy-missing-btn"
+                      type="button"
+                      onClick={() => void handleCopyMissingKeywords()}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                    >
+                      {copiedMissing ? (
+                        <Check className="w-3 h-3 text-teal-700 dark:text-teal-400" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                      <span>
+                        {copiedMissing
+                          ? uiLang === 'az'
+                            ? 'Kopyalandı'
+                            : uiLang === 'ru'
+                            ? 'Скопировано'
+                            : 'Copied'
+                          : uiLang === 'az'
+                          ? 'Sözləri kopyala'
+                          : uiLang === 'ru'
+                          ? 'Копировать слова'
+                          : 'Copy Keywords'}
+                      </span>
+                    </button>
+
                     {onOneClickAtsFix && (
                       <button
                         id="ats-one-click-fix-btn"

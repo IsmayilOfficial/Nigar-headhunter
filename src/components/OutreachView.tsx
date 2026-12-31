@@ -23,7 +23,9 @@ import type {
   FollowUpRecord,
   InboxEmail,
   JobListing,
+  SavedJobActivityEntry,
   SavedJobApplicationStatus,
+  SavedJobContact,
   UiLanguage,
 } from '../types.ts';
 import type {
@@ -68,6 +70,11 @@ interface OutreachViewProps {
   onUpdateSavedJobStatus?: (
     sourceUrl: string,
     status: SavedJobApplicationStatus
+  ) => void;
+  onSaveContactToJob?: (sourceUrl: string, contact: SavedJobContact) => void;
+  onAddSavedJobActivity?: (
+    sourceUrl: string,
+    entry: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>
   ) => void;
 }
 
@@ -141,6 +148,8 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   savedJobs = [],
   isSignedIn = false,
   onUpdateSavedJobStatus,
+  onSaveContactToJob,
+  onAddSavedJobActivity,
 }) => {
   const copy = UI_COPY[uiLang].outreach;
   const alertCopy = copy.followUpAlerts;
@@ -1459,6 +1468,8 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
             savedJobs={savedJobs}
             isSignedIn={isSignedIn || Boolean(gmailToken)}
             onGoogleSignIn={onGoogleSignIn}
+            onSaveContactToJob={onSaveContactToJob}
+            onLogActivityToJob={onAddSavedJobActivity}
           />
         </div>
       )}

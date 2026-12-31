@@ -2321,6 +2321,16 @@ export default function App() {
               onAddSavedJob={handleAddSavedJob}
               onUpdateSavedJobStatus={handleUpdateSavedJobStatus}
               onUpdateSavedJobDetails={handleUpdateSavedJobDetails}
+              onClearClosedSavedJobs={() => {
+                setWorkspace((prev) => ({
+                  ...prev,
+                  savedJobs: prev.savedJobs.filter(
+                    (j) =>
+                      j.applicationStatus !== 'rejected' &&
+                      j.applicationStatus !== 'withdrawn'
+                  ),
+                }));
+              }}
               onTailorCvForJob={handleTailorCvForJob}
               onAtsMatchForJob={handleAtsMatchForJob}
               onDraftEmailForJob={handleDraftEmailForJob}
@@ -2488,6 +2498,22 @@ export default function App() {
               savedJobs={workspace.savedJobs}
               isSignedIn={Boolean(firebaseUser)}
               onUpdateSavedJobStatus={handleUpdateSavedJobStatus}
+              onSaveContactToJob={(sourceUrl, contact) => {
+                const target = workspace.savedJobs.find(
+                  (j) => j.sourceUrl === sourceUrl
+                );
+                const existingContacts = Array.isArray(target?.contacts)
+                  ? target.contacts
+                  : [];
+                handleUpdateSavedJobDetails(sourceUrl, {
+                  contacts: [contact, ...existingContacts],
+                });
+                handleAddSavedJobActivity(sourceUrl, {
+                  kind: 'action',
+                  summary: `Contact saved: ${contact.name} (LinkedIn)`,
+                });
+              }}
+              onAddSavedJobActivity={handleAddSavedJobActivity}
             />
           )}
 

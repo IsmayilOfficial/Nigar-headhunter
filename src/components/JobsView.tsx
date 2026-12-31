@@ -28,6 +28,7 @@ import {
   Sparkles,
   Download,
   Clock,
+  Trash2,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -140,6 +141,7 @@ interface JobsViewProps {
   initialDrawerTab?: SavedJobDrawerTab;
   onClearInitialDrawerJob?: () => void;
   onOpenApplicationKit?: (job: JobListing) => void;
+  onClearClosedSavedJobs?: () => void;
 }
 
 function extractNumericSalary(raw?: string): string {
@@ -197,6 +199,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   initialDrawerTab,
   onClearInitialDrawerJob,
   onOpenApplicationKit,
+  onClearClosedSavedJobs,
 }) => {
   const copy = UI_COPY[uiLang].jobs;
   const [jobsSubTab, setJobsSubTab] = useState<JobsSubTab>('pipeline');
@@ -276,6 +279,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [savedSearchQuery, setSavedSearchQuery] = useState('');
   const [savedOnlyStale, setSavedOnlyStale] = useState(false);
   const [savedHideRejected, setSavedHideRejected] = useState(false);
+  const [confirmingClearClosed, setConfirmingClearClosed] = useState(false);
   const [savedSortBy, setSavedSortBy] = useState<
     'newest' | 'stalest' | 'salary' | 'company'
   >('newest');
@@ -1015,6 +1019,59 @@ export const JobsView: React.FC<JobsViewProps> = ({
                   </span>
                 </button>
               )}
+              {onClearClosedSavedJobs && (() => {
+                const closedCount = savedJobs.filter(
+                  (j) =>
+                    j.applicationStatus === 'rejected' ||
+                    j.applicationStatus === 'withdrawn'
+                ).length;
+                if (closedCount === 0) return null;
+                return confirmingClearClosed ? (
+                  <div className="inline-flex items-center gap-1.5 px-2 py-1 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md">
+                    <span className="text-xs font-medium text-rose-800 dark:text-rose-200 whitespace-nowrap">
+                      {uiLang === 'az'
+                        ? `${closedCount} bağlı vakansiya silinsin?`
+                        : uiLang === 'ru'
+                        ? `Удалить ${closedCount} закрытых?`
+                        : `Remove ${closedCount} closed?`}
+                    </span>
+                    <button
+                      id="jobs-clear-closed-confirm-btn"
+                      type="button"
+                      onClick={() => {
+                        onClearClosedSavedJobs();
+                        setConfirmingClearClosed(false);
+                      }}
+                      className="px-2 py-0.5 text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 rounded whitespace-nowrap"
+                    >
+                      {uiLang === 'az' ? 'Sil' : uiLang === 'ru' ? 'Да' : 'Remove'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingClearClosed(false)}
+                      className="px-2 py-0.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:underline whitespace-nowrap"
+                    >
+                      {uiLang === 'az' ? 'Xeyr' : uiLang === 'ru' ? 'Нет' : 'Cancel'}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    id="jobs-clear-closed-btn"
+                    type="button"
+                    onClick={() => setConfirmingClearClosed(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>
+                      {uiLang === 'az'
+                        ? `Bağlıları təmizlə (${closedCount})`
+                        : uiLang === 'ru'
+                        ? `Очистить закрытые (${closedCount})`
+                        : `Clear Closed (${closedCount})`}
+                    </span>
+                  </button>
+                );
+              })()}
               <button
                 id="jobs-toggle-analytics-btn"
                 type="button"

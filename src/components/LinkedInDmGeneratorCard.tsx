@@ -1,11 +1,21 @@
 import React, { useState } from 'react';
-import { Check, Copy, Loader2, MessageSquare, Sparkles } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  History,
+  Loader2,
+  MessageSquare,
+  Sparkles,
+  UserPlus,
+} from 'lucide-react';
 import type {
   CandidateProfile,
   DocLanguage,
   JobListing,
   LinkedInDmDraft,
   LinkedInDmGoal,
+  SavedJobActivityEntry,
+  SavedJobContact,
   UiLanguage,
 } from '../types.ts';
 import { apiJson } from '../lib/apiClient.ts';
@@ -17,6 +27,11 @@ interface LinkedInDmGeneratorCardProps {
   savedJobs: JobListing[];
   isSignedIn: boolean;
   onGoogleSignIn: () => void;
+  onSaveContactToJob?: (sourceUrl: string, contact: SavedJobContact) => void;
+  onLogActivityToJob?: (
+    sourceUrl: string,
+    entry: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>
+  ) => void;
 }
 
 const LINKEDIN_NOTE_LIMIT = 300;
@@ -149,6 +164,8 @@ export const LinkedInDmGeneratorCard: React.FC<LinkedInDmGeneratorCardProps> = (
   savedJobs,
   isSignedIn,
   onGoogleSignIn,
+  onSaveContactToJob,
+  onLogActivityToJob,
 }) => {
   const t = COPY[uiLang];
   const [language, setLanguage] = useState<DocLanguage>(uiLang);
@@ -162,6 +179,44 @@ export const LinkedInDmGeneratorCard: React.FC<LinkedInDmGeneratorCardProps> = (
   const [error, setError] = useState('');
   const [result, setResult] = useState<LinkedInDmDraft | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [savedContactNotice, setSavedContactNotice] = useState(false);
+  const [loggedTimelineNotice, setLoggedTimelineNotice] = useState(false);
+
+  const selectedJob = savedJobs.find((j) => j.sourceUrl === selectedJobUrl) || null;
+
+  const handleSaveAsContact = () => {
+    if (!selectedJob || !onSaveContactToJob || !result) return;
+    const d = new Date();
+    d.setDate(d.getDate() + 5);
+    const nextBumpAt = d.toISOString().slice(0, 10);
+    const contactName =
+      recipientName.trim() || `${company.trim() || selectedJob.company} (${t.goals[goal]})`;
+    const newContact: SavedJobContact = {
+      id: `cnt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: contactName.slice(0, 120),
+      roleTitle: t.goals[goal],
+      channel: 'linkedin',
+      status: 'to_reach_out',
+      lastContactedAt: new Date().toISOString(),
+      nextBumpAt,
+      bumpCount: 0,
+    };
+    onSaveContactToJob(selectedJob.sourceUrl, newContact);
+    setSavedContactNotice(true);
+    window.setTimeout(() => setSavedContactNotice(false), 2200);
+  };
+
+  const handleLogToTimeline = () => {
+    if (!selectedJob || !onLogActivityToJob || !result) return;
+    const targetName = recipientName.trim() ? ` → ${recipientName.trim()}` : '';
+    onLogActivityToJob(selectedJob.sourceUrl, {
+      kind: 'action',
+      summary: `LinkedIn DM (${t.goals[goal]})${targetName}`,
+      detail: result.connectionNote,
+    });
+    setLoggedTimelineNotice(true);
+    window.setTimeout(() => setLoggedTimelineNotice(false), 2200);
+  };
 
   const handleSelectJob = (url: string) => {
     setSelectedJobUrl(url);
@@ -398,69 +453,139 @@ export const LinkedInDmGeneratorCard: React.FC<LinkedInDmGeneratorCardProps> = (
       </form>
 
       {result && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-4 border-t border-slate-200 dark:border-slate-800">
-          {[
-            {
-              key: 'note',
-              heading: t.connectionNoteHeading,
-              text: result.connectionNote,
-              meta: `${result.connectionNote.length}/${LINKEDIN_NOTE_LIMIT}`,
-              warn: result.connectionNote.length > LINKEDIN_NOTE_LIMIT,
-            },
-            {
-              key: 'dm',
-              heading: t.dmHeading,
-              text: result.message,
-              meta: `${result.message.split(/\s+/).filter(Boolean).length}w`,
-              warn: false,
-            },
-            {
-              key: 'followup',
-              heading: t.followUpHeading,
-              text: result.followUpMessage,
-              meta: `${result.followUpMessage.split(/\s+/).filter(Boolean).length}w`,
-              warn: false,
-            },
-          ].map((block) => (
-            <article
-              key={block.key}
-              className="border border-slate-200 dark:border-slate-800 rounded-md p-4 bg-slate-50/70 dark:bg-slate-950/60 flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2 text-xs">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    {block.heading}
-                  </span>
-                  <span
-                    className={`font-mono tabular-nums text-[11px] ${
-                      block.warn
-                        ? 'text-red-600 dark:text-red-400 font-semibold'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
+        <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+          {selectedJob && (onSaveContactToJob || onLogActivityToJob) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-md bg-teal-50/60 dark:bg-teal-950/30 border border-teal-200/80 dark:border-teal-900">
+              <span className="text-xs text-slate-700 dark:text-slate-300 truncate">
+                {uiLang === 'az'
+                  ? `Bağlı vakansiya: ${selectedJob.company} — ${selectedJob.title}`
+                  : uiLang === 'ru'
+                  ? `Связано с вакансией: ${selectedJob.company} — ${selectedJob.title}`
+                  : `Linked job: ${selectedJob.company} — ${selectedJob.title}`}
+              </span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onSaveContactToJob && (
+                  <button
+                    id="linkedin-dm-save-contact-btn"
+                    type="button"
+                    onClick={handleSaveAsContact}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-teal-800 dark:text-teal-200 bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-800 rounded hover:bg-teal-50 dark:hover:bg-teal-950/60 whitespace-nowrap"
                   >
-                    {block.meta}
-                  </span>
+                    {savedContactNotice ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <UserPlus className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {savedContactNotice
+                        ? uiLang === 'az'
+                          ? 'Əlaqəyə əlavə edildi'
+                          : uiLang === 'ru'
+                          ? 'Контакт сохранён'
+                          : 'Saved as Contact'
+                        : uiLang === 'az'
+                        ? 'Əlaqə kimi saxla'
+                        : uiLang === 'ru'
+                        ? 'Сохранить контакт'
+                        : 'Save as Contact'}
+                    </span>
+                  </button>
+                )}
+                {onLogActivityToJob && (
+                  <button
+                    id="linkedin-dm-log-timeline-btn"
+                    type="button"
+                    onClick={handleLogToTimeline}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 rounded whitespace-nowrap"
+                  >
+                    {loggedTimelineNotice ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <History className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {loggedTimelineNotice
+                        ? uiLang === 'az'
+                          ? 'Qeyd edildi'
+                          : uiLang === 'ru'
+                          ? 'Записано в таймлайн'
+                          : 'Logged'
+                        : uiLang === 'az'
+                        ? 'Tarixçəyə yaz'
+                        : uiLang === 'ru'
+                        ? 'В таймлайн вакансии'
+                        : 'Log to Timeline'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {[
+              {
+                key: 'note',
+                heading: t.connectionNoteHeading,
+                text: result.connectionNote,
+                meta: `${result.connectionNote.length}/${LINKEDIN_NOTE_LIMIT}`,
+                warn: result.connectionNote.length > LINKEDIN_NOTE_LIMIT,
+              },
+              {
+                key: 'dm',
+                heading: t.dmHeading,
+                text: result.message,
+                meta: `${result.message.split(/\s+/).filter(Boolean).length}w`,
+                warn: false,
+              },
+              {
+                key: 'followup',
+                heading: t.followUpHeading,
+                text: result.followUpMessage,
+                meta: `${result.followUpMessage.split(/\s+/).filter(Boolean).length}w`,
+                warn: false,
+              },
+            ].map((block) => (
+              <article
+                key={block.key}
+                className="border border-slate-200 dark:border-slate-800 rounded-md p-4 bg-slate-50/70 dark:bg-slate-950/60 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {block.heading}
+                    </span>
+                    <span
+                      className={`font-mono tabular-nums text-[11px] ${
+                        block.warn
+                          ? 'text-red-600 dark:text-red-400 font-semibold'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {block.meta}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                    {block.text}
+                  </p>
                 </div>
-                <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
-                  {block.text}
-                </p>
-              </div>
-              <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => void handleCopy(block.key, block.text)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:underline"
-                >
-                  {copiedKey === block.key ? (
-                    <Check className="w-3.5 h-3.5" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                  <span>{copiedKey === block.key ? t.copied : t.copy}</span>
-                </button>
-              </div>
-            </article>
-          ))}
+                <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopy(block.key, block.text)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:underline"
+                  >
+                    {copiedKey === block.key ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedKey === block.key ? t.copied : t.copy}</span>
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
       )}
     </section>
