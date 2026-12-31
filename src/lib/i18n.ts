@@ -22,12 +22,12 @@ export const UI_COPY = {
       deleteUserData: 'İstifadəçi məlumatlarını sil',
     },
     topbar: {
-      signInGoogle: 'Sürətli Giriş',
+      signInGoogle: 'Google ilə daxil ol',
       connectWorkspace: 'Gmail və Təqvimi qoş',
       gmailConnected: 'Gmail qoşulub',
       gmailNeedsReconnect: 'Gmail yenidən qoşulmalıdır',
       workspaceTesterNotice:
-        'Sürətli giriş aktivdir — test təsdiqi gözləmədən dərhal daxil ola bilərsiniz.',
+        'Gmail və Təqvim icazələri Google Cloud-da test təsdiqi tələb edir — əsas Google girişiniz və bulud sinxronunuz aktivdir.',
       signOut: 'Çıxış',
       switchToDark: 'Tünd rejimə keç',
       switchToLight: 'Açıq rejimə keç',
@@ -1630,12 +1630,12 @@ export const UI_COPY = {
       deleteUserData: 'Удалить данные пользователя',
     },
     topbar: {
-      signInGoogle: 'Быстрый вход',
+      signInGoogle: 'Войти через Google',
       connectWorkspace: 'Подключить Gmail и Календарь',
       gmailConnected: 'Gmail подключён',
       gmailNeedsReconnect: 'Переподключить Gmail',
       workspaceTesterNotice:
-        'Включен быстрый вход — вы можете войти сразу без подтверждения тестера.',
+        'Доступ к Gmail и Календарю требует добавления в список тестировщиков Google Cloud — обычный вход Google и облачная синхронизация работают.',
       signOut: 'Выйти',
       switchToDark: 'Включить тёмную тему',
       switchToLight: 'Включить светлую тему',

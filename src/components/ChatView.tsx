@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type {
   CandidateProfile,
+  ChatAttachmentKind,
   ChatAttachmentUpload,
   ChatMessage,
   EmailDraft,
@@ -212,6 +213,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const [attachedFiles, setAttachedFiles] = useState<ChatAttachmentUpload[]>([]);
   const [attachmentError, setAttachmentError] = useState('');
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handlePickFiles = async (files: FileList | File[] | null) => {
@@ -231,6 +233,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
       }
     }
     setAttachedFiles(newUploads);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleAttachmentKindChange = (index: number, kind: ChatAttachmentKind) => {
+    setAttachedFiles((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, kind } : item))
+    );
+  };
+
+  const handleRemoveAttachment = (index: number) => {
+    setAttachedFiles((prev) => prev.filter((_, idx) => idx !== index));
+    setAttachmentError('');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -642,8 +658,27 @@ export const ChatView: React.FC<ChatViewProps> = ({
               return (
                 <div
                   key={msg.id}
-                  className="group flex flex-col items-end gap-1"
+                  className="group flex flex-col items-end gap-1.5"
                 >
+                  {msg.attachments && msg.attachments.length > 0 && (
+                    <div className="flex flex-wrap justify-end gap-1.5 max-w-[85%] sm:max-w-[75%]">
+                      {msg.attachments.map((att, attIdx) => (
+                        <div
+                          key={`${att.name}-${attIdx}`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-md"
+                        >
+                          <FileText className="w-3 h-3 text-teal-700 dark:text-teal-400 shrink-0" />
+                          <span className="truncate max-w-[160px]">{att.name}</span>
+                          <span className="text-[10px] text-teal-700 dark:text-teal-300 font-semibold">
+                            · {copy.fileUpload.kinds[att.kind] || copy.fileUpload.kinds.document}
+                          </span>
+                          <span className="font-mono tabular-nums text-[10px] text-slate-400">
+                            {formatFileSize(att.sizeBytes)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm bg-slate-900 dark:bg-teal-700 text-white px-4 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap shadow-xs">
                     {msg.text}
                   </div>
@@ -854,27 +889,133 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      {/* Clean Input Composer */}
+      {/* Input Composer with PDF/DOCX/TXT/MD Drag-and-Drop & Preview Chips */}
       <form
         onSubmit={handleSubmit}
-        className="max-w-3xl mx-auto w-full flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-xl p-1.5 shadow-xs focus-within:border-teal-600 dark:focus-within:border-teal-500 transition-colors shrink-0"
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!isDraggingFiles) setIsDraggingFiles(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setIsDraggingFiles(false);
+          }
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDraggingFiles(false);
+          void handlePickFiles(e.dataTransfer.files);
+        }}
+        className={`max-w-3xl mx-auto w-full flex flex-col gap-1.5 bg-white dark:bg-slate-900 border rounded-xl p-1.5 shadow-xs transition-colors shrink-0 ${
+          isDraggingFiles
+            ? 'border-dashed border-teal-600 dark:border-teal-400 bg-teal-50/40 dark:bg-teal-950/30'
+            : 'border-slate-200 dark:border-slate-700/80 focus-within:border-teal-600 dark:focus-within:border-teal-500'
+        }`}
       >
         <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={copy.placeholder}
-          disabled={loading}
-          className="flex-1 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none bg-transparent"
+          ref={fileInputRef}
+          type="file"
+          accept={ALLOWED_DOCUMENT_ACCEPT}
+          multiple
+          className="hidden"
+          onChange={(e) => void handlePickFiles(e.target.files)}
         />
-        <button
-          type="submit"
-          disabled={loading || !input.trim()}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-lg hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
-        >
-          <span>{copy.send}</span>
-          <Send className="w-4 h-4" />
-        </button>
+
+        {isDraggingFiles && (
+          <div className="px-3 py-1.5 text-xs font-medium text-teal-800 dark:text-teal-300 flex items-center gap-1.5">
+            <Paperclip className="w-3.5 h-3.5 shrink-0" />
+            <span>{copy.fileUpload.dropHint}</span>
+          </div>
+        )}
+
+        {attachmentError && (
+          <div className="mx-1 px-2.5 py-1.5 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-800 dark:text-red-300 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{attachmentError}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setAttachmentError('')}
+              aria-label={copy.fileUpload.removeAria}
+              className="p-0.5 hover:bg-red-100 dark:hover:bg-red-900/50 rounded shrink-0"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
+        {attachedFiles.length > 0 && (
+          <div
+            data-testid="chat-attachment-chips"
+            className="flex flex-wrap items-center gap-2 px-1.5 pt-1"
+          >
+            {attachedFiles.map((file, idx) => (
+              <div
+                key={`${file.name}-${idx}`}
+                className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs max-w-full"
+              >
+                <FileText className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                <span className="font-medium text-slate-800 dark:text-slate-100 truncate max-w-[140px]">
+                  {file.name}
+                </span>
+                <span className="font-mono tabular-nums text-[10px] text-slate-400 shrink-0">
+                  {formatFileSize(file.sizeBytes)}
+                </span>
+                <select
+                  aria-label={copy.fileUpload.kindLabel}
+                  value={file.kind}
+                  onChange={(e) =>
+                    handleAttachmentKindChange(idx, e.target.value as ChatAttachmentKind)
+                  }
+                  className="ml-0.5 px-1.5 py-0.5 text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded focus:outline-none focus:border-teal-600"
+                >
+                  <option value="cv">{copy.fileUpload.kinds.cv}</option>
+                  <option value="job_spec">{copy.fileUpload.kinds.job_spec}</option>
+                  <option value="document">{copy.fileUpload.kinds.document}</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveAttachment(idx)}
+                  aria-label={copy.fileUpload.removeAria}
+                  className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded transition-colors shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5">
+          <button
+            id="chat-attach-file-btn"
+            type="button"
+            disabled={loading || attachedFiles.length >= 2}
+            onClick={() => fileInputRef.current?.click()}
+            title={copy.fileUpload.attachAria}
+            aria-label={copy.fileUpload.attachAria}
+            className="inline-flex items-center justify-center p-2 text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors disabled:opacity-40 shrink-0"
+          >
+            <Paperclip className="w-4 h-4" />
+          </button>
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={copy.placeholder}
+            disabled={loading}
+            className="flex-1 px-2 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none bg-transparent min-w-0"
+          />
+          <button
+            type="submit"
+            disabled={loading || (!input.trim() && attachedFiles.length === 0)}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-lg hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>{copy.send}</span>
+            <Send className="w-4 h-4" />
+          </button>
+        </div>
       </form>
     </div>
   );

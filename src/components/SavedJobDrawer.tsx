@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  Building2,
   CalendarPlus,
   Check,
   Clock,
@@ -17,7 +18,9 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  CandidateProfile,
   GeneratedDocument,
+  JobCompanyIntel,
   JobListing,
   SavedJobActivityEntry,
   SavedJobActivityKind,
@@ -27,12 +30,17 @@ import type {
 import { UI_COPY } from '../lib/i18n.ts';
 import { ensureDocumentVersions } from '../lib/storage.ts';
 import { SavedJobContactsSection } from './SavedJobContactsSection.tsx';
+import { CompanyIntelPanel } from './CompanyIntelPanel.tsx';
+
+export type SavedJobDrawerTab = 'overview' | 'intel' | 'timeline';
 
 interface SavedJobDrawerProps {
   open: boolean;
   uiLang: UiLanguage;
   job: JobListing | null;
+  profile?: CandidateProfile;
   documents: GeneratedDocument[];
+  initialTab?: SavedJobDrawerTab;
   onClose: () => void;
   onUpdateStatus: (sourceUrl: string, status: SavedJobApplicationStatus) => void;
   onUpdateDetails: (
@@ -40,7 +48,12 @@ interface SavedJobDrawerProps {
     patch: Partial<
       Pick<
         JobListing,
-        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel' | 'contacts'
+        | 'notes'
+        | 'linkedDocId'
+        | 'linkedVersionId'
+        | 'linkedVersionLabel'
+        | 'contacts'
+        | 'companyIntel'
       >
     >
   ) => void;
@@ -91,7 +104,9 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
   open,
   uiLang,
   job,
+  profile,
   documents,
+  initialTab = 'overview',
   onClose,
   onUpdateStatus,
   onUpdateDetails,
@@ -107,10 +122,12 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
 }) => {
   const jobsCopy = UI_COPY[uiLang].jobs;
   const drawerCopy = jobsCopy.activityDrawer;
+  const intelCopy = jobsCopy.companyIntel;
   const statusCopy = jobsCopy.statusFilter;
   const detailsCopy = jobsCopy.jobDetails;
   const kanbanCopy = jobsCopy.kanban;
 
+  const [activeTab, setActiveTab] = useState<SavedJobDrawerTab>(initialTab);
   const [notesDraft, setNotesDraft] = useState('');
   const [notesSavedFlash, setNotesSavedFlash] = useState(false);
   const [newEntryText, setNewEntryText] = useState('');
@@ -125,6 +142,12 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
       setNewEntryText('');
     }
   }, [open, job?.sourceUrl, job?.notes]);
+
+  useEffect(() => {
+    if (open) {
+      setActiveTab(initialTab);
+    }
+  }, [open, job?.sourceUrl, initialTab]);
 
   useEffect(() => {
     if (!open) return;
@@ -328,8 +351,69 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
           </button>
         </div>
 
+        {/* Drawer Sub-Tabs */}
+        <div
+          role="tablist"
+          aria-label={drawerCopy.openBtn}
+          className="px-5 flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 shrink-0 overflow-x-auto"
+        >
+          <button
+            id="drawer-tab-overview"
+            role="tab"
+            type="button"
+            aria-selected={activeTab === 'overview'}
+            onClick={() => setActiveTab('overview')}
+            className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap ${
+              activeTab === 'overview'
+                ? 'border-teal-700 text-teal-800 dark:border-teal-400 dark:text-teal-300'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            {intelCopy.drawerTabs.overview}
+          </button>
+          <button
+            id="drawer-tab-intel"
+            role="tab"
+            type="button"
+            aria-selected={activeTab === 'intel'}
+            onClick={() => setActiveTab('intel')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap ${
+              activeTab === 'intel'
+                ? 'border-teal-700 text-teal-800 dark:border-teal-400 dark:text-teal-300'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{intelCopy.drawerTabs.intel}</span>
+            {job.companyIntel && (
+              <span className="w-1.5 h-1.5 rounded-full bg-teal-600 dark:bg-teal-400" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            id="drawer-tab-timeline"
+            role="tab"
+            type="button"
+            aria-selected={activeTab === 'timeline'}
+            onClick={() => setActiveTab('timeline')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap ${
+              activeTab === 'timeline'
+                ? 'border-teal-700 text-teal-800 dark:border-teal-400 dark:text-teal-300'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <span>{intelCopy.drawerTabs.timeline}</span>
+            {timelineEntries.length > 0 && (
+              <span className="font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                {timelineEntries.length}
+              </span>
+            )}
+          </button>
+        </div>
+
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+          {activeTab === 'overview' && (
+            <>
           {/* Status + Linked CV Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
@@ -488,6 +572,15 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
                   <span>{jobsCopy.calendarScheduler.scheduleBtn}</span>
                 </button>
               )}
+              <button
+                id="drawer-open-intel-shortcut"
+                type="button"
+                onClick={() => setActiveTab('intel')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                <span>{intelCopy.cardBtn}</span>
+              </button>
             </div>
           </div>
 
@@ -546,6 +639,34 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
             </div>
           </div>
 
+          </>
+          )}
+
+          {activeTab === 'intel' && (
+            <CompanyIntelPanel
+              uiLang={uiLang}
+              job={job}
+              profile={profile}
+              onSaveIntel={(sourceUrl, intel: JobCompanyIntel) => {
+                onUpdateDetails(sourceUrl, { companyIntel: intel });
+                onAddActivityEntry(sourceUrl, {
+                  kind: 'action',
+                  summary: `${intelCopy.tabLabel}: ${job.company}`,
+                });
+              }}
+              onPracticeInterviewWithIntel={
+                onPrepInterviewForJob
+                  ? (targetJob) => {
+                      onClose();
+                      onPrepInterviewForJob(targetJob);
+                    }
+                  : undefined
+              }
+            />
+          )}
+
+          {activeTab === 'timeline' && (
+            <>
           {/* Recruiter & Referral Contacts */}
           <SavedJobContactsSection
             uiLang={uiLang}
@@ -664,6 +785,8 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
               </ol>
             )}
           </div>
+            </>
+          )}
         </div>
       </aside>
     </div>

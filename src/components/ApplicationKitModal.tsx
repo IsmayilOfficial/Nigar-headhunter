@@ -319,6 +319,22 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
       return;
     }
 
+    const intelContext = job.companyIntel
+      ? [
+          job.companyIntel.companyOverview
+            ? `Company overview: ${job.companyIntel.companyOverview.slice(0, 260)}`
+            : '',
+          job.companyIntel.cultureAndWorkStyle
+            ? `Culture: ${job.companyIntel.cultureAndWorkStyle.slice(0, 220)}`
+            : '',
+          job.companyIntel.recentSignals?.length
+            ? `Recent signals: ${job.companyIntel.recentSignals.slice(0, 2).join('; ')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' | ')
+      : '';
+
     setGenerating(true);
     try {
       const [cvRes, coverRes, dmRes] = await Promise.all([
@@ -331,7 +347,12 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
             profile,
             targetRole: job.title,
             targetCompany: job.company,
-            revisionNote: `Tailor specifically for these requirements: ${(job.requirements || []).slice(0, 6).join('; ')}`,
+            revisionNote: [
+              `Tailor specifically for these requirements: ${(job.requirements || []).slice(0, 6).join('; ')}`,
+              intelContext,
+            ]
+              .filter(Boolean)
+              .join('\n'),
           },
         }),
         apiJson<{ document?: GeneratedDocument }>('/api/cv/generate', {
@@ -343,7 +364,12 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
             profile,
             targetRole: job.title,
             targetCompany: job.company,
-            revisionNote: `Focus on why candidate fits ${job.company} (${job.location}).`,
+            revisionNote: [
+              `Focus on why candidate fits ${job.company} (${job.location}).`,
+              intelContext,
+            ]
+              .filter(Boolean)
+              .join('\n'),
           },
         }),
         apiJson<{
@@ -360,7 +386,12 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
             goal: 'hiring_manager',
             company: job.company,
             role: job.title,
-            sharedContext: (job.requirements || []).slice(0, 3).join('; '),
+            sharedContext: [
+              (job.requirements || []).slice(0, 3).join('; '),
+              intelContext,
+            ]
+              .filter(Boolean)
+              .join(' | '),
             profile,
             uiLang,
           },
@@ -569,6 +600,18 @@ export const ApplicationKitModal: React.FC<ApplicationKitModalProps> = ({
                   ? 'Bir kliklə vakansiyaya uyğun CV, müşayiət məktubu, HR e-poçtu və LinkedIn DM mətnləri hazırlanacaq.'
                   : 'Generate a role-tailored CV, cover letter, HR email draft, and LinkedIn DM pack in one step.'}
               </p>
+              {job.companyIntel && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-[11px] font-semibold text-teal-800 dark:text-teal-300">
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {uiLang === 'ru'
+                      ? 'Учтём собранную аналитику о компании и культуре'
+                      : uiLang === 'az'
+                      ? 'Toplanmış şirkət inteli və mədəniyyət məlumatları daxil ediləcək'
+                      : 'Will incorporate saved Company Intel & culture insights'}
+                  </span>
+                </div>
+              )}
               <button
                 id="generate-application-kit-btn"
                 type="button"

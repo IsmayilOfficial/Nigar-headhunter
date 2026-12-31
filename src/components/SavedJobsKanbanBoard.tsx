@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Award,
   Briefcase,
+  Building2,
   CalendarPlus,
   ExternalLink,
   Eye,
@@ -13,6 +14,7 @@ import {
   NotebookPen,
   Scale,
   ScanSearch,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import type {
@@ -39,6 +41,8 @@ interface SavedJobsKanbanBoardProps {
   onNegotiateSalaryForJob?: (job: JobListing) => void;
   onScheduleJobInCalendar: (job: JobListing) => void;
   onOpenActivityDrawer?: (job: JobListing) => void;
+  onOpenCompanyIntel?: (job: JobListing) => void;
+  onOpenApplicationKit?: (job: JobListing) => void;
 }
 
 const KANBAN_COLUMNS: Array<{
@@ -78,6 +82,8 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
   onNegotiateSalaryForJob,
   onScheduleJobInCalendar,
   onOpenActivityDrawer,
+  onOpenCompanyIntel,
+  onOpenApplicationKit,
 }) => {
   const jobsCopy = UI_COPY[uiLang].jobs;
   const statusCopy = jobsCopy.statusFilter;
@@ -559,6 +565,48 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                             }`}
                           >
                             <div className="flex items-center gap-0.5 flex-wrap">
+                              {onOpenApplicationKit && (
+                                <button
+                                  type="button"
+                                  data-testid="kanban-quick-kit"
+                                  onClick={() => onOpenApplicationKit(job)}
+                                  title={
+                                    uiLang === 'ru'
+                                      ? 'Комплект отклика'
+                                      : uiLang === 'az'
+                                      ? 'Müraciət dəsti'
+                                      : 'Apply Kit'
+                                  }
+                                  aria-label={
+                                    uiLang === 'ru'
+                                      ? 'Комплект отклика'
+                                      : uiLang === 'az'
+                                      ? 'Müraciət dəsti'
+                                      : 'Apply Kit'
+                                  }
+                                  className={`${isCompact ? 'p-1' : 'p-1.5'} text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors`}
+                                >
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {onOpenCompanyIntel && (
+                                <button
+                                  type="button"
+                                  data-testid="kanban-quick-intel"
+                                  onClick={() => onOpenCompanyIntel(job)}
+                                  title={jobsCopy.companyIntel.cardBtn}
+                                  aria-label={jobsCopy.companyIntel.cardBtn}
+                                  className={`relative ${isCompact ? 'p-1' : 'p-1.5'} text-slate-500 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded transition-colors`}
+                                >
+                                  <Building2 className="w-3.5 h-3.5" />
+                                  {job.companyIntel && (
+                                    <span
+                                      className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-teal-600 dark:bg-teal-400"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => onTailorCvForJob(job)}

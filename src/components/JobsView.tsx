@@ -24,6 +24,8 @@ import {
   History,
   Kanban,
   List,
+  Building2,
+  Sparkles,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -62,7 +64,7 @@ import { CareerHealthScoreCard } from './CareerHealthScoreCard.tsx';
 import { AddSavedJobModal } from './AddSavedJobModal.tsx';
 import { SavedJobsKanbanBoard } from './SavedJobsKanbanBoard.tsx';
 import { OfferComparatorCard } from './OfferComparatorCard.tsx';
-import { SavedJobDrawer } from './SavedJobDrawer.tsx';
+import { SavedJobDrawer, type SavedJobDrawerTab } from './SavedJobDrawer.tsx';
 import {
   SalaryRangeFilterSlider,
   SALARY_BOUNDS,
@@ -96,7 +98,12 @@ interface JobsViewProps {
     patch: Partial<
       Pick<
         JobListing,
-        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel' | 'contacts'
+        | 'notes'
+        | 'linkedDocId'
+        | 'linkedVersionId'
+        | 'linkedVersionLabel'
+        | 'contacts'
+        | 'companyIntel'
       >
     >
   ) => void;
@@ -188,11 +195,13 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const copy = UI_COPY[uiLang].jobs;
   const [jobsSubTab, setJobsSubTab] = useState<JobsSubTab>('pipeline');
   const [drawerJobUrl, setDrawerJobUrl] = useState<string | null>(null);
+  const [drawerInitialTab, setDrawerInitialTab] = useState<SavedJobDrawerTab>('overview');
 
   React.useEffect(() => {
     if (initialDrawerJobUrl) {
       setJobsSubTab('pipeline');
       setViewMode('saved');
+      setDrawerInitialTab('overview');
       setDrawerJobUrl(initialDrawerJobUrl);
       onClearInitialDrawerJob?.();
     }
@@ -1009,7 +1018,15 @@ export const JobsView: React.FC<JobsViewProps> = ({
                 onPrepInterviewForJob={onPrepInterviewForJob}
                 onNegotiateSalaryForJob={onNegotiateSalaryForJob}
                 onScheduleJobInCalendar={handleScheduleJobInCalendar}
-                onOpenActivityDrawer={(job) => setDrawerJobUrl(job.sourceUrl)}
+                onOpenActivityDrawer={(job) => {
+                  setDrawerInitialTab('overview');
+                  setDrawerJobUrl(job.sourceUrl);
+                }}
+                onOpenCompanyIntel={(job) => {
+                  setDrawerInitialTab('intel');
+                  setDrawerJobUrl(job.sourceUrl);
+                }}
+                onOpenApplicationKit={onOpenApplicationKit}
               />
             </div>
           ) : displayedJobs.length > 0 ? (
@@ -1352,6 +1369,41 @@ export const JobsView: React.FC<JobsViewProps> = ({
                     )}
 
                     <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                      {onOpenApplicationKit && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenApplicationKit(savedRecord || job)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 rounded-md whitespace-nowrap"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>
+                            {uiLang === 'ru'
+                              ? 'Комплект отклика'
+                              : uiLang === 'az'
+                              ? 'Müraciət dəsti'
+                              : 'Apply Kit'}
+                          </span>
+                        </button>
+                      )}
+                      {isSaved && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerInitialTab('intel');
+                            setDrawerJobUrl(job.sourceUrl);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+                        >
+                          <Building2 className="w-3.5 h-3.5" />
+                          <span>{copy.companyIntel.cardBtn}</span>
+                          {savedRecord?.companyIntel && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full bg-teal-600 dark:bg-teal-400"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onTailorCvForJob(job)}
@@ -1670,7 +1722,9 @@ export const JobsView: React.FC<JobsViewProps> = ({
             ? savedJobs.find((s) => s.sourceUrl === drawerJobUrl) || null
             : null
         }
+        profile={profile}
         documents={documents}
+        initialTab={drawerInitialTab}
         onClose={() => setDrawerJobUrl(null)}
         onUpdateStatus={onUpdateSavedJobStatus}
         onUpdateDetails={(sourceUrl, patch) =>

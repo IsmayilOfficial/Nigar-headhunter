@@ -12,12 +12,12 @@ export const EN_COPY = {
     deleteUserData: 'Delete user data',
   },
   topbar: {
-    signInGoogle: 'Instant Sign In',
+    signInGoogle: 'Sign in with Google',
     connectWorkspace: 'Connect Gmail & Calendar',
     gmailConnected: 'Gmail connected',
     gmailNeedsReconnect: 'Reconnect Gmail',
     workspaceTesterNotice:
-      'Instant access enabled — you can sign in immediately without tester approval.',
+      'Gmail & Calendar permissions require tester approval in Google Cloud — your standard Google Sign-In and cloud sync remain active.',
     signOut: 'Sign out',
     switchToDark: 'Switch to dark mode',
     switchToLight: 'Switch to light mode',

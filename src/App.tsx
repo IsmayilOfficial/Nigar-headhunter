@@ -683,7 +683,7 @@ export default function App() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (): Promise<boolean> => {
     setIsLoggingIn(true);
     setAuthNotice('');
     try {
@@ -697,11 +697,24 @@ export default function App() {
             profile: { ...prev.profile, email: res.user.email || '' },
           }));
         }
+        return true;
       }
+      return false;
     } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        return false;
+      }
       setAuthNotice(
         err instanceof Error ? err.message : 'Google Sign-In failed'
       );
+      return false;
     } finally {
       setIsLoggingIn(false);
     }
@@ -1249,7 +1262,12 @@ export default function App() {
     patch: Partial<
       Pick<
         JobListing,
-        'notes' | 'linkedDocId' | 'linkedVersionId' | 'linkedVersionLabel' | 'contacts'
+        | 'notes'
+        | 'linkedDocId'
+        | 'linkedVersionId'
+        | 'linkedVersionLabel'
+        | 'contacts'
+        | 'companyIntel'
       >
     >
   ) => {
@@ -1500,7 +1518,9 @@ export default function App() {
             setActiveTab('interview');
           }}
           onGoogleSignIn={() => {
-            void handleGoogleSignIn().then(() => enterWorkspace());
+            void handleGoogleSignIn().then((ok) => {
+              if (ok) enterWorkspace();
+            });
           }}
         />
         <PWAInstallBanner uiLang={uiLang} />
