@@ -2397,6 +2397,7 @@ export default function App() {
                   postInterviewDebriefs: nextDebriefs,
                 }));
               }}
+              onAddSavedJobActivity={handleAddSavedJobActivity}
               onClearPrefill={() => setInterviewPrefill({})}
             />
           )}

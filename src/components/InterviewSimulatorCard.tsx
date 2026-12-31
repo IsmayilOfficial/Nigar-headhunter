@@ -17,6 +17,7 @@ import type {
   InterviewSimulatorFeedback,
   InterviewSimulatorTurn,
   JobListing,
+  SavedJobActivityEntry,
   SimulatorFocusArea,
   UiLanguage,
 } from '../types.ts';
@@ -38,6 +39,10 @@ interface InterviewSimulatorCardProps {
   initialVoiceMode?: boolean;
   savedJobs?: JobListing[];
   prefillJobId?: string;
+  onAddSavedJobActivity?: (
+    sourceUrl: string,
+    entry: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>
+  ) => void;
 }
 
 const COMMON_QUESTIONS: Record<
@@ -139,6 +144,7 @@ export const InterviewSimulatorCard: React.FC<
   initialVoiceMode = false,
   savedJobs = [],
   prefillJobId,
+  onAddSavedJobActivity,
 }) => {
   const copy = UI_COPY[uiLang].interview.simulator;
 
@@ -202,6 +208,45 @@ export const InterviewSimulatorCard: React.FC<
   const [turns, setTurns] = useState<InterviewSimulatorTurn[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
+  const [logTargetJobUrl, setLogTargetJobUrl] = useState<string>(
+    () => selectedJob?.sourceUrl || savedJobs[0]?.sourceUrl || ''
+  );
+  const [loggedKey, setLoggedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (selectedJob?.sourceUrl) {
+      setLogTargetJobUrl(selectedJob.sourceUrl);
+    } else if (!logTargetJobUrl && savedJobs[0]?.sourceUrl) {
+      setLogTargetJobUrl(savedJobs[0].sourceUrl);
+    }
+  }, [selectedJob?.sourceUrl, savedJobs, logTargetJobUrl]);
+
+  const handleLogSessionToTimeline = () => {
+    if (!onAddSavedJobActivity || !sessionAverages || !logTargetJobUrl) return;
+    const target = savedJobs.find((j) => j.sourceUrl === logTargetJobUrl);
+    if (!target) return;
+    const summary =
+      uiLang === 'az'
+        ? `Sınaq müsahibə nəticəsi: Aydınlıq ${sessionAverages.avgClarity}/100 · Ton ${sessionAverages.avgTone}/100 (${sessionAverages.count} cavab)`
+        : uiLang === 'ru'
+        ? `Результат мок-интервью: Ясность ${sessionAverages.avgClarity}/100 · Тон ${sessionAverages.avgTone}/100 (${sessionAverages.count} отв.)`
+        : `Mock interview score: Clarity ${sessionAverages.avgClarity}/100 · Tone ${sessionAverages.avgTone}/100 (${sessionAverages.count} turns)`;
+    const detailParts = [
+      role.trim() ? `${uiLang === 'ru' ? 'Роль' : uiLang === 'az' ? 'Vəzifə' : 'Role'}: ${role.trim()}` : '',
+      focusArea ? `${uiLang === 'ru' ? 'Фокус' : uiLang === 'az' ? 'Fokus' : 'Focus'}: ${copy.focusAreas[focusArea]}` : '',
+    ].filter(Boolean);
+
+    onAddSavedJobActivity(target.sourceUrl, {
+      kind: 'action',
+      summary,
+      detail: detailParts.join(' · ') || undefined,
+    });
+    const stamp = `${target.sourceUrl}:${sessionAverages.count}:${sessionAverages.avgClarity}:${sessionAverages.avgTone}`;
+    setLoggedKey(stamp);
+    setTimeout(() => {
+      setLoggedKey((curr) => (curr === stamp ? null : curr));
+    }, 3000);
+  };
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
@@ -918,6 +963,66 @@ export const InterviewSimulatorCard: React.FC<
 
       {turns.length > 0 && (
         <div className="space-y-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+          {onAddSavedJobActivity && savedJobs.length > 0 && sessionAverages && (
+            <div
+              id="sim-log-timeline-bar"
+              data-testid="sim-log-timeline-bar"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-md bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800"
+            >
+              <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                <Briefcase className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  {uiLang === 'az'
+                    ? 'Nəticəni vakansiya tarixçəsinə yaz:'
+                    : uiLang === 'ru'
+                    ? 'Записать балл в таймлайн вакансии:'
+                    : 'Log score to Job Timeline:'}
+                </span>
+                <select
+                  id="sim-log-job-select"
+                  value={logTargetJobUrl}
+                  onChange={(e) => setLogTargetJobUrl(e.target.value)}
+                  className="min-w-0 flex-1 sm:max-w-xs px-2.5 py-1 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                >
+                  {savedJobs.map((job) => (
+                    <option key={job.sourceUrl} value={job.sourceUrl}>
+                      {job.title} — {job.company}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                id="sim-log-timeline-btn"
+                type="button"
+                disabled={!logTargetJobUrl}
+                onClick={handleLogSessionToTimeline}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                {loggedKey ===
+                `${logTargetJobUrl}:${sessionAverages.count}:${sessionAverages.avgClarity}:${sessionAverages.avgTone}` ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>
+                      {uiLang === 'az'
+                        ? 'Tarixçəyə yazıldı'
+                        : uiLang === 'ru'
+                        ? 'Записано в таймлайн'
+                        : 'Logged to timeline'}
+                    </span>
+                  </>
+                ) : (
+                  <span>
+                    {uiLang === 'az'
+                      ? 'Tarixçəyə əlavə et'
+                      : uiLang === 'ru'
+                      ? 'Сохранить результат'
+                      : 'Log Score'}
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
+
           {turns.map((turn, idx) => {
             const fb = turn.feedback;
             const roundNum = turns.length - idx;

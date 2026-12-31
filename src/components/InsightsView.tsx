@@ -155,6 +155,81 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
     )[0];
   }, [healthSummary.components]);
 
+  const pipelineFunnel = useMemo(() => {
+    const jobs = workspace.savedJobs || [];
+    const saved = jobs.length;
+    const applied = jobs.filter((j) =>
+      j.applicationStatus === 'applied' ||
+      j.applicationStatus === 'interviewing' ||
+      j.applicationStatus === 'offer'
+    ).length;
+    const interviewing = jobs.filter((j) =>
+      j.applicationStatus === 'interviewing' || j.applicationStatus === 'offer'
+    ).length;
+    const offer = jobs.filter((j) => j.applicationStatus === 'offer').length;
+
+    const pct = (num: number, den: number) =>
+      den > 0 ? Math.round((num / den) * 100) : 0;
+
+    return {
+      total: saved,
+      stages: [
+        {
+          key: 'saved',
+          label:
+            uiLang === 'az'
+              ? 'Saxlanılan'
+              : uiLang === 'ru'
+              ? 'Сохранено'
+              : 'Saved',
+          count: saved,
+          widthPct: saved > 0 ? 100 : 0,
+          conversionPct: null as number | null,
+          barClass: 'bg-slate-400 dark:bg-slate-500',
+        },
+        {
+          key: 'applied',
+          label:
+            uiLang === 'az'
+              ? 'Müraciət edildi'
+              : uiLang === 'ru'
+              ? 'Отклики'
+              : 'Applied',
+          count: applied,
+          widthPct: pct(applied, saved),
+          conversionPct: saved > 0 ? pct(applied, saved) : null,
+          barClass: 'bg-sky-600 dark:bg-sky-500',
+        },
+        {
+          key: 'interviewing',
+          label:
+            uiLang === 'az'
+              ? 'Müsahibə'
+              : uiLang === 'ru'
+              ? 'Интервью'
+              : 'Interviewing',
+          count: interviewing,
+          widthPct: pct(interviewing, saved),
+          conversionPct: applied > 0 ? pct(interviewing, applied) : null,
+          barClass: 'bg-teal-600 dark:bg-teal-500',
+        },
+        {
+          key: 'offer',
+          label:
+            uiLang === 'az'
+              ? 'Təklif'
+              : uiLang === 'ru'
+              ? 'Оффер'
+              : 'Offer',
+          count: offer,
+          widthPct: pct(offer, saved),
+          conversionPct: interviewing > 0 ? pct(offer, interviewing) : null,
+          barClass: 'bg-emerald-600 dark:bg-emerald-500',
+        },
+      ],
+    };
+  }, [workspace.savedJobs, uiLang]);
+
   const savedInsights = workspace.careerGrowthInsights || null;
 
   const handleGenerateInsights = async (e?: React.FormEvent) => {
@@ -355,6 +430,82 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
       {insightsSubTab === 'overview' && (
         <div className="space-y-6">
           <WeeklyStatusReportCard uiLang={uiLang} workspace={workspace} />
+
+          {/* Application Conversion Funnel */}
+          <section
+            id="insights-pipeline-funnel"
+            data-testid="insights-pipeline-funnel"
+            aria-labelledby="insights-pipeline-funnel-heading"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-4 no-print"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+              <h2
+                id="insights-pipeline-funnel-heading"
+                className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+              >
+                {uiLang === 'az'
+                  ? 'Müraciət qıfı (Saved → Offer)'
+                  : uiLang === 'ru'
+                  ? 'Воронка откликов (Saved → Offer)'
+                  : 'Pipeline Conversion Funnel'}
+              </h2>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                {pipelineFunnel.total}{' '}
+                {uiLang === 'az'
+                  ? 'vakansiya izlənilir'
+                  : uiLang === 'ru'
+                  ? 'вакансий в трекере'
+                  : 'jobs tracked'}
+              </span>
+            </div>
+
+            {pipelineFunnel.total === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
+                {uiLang === 'az'
+                  ? 'Konversiya qıfını görmək üçün Vakansiyalar bölməsində iş elanı saxlayın.'
+                  : uiLang === 'ru'
+                  ? 'Сохраните вакансии в разделе «Вакансии», чтобы увидеть воронку конверсии.'
+                  : 'Save jobs in the Jobs tab to populate your conversion funnel.'}
+              </p>
+            ) : (
+              <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                {pipelineFunnel.stages.map((stage) => (
+                  <div
+                    key={stage.key}
+                    className="grid grid-cols-12 items-center gap-3 text-xs"
+                  >
+                    <div className="col-span-4 sm:col-span-3 font-medium text-slate-700 dark:text-slate-300 truncate">
+                      {stage.label}
+                    </div>
+                    <div className="col-span-5 sm:col-span-6">
+                      <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800 rounded overflow-hidden">
+                        <div
+                          className={`h-full rounded transition-all duration-300 ${stage.barClass}`}
+                          style={{
+                            width: `${stage.count > 0 ? Math.max(stage.widthPct, 4) : 0}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="col-span-3 flex items-baseline justify-end gap-2 font-mono tabular-nums">
+                      <span className="font-bold text-slate-900 dark:text-slate-100">
+                        {stage.count}
+                      </span>
+                      {stage.conversionPct !== null ? (
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 min-w-[3.25rem] text-right">
+                          {stage.conversionPct}%
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 dark:text-slate-600 min-w-[3.25rem] text-right">
+                          —
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
 
       {/* Career Health Score Telemetry Bridge */}
       <section

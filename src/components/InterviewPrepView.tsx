@@ -22,6 +22,7 @@ import type {
   InterviewQuestionCategory,
   JobListing,
   PostInterviewDebriefEntry,
+  SavedJobActivityEntry,
   ScheduledJobEvent,
   UiLanguage,
 } from '../types.ts';
@@ -58,6 +59,10 @@ interface InterviewPrepViewProps {
   onSavePrepKit: (kit: InterviewPrepKit) => void;
   onUpdateChecklist: (next: InterviewChecklistItem[]) => void;
   onUpdateDebriefs: (next: PostInterviewDebriefEntry[]) => void;
+  onAddSavedJobActivity?: (
+    sourceUrl: string,
+    entry: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>
+  ) => void;
   onClearPrefill?: () => void;
 }
 
@@ -91,6 +96,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   onSavePrepKit,
   onUpdateChecklist,
   onUpdateDebriefs,
+  onAddSavedJobActivity,
   onClearPrefill,
 }) => {
   const copy = UI_COPY[uiLang].interview;
@@ -424,6 +430,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           initialVoiceMode={Boolean(initialVoiceMode)}
           savedJobs={savedJobs}
           prefillJobId={simulatorJobId}
+          onAddSavedJobActivity={onAddSavedJobActivity}
         />
       )}
 

@@ -33,6 +33,7 @@ import { getLocalDateKey } from '../lib/followUpNotifications.ts';
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
 import { recordDailyActivity } from '../lib/activityStreak.ts';
+import { getJobStaleInfo } from '../lib/jobPipelineUtils.ts';
 import { GoogleSignInButton } from './GoogleSignInButton.tsx';
 import { FollowUpTemplatesCard } from './FollowUpTemplatesCard.tsx';
 import { FollowUpCadenceCard } from './FollowUpCadenceCard.tsx';
@@ -172,6 +173,69 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
     }
     return map;
   }, [dueFollowUps]);
+
+  const staleJobs = useMemo(() => {
+    return savedJobs
+      .map((job) => ({
+        job,
+        stale: getJobStaleInfo(job, uiLang),
+      }))
+      .filter((item) => item.stale.isStale)
+      .sort((a, b) => b.stale.daysSinceUpdate - a.stale.daysSinceUpdate);
+  }, [savedJobs, uiLang]);
+
+  const handleDraftBumpForStaleJob = (job: JobListing, daysSinceUpdate: number) => {
+    const emailContact = (job.contacts || []).find(
+      (c) => c.channel === 'email' && c.handleOrEmail && c.handleOrEmail.includes('@')
+    );
+    const contactName = emailContact?.name?.trim() || '';
+    const candidateName = profile.fullName?.trim() || '';
+    const to = emailContact?.handleOrEmail?.trim() || '';
+    const company = job.company?.trim() || '';
+    const roleTitle = job.title?.trim() || '';
+
+    const subject =
+      uiLang === 'az'
+        ? `Təqib: ${roleTitle}${company ? ` — ${company}` : ''}`
+        : uiLang === 'ru'
+        ? `Follow-up: ${roleTitle}${company ? ` — ${company}` : ''}`
+        : `Follow-up: ${roleTitle}${company ? ` — ${company}` : ''}`;
+
+    const greeting = contactName
+      ? uiLang === 'az'
+        ? `Salam ${contactName},`
+        : uiLang === 'ru'
+        ? `Здравствуйте, ${contactName},`
+        : `Hi ${contactName},`
+      : uiLang === 'az'
+      ? 'Salam,'
+      : uiLang === 'ru'
+      ? 'Здравствуйте,'
+      : 'Hi hiring team,';
+
+    const body =
+      uiLang === 'az'
+        ? `${greeting}\n\n${company} şirkətindəki "${roleTitle}" vakansiyası üzrə müraciətimi qısa xatırlatmaq istədim (son yenilənmədən ${daysSinceUpdate} gün keçib). Rol mənim üçün çox maraqlıdır və növbəti mərhələlər və ya qısa müsahibə üçün uyğun olduğunuz vaxtı eşitməyə şad olaram.\n\nƏlavə sualınız olarsa məmnuniyyətlə cavablandıraram.\n\nHörmətlə,\n${candidateName || '[Adınız]'}`
+        : uiLang === 'ru'
+        ? `${greeting}\n\nХотел(а) бы коротко уточнить статус моей заявки на позицию «${roleTitle}» в ${company} (прошло ${daysSinceUpdate} дн. с последнего обновления). Эта роль по-прежнему мне очень интересна, и буду рад(а) обсудить следующие шаги или ответить на дополнительные вопросы.\n\nС уважением,\n${candidateName || '[Ваше имя]'}`
+        : `${greeting}\n\nI wanted to briefly follow up on my application for the ${roleTitle} role at ${company} (it has been ${daysSinceUpdate} days since the last update). I remain very interested in the team and would be glad to share any additional details or connect for a quick conversation about next steps.\n\nBest regards,\n${candidateName || '[Your Name]'}`;
+
+    const draft: EmailDraft = {
+      id: `draft_bump_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      to,
+      subject,
+      body,
+      company: company || undefined,
+      role: roleTitle || undefined,
+      status: 'pending_confirmation',
+      isFollowUp: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    onAddDraft(draft);
+    setOutreachSubTab('drafts');
+    onOpenConfirmModal(draft);
+  };
 
   const handleLoadInbox = async () => {
     if (!gmailToken || loadingInbox) return;
@@ -381,12 +445,12 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
             <span>{copy.subTabs.followups}</span>
             <span
               className={`font-mono tabular-nums text-[11px] ml-0.5 ${
-                dueFollowUps.length > 0
+                dueFollowUps.length > 0 || staleJobs.length > 0
                   ? 'text-amber-700 dark:text-amber-300 font-bold'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              {followUps.length}
+              {followUps.length + staleJobs.length}
             </span>
           </button>
 
@@ -795,6 +859,104 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
       {/* Follow-up Tracker & AZ/RU/EN Templates Sub-tab Panel */}
       {outreachSubTab === 'followups' && (
         <div className="space-y-6">
+          {staleJobs.length > 0 && (
+            <section
+              id="outreach-stale-jobs-panel"
+              data-testid="outreach-stale-jobs-panel"
+              className="bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 rounded-lg p-5 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {uiLang === 'az'
+                      ? 'Təqib gözləyən sakit vakansiyalar'
+                      : uiLang === 'ru'
+                      ? 'Затихшие вакансии, требующие follow-up'
+                      : 'Stale Applications Needing Follow-Up'}
+                  </h2>
+                  <span className="font-mono tabular-nums text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    · {staleJobs.length}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {uiLang === 'az'
+                    ? 'Bir kliklə təqib məktubu qaralaması yaradın'
+                    : uiLang === 'ru'
+                    ? 'Создайте черновик follow-up письма в один клик'
+                    : 'Create a follow-up bump draft in one click'}
+                </p>
+              </div>
+
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {staleJobs.map(({ job, stale }) => {
+                  const statusKey = (job.applicationStatus || 'saved') as SavedJobApplicationStatus;
+                  const statusLabel = stageLabels[statusKey] || statusKey;
+                  const emailContact = (job.contacts || []).find(
+                    (c) => c.channel === 'email' && c.handleOrEmail
+                  );
+                  return (
+                    <div
+                      key={job.sourceUrl}
+                      className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {job.title}
+                          </span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            · {job.company}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="text-slate-600 dark:text-slate-400 font-medium">
+                            {statusLabel}
+                          </span>
+                          <span className="text-slate-300 dark:text-slate-700">·</span>
+                          <span
+                            className={`font-mono tabular-nums font-semibold ${
+                              stale.severity === 'urgent'
+                                ? 'text-red-700 dark:text-red-300'
+                                : 'text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {stale.label}
+                          </span>
+                          {emailContact?.handleOrEmail && (
+                            <>
+                              <span className="text-slate-300 dark:text-slate-700">·</span>
+                              <span className="text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
+                                {emailContact.handleOrEmail}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDraftBumpForStaleJob(job, stale.daysSinceUpdate)
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>
+                          {uiLang === 'az'
+                            ? 'Təqib məktubu yaz'
+                            : uiLang === 'ru'
+                            ? 'Черновик Follow-Up'
+                            : 'Draft Bump'}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           <FollowUpCadenceCard
             uiLang={uiLang}
             profile={profile}

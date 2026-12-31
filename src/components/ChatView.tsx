@@ -18,6 +18,9 @@ import {
   X,
   Paperclip,
   AlertCircle,
+  Copy,
+  Check,
+  Download,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -173,6 +176,60 @@ export const ChatView: React.FC<ChatViewProps> = ({
   });
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const optionsMenuRef = useRef<HTMLDivElement>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+
+  const handleCopyMessage = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgId(id);
+      setTimeout(() => {
+        setCopiedMsgId((curr) => (curr === id ? null : curr));
+      }, 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleExportChatMd = () => {
+    const dateKey = new Date().toISOString().slice(0, 10);
+    const headerTitle =
+      uiLang === 'az'
+        ? '# NIGAR Söhbət Tarixçəsi'
+        : uiLang === 'ru'
+        ? '# История чата с NIGAR'
+        : '# NIGAR Chat Transcript';
+    const exportedLabel =
+      uiLang === 'az'
+        ? 'İxrac tarixi'
+        : uiLang === 'ru'
+        ? 'Дата экспорта'
+        : 'Exported';
+    const userLabel =
+      uiLang === 'az' ? 'Siz' : uiLang === 'ru' ? 'Вы' : 'You';
+
+    const sections = messages.map((m) => {
+      const ts = new Date(m.timestamp).toLocaleString();
+      const speaker = m.role === 'user' ? userLabel : UI_COPY[uiLang].brandTitle;
+      const attachLines =
+        m.attachments && m.attachments.length > 0
+          ? `\n\n_${uiLang === 'az' ? 'Əlavələr' : uiLang === 'ru' ? 'Вложения' : 'Attachments'}: ${m.attachments
+              .map((a) => `${a.name} (${a.kind})`)
+              .join(', ')}_`
+          : '';
+      return `## ${speaker} · ${ts}\n\n${m.text}${attachLines}`;
+    });
+
+    const content = `${headerTitle}\n\n${exportedLabel}: ${dateKey}\n\n---\n\n${sections.join('\n\n---\n\n')}\n`;
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nigar_chat_${dateKey}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const handleDismissChecklist = () => {
     setChecklistDismissed(true);
@@ -473,6 +530,27 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 </button>
               )}
 
+              <button
+                id="chat-menu-export-md-btn"
+                type="button"
+                role="menuitem"
+                disabled={messages.length === 0}
+                onClick={() => {
+                  setOptionsMenuOpen(false);
+                  handleExportChatMd();
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                <span className="truncate">
+                  {uiLang === 'az'
+                    ? 'Söhbəti ixrac et (.md)'
+                    : uiLang === 'ru'
+                    ? 'Экспорт чата (.md)'
+                    : 'Export chat (.md)'}
+                </span>
+              </button>
+
               <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
 
               <button
@@ -708,16 +786,66 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-2">
-                  {!prevSameRole && (
-                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {UI_COPY[uiLang].brandTitle}
-                      </span>
+                  <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    {!prevSameRole ? (
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          {UI_COPY[uiLang].brandTitle}
+                        </span>
+                        <span className="opacity-0 group-hover:opacity-100 transition-opacity font-mono tabular-nums text-[11px]">
+                          · {timeLabel}
+                        </span>
+                      </div>
+                    ) : (
                       <span className="opacity-0 group-hover:opacity-100 transition-opacity font-mono tabular-nums text-[11px]">
-                        · {timeLabel}
+                        {timeLabel}
                       </span>
-                    </div>
-                  )}
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyMessage(msg.id, msg.text)}
+                      aria-label={
+                        uiLang === 'az'
+                          ? 'Cavabı kopyala'
+                          : uiLang === 'ru'
+                          ? 'Скопировать ответ'
+                          : 'Copy message'
+                      }
+                      title={
+                        uiLang === 'az'
+                          ? 'Cavabı kopyala'
+                          : uiLang === 'ru'
+                          ? 'Скопировать ответ'
+                          : 'Copy message'
+                      }
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-teal-700 dark:hover:text-teal-300 rounded hover:bg-slate-100 dark:hover:bg-slate-800 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity shrink-0"
+                    >
+                      {copiedMsgId === msg.id ? (
+                        <>
+                          <Check className="w-3 h-3 text-teal-600 dark:text-teal-400" />
+                          <span className="text-teal-700 dark:text-teal-300">
+                            {uiLang === 'az'
+                              ? 'Kopyalandı'
+                              : uiLang === 'ru'
+                              ? 'Скопировано'
+                              : 'Copied'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>
+                            {uiLang === 'az'
+                              ? 'Kopyala'
+                              : uiLang === 'ru'
+                              ? 'Копир.'
+                              : 'Copy'}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
 
                   <div className="text-[14.5px] leading-[1.65] text-slate-800 dark:text-slate-100 whitespace-pre-wrap">
                     {msg.text}
