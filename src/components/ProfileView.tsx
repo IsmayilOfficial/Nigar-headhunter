@@ -360,6 +360,120 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
         </div>
 
+        {/* Profile Completeness Meter */}
+        {(() => {
+          const checks: { key: string; label: string; done: boolean }[] = [
+            {
+              key: 'fullName',
+              label: uiLang === 'az' ? 'Ad və Soyad' : uiLang === 'ru' ? 'Имя и фамилия' : 'Full name',
+              done: Boolean(form.fullName?.trim()),
+            },
+            {
+              key: 'targetRole',
+              label: uiLang === 'az' ? 'Hədəf vəzifə' : uiLang === 'ru' ? 'Целевая роль' : 'Target role',
+              done: Boolean(form.targetRole?.trim()),
+            },
+            {
+              key: 'industry',
+              label: uiLang === 'az' ? 'Sektor' : uiLang === 'ru' ? 'Индустрия' : 'Industry',
+              done: Boolean(form.industry?.trim()),
+            },
+            {
+              key: 'yearsOfExperience',
+              label: uiLang === 'az' ? 'Təcrübə ili' : uiLang === 'ru' ? 'Стаж' : 'Years exp.',
+              done: Boolean(form.yearsOfExperience?.trim()),
+            },
+            {
+              key: 'salaryExpectation',
+              label: uiLang === 'az' ? 'Maaş gözləntisi' : uiLang === 'ru' ? 'Ожидания по ЗП' : 'Salary goal',
+              done: Boolean(form.salaryExpectation?.trim()),
+            },
+            {
+              key: 'skills',
+              label: uiLang === 'az' ? 'Bacarıqlar' : uiLang === 'ru' ? 'Навыки' : 'Skills',
+              done: (form.skills || []).length > 0,
+            },
+            {
+              key: 'experience',
+              label: uiLang === 'az' ? 'İş təcrübəsi' : uiLang === 'ru' ? 'Опыт работы' : 'Experience',
+              done: (form.experience || []).length > 0,
+            },
+            {
+              key: 'summary',
+              label: uiLang === 'az' ? 'Qısa xülasə' : uiLang === 'ru' ? 'О себе' : 'Summary',
+              done: Boolean(form.summary?.trim()),
+            },
+          ];
+          const doneCount = checks.filter((c) => c.done).length;
+          const pct = Math.round((doneCount / checks.length) * 100);
+          const missing = checks.filter((c) => !c.done);
+
+          return (
+            <div
+              id="profile-completeness-meter"
+              data-testid="profile-completeness-meter"
+              className="p-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  {uiLang === 'az'
+                    ? 'Profil tamlığı'
+                    : uiLang === 'ru'
+                    ? 'Заполненность профиля'
+                    : 'Profile Completeness'}
+                </span>
+                <span
+                  className={`font-mono tabular-nums font-bold ${
+                    pct === 100
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-teal-700 dark:text-teal-300'
+                  }`}
+                >
+                  {pct}% ({doneCount}/{checks.length})
+                </span>
+              </div>
+              <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded overflow-hidden">
+                <div
+                  className={`h-full rounded transition-all duration-300 ${
+                    pct === 100
+                      ? 'bg-emerald-600 dark:bg-emerald-500'
+                      : 'bg-teal-600 dark:bg-teal-500'
+                  }`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              {missing.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {uiLang === 'az'
+                      ? 'Əlavə edin:'
+                      : uiLang === 'ru'
+                      ? 'Не хватает:'
+                      : 'Missing:'}
+                  </span>
+                  {missing.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => {
+                        setProfileSubTab('details');
+                        setTimeout(() => {
+                          document
+                            .getElementById('profile-details-form')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }, 40);
+                      }}
+                      className="px-2 py-0.5 font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
+                    >
+                      + {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"

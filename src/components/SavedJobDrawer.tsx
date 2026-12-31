@@ -5,6 +5,7 @@ import {
   CalendarPlus,
   Check,
   Clock,
+  Copy,
   ExternalLink,
   FileText,
   History,
@@ -70,6 +71,7 @@ interface SavedJobDrawerProps {
   onNegotiateSalaryForJob?: (job: JobListing) => void;
   onScheduleJobInCalendar?: (job: JobListing) => void;
   onOpenApplicationKit?: (job: JobListing) => void;
+  onRemoveJob?: (job: JobListing) => void;
 }
 
 function safeHttpUrl(raw?: string): string | null {
@@ -120,6 +122,7 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
   onNegotiateSalaryForJob,
   onScheduleJobInCalendar,
   onOpenApplicationKit,
+  onRemoveJob,
 }) => {
   const jobsCopy = UI_COPY[uiLang].jobs;
   const drawerCopy = jobsCopy.activityDrawer;
@@ -131,6 +134,41 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
   const [activeTab, setActiveTab] = useState<SavedJobDrawerTab>(initialTab);
   const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
+  const [copiedBrief, setCopiedBrief] = useState(false);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+
+  useEffect(() => {
+    setConfirmingRemove(false);
+    setCopiedBrief(false);
+  }, [job?.sourceUrl, open]);
+
+  const handleCopyJobBrief = async () => {
+    if (!job) return;
+    const lines = [
+      `# ${job.title} — ${job.company}`,
+      job.location ? `- **Location**: ${job.location}` : '',
+      job.salary ? `- **Salary**: ${job.salary}` : '',
+      `- **Status**: ${job.applicationStatus || 'saved'}`,
+      job.sourceUrl ? `- **URL**: ${job.sourceUrl}` : '',
+      job.requirements?.length
+        ? `\n## Requirements\n${job.requirements.map((r) => `- ${r}`).join('\n')}`
+        : '',
+      job.missingGaps?.length
+        ? `\n## Gaps\n${job.missingGaps.map((g) => `- ${g}`).join('\n')}`
+        : '',
+      job.notes?.trim() ? `\n## Notes\n${job.notes.trim()}` : '',
+      job.companyIntel?.companyOverview
+        ? `\n## Company Intel\n${job.companyIntel.companyOverview}`
+        : '',
+    ].filter(Boolean);
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedBrief(true);
+      setTimeout(() => setCopiedBrief(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
   const [notesSavedFlash, setNotesSavedFlash] = useState(false);
   const [newEntryText, setNewEntryText] = useState('');
   const [newEntryKind, setNewEntryKind] = useState<
@@ -342,15 +380,88 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
               )}
             </div>
           </div>
-          <button
-            id="saved-job-drawer-close"
-            type="button"
-            onClick={onClose}
-            aria-label={drawerCopy.closeAria}
-            className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              id="saved-job-drawer-copy-brief"
+              type="button"
+              onClick={() => void handleCopyJobBrief()}
+              aria-label={
+                uiLang === 'az'
+                  ? 'Xülasəni kopyala'
+                  : uiLang === 'ru'
+                  ? 'Скопировать бриф'
+                  : 'Copy job brief'
+              }
+              title={
+                uiLang === 'az'
+                  ? 'Xülasəni kopyala'
+                  : uiLang === 'ru'
+                  ? 'Скопировать бриф'
+                  : 'Copy job brief'
+              }
+              className="p-2 text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              {copiedBrief ? (
+                <Check className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+              ) : (
+                <Copy className="w-4 h-4" />
+              )}
+            </button>
+
+            {onRemoveJob && (
+              confirmingRemove ? (
+                <button
+                  id="saved-job-drawer-confirm-remove"
+                  type="button"
+                  onClick={() => {
+                    onRemoveJob(job);
+                    setConfirmingRemove(false);
+                    onClose();
+                  }}
+                  className="px-2 py-1 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded transition-colors whitespace-nowrap"
+                >
+                  {uiLang === 'az'
+                    ? 'Silməyi təsdiqlə'
+                    : uiLang === 'ru'
+                    ? 'Удалить?'
+                    : 'Remove?'}
+                </button>
+              ) : (
+                <button
+                  id="saved-job-drawer-remove"
+                  type="button"
+                  onClick={() => setConfirmingRemove(true)}
+                  aria-label={
+                    uiLang === 'az'
+                      ? 'Vakansiyanı sil'
+                      : uiLang === 'ru'
+                      ? 'Удалить вакансию'
+                      : 'Remove saved job'
+                  }
+                  title={
+                    uiLang === 'az'
+                      ? 'Vakansiyanı sil'
+                      : uiLang === 'ru'
+                      ? 'Удалить вакансию'
+                      : 'Remove saved job'
+                  }
+                  className="p-2 text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )
+            )}
+
+            <button
+              id="saved-job-drawer-close"
+              type="button"
+              onClick={onClose}
+              aria-label={drawerCopy.closeAria}
+              className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Drawer Sub-Tabs */}

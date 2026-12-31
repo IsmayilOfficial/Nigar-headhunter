@@ -3,6 +3,8 @@ import {
   ArrowRight,
   Award,
   Check,
+  Copy,
+  Download,
   ExternalLink,
   RotateCcw,
   Scale,
@@ -314,9 +316,56 @@ export const OfferComparatorCard: React.FC<OfferComparatorCardProps> = ({
     }));
   };
 
+  const [copiedMatrix, setCopiedMatrix] = useState(false);
+
   const handleResetAll = () => {
     setRatingsByUrl({});
     setWeights({ ...DEFAULT_WEIGHTS });
+  };
+
+  const buildComparisonMarkdown = () => {
+    const dateKey = new Date().toISOString().slice(0, 10);
+    const ranked = [...scoredItems].sort((a, b) => b.score100 - a.score100);
+    const lines = [
+      `# ${copy.title}`,
+      '',
+      `- **Date**: ${dateKey}`,
+      `- **Currency**: ${currency}`,
+      `- **Weights**: Salary ${weights.salary} · Fit ${weights.fit} · Growth ${weights.growth} · Flexibility ${weights.flexibility} · Benefits ${weights.benefits}`,
+      '',
+      '| Rank | Role | Company | Mid Salary | Score | Growth | Flexibility | Benefits |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- |',
+      ...ranked.map((item, idx) => {
+        const sal = item.midSalary !== null ? `${item.midSalary.toLocaleString()} ${currency}` : (item.job.salary || '—');
+        return `| #${idx + 1} | ${item.job.title.replace(/\|/g, '/')} | ${item.job.company.replace(/\|/g, '/')} | ${sal} | **${item.score100}/100** | ${item.ratings.growth}/5 | ${item.ratings.flexibility}/5 | ${item.ratings.benefits}/5 |`;
+      }),
+    ];
+    return lines.join('\n') + '\n';
+  };
+
+  const handleCopyMatrix = async () => {
+    try {
+      await navigator.clipboard.writeText(buildComparisonMarkdown());
+      setCopiedMatrix(true);
+      setTimeout(() => setCopiedMatrix(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleDownloadMatrixMd = () => {
+    const dateKey = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([buildComparisonMarkdown()], {
+      type: 'text/markdown;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `offer_comparison_${dateKey}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   if (savedJobs.length < 2) {
@@ -398,6 +447,44 @@ export const OfferComparatorCard: React.FC<OfferComparatorCardProps> = ({
               </button>
             ))}
           </div>
+
+          <button
+            id="comparator-copy-md-btn"
+            type="button"
+            disabled={scoredItems.length === 0}
+            onClick={() => void handleCopyMatrix()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+          >
+            {copiedMatrix ? (
+              <Check className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {copiedMatrix
+                ? uiLang === 'az'
+                  ? 'Kopyalandı'
+                  : uiLang === 'ru'
+                  ? 'Скопировано'
+                  : 'Copied'
+                : uiLang === 'az'
+                ? 'Kopyala'
+                : uiLang === 'ru'
+                ? 'Копировать'
+                : 'Copy'}
+            </span>
+          </button>
+
+          <button
+            id="comparator-download-md-btn"
+            type="button"
+            disabled={scoredItems.length === 0}
+            onClick={handleDownloadMatrixMd}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/50 disabled:opacity-50 transition-colors whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>.md</span>
+          </button>
 
           <button
             type="button"

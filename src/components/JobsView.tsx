@@ -1887,6 +1887,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
         onNegotiateSalaryForJob={onNegotiateSalaryForJob}
         onScheduleJobInCalendar={handleScheduleJobInCalendar}
         onOpenApplicationKit={onOpenApplicationKit}
+        onRemoveJob={onToggleSaveJob}
       />
     </div>
   );

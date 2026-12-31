@@ -14,6 +14,7 @@ import {
   Check,
   ArrowRight,
   MessageSquare,
+  Trash2,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -56,6 +57,7 @@ interface OutreachViewProps {
   onGoogleSignIn: () => void;
   onOpenConfirmModal: (draft: EmailDraft) => void;
   onAddDraft: (draft: EmailDraft) => void;
+  onDeleteDraft?: (draftId: string) => void;
   onPrepareFollowUpDraft: (record: FollowUpRecord) => void;
   onSnoozeFollowUp: (record: FollowUpRecord) => void;
   onMarkFollowUpReplied: (record: FollowUpRecord) => void;
@@ -129,6 +131,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   onGoogleSignIn,
   onOpenConfirmModal,
   onAddDraft,
+  onDeleteDraft,
   onPrepareFollowUpDraft,
   onSnoozeFollowUp,
   onMarkFollowUpReplied,
@@ -153,6 +156,7 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
   const [newSubject, setNewSubject] = useState('');
   const [newBody, setNewBody] = useState('');
   const [newCompany, setNewCompany] = useState('');
+  const [draftFilter, setDraftFilter] = useState<'all' | 'pending' | 'sent'>('all');
 
   const [showAddFollowUp, setShowAddFollowUp] = useState(false);
   const [fuCompany, setFuCompany] = useState('');
@@ -576,53 +580,147 @@ export const OutreachView: React.FC<OutreachViewProps> = ({
           id="outreach-drafts-panel"
           className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {copy.draftsTitle}
             </h2>
-            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              {drafts.length}
-            </span>
+
+            {drafts.length > 0 && (() => {
+              const pendingCount = drafts.filter((d) => d.status !== 'sent').length;
+              const sentCount = drafts.filter((d) => d.status === 'sent').length;
+              const tabs: { key: 'all' | 'pending' | 'sent'; label: string; count: number }[] = [
+                {
+                  key: 'all',
+                  label: uiLang === 'az' ? 'Hamısı' : uiLang === 'ru' ? 'Все' : 'All',
+                  count: drafts.length,
+                },
+                {
+                  key: 'pending',
+                  label: uiLang === 'az' ? 'Gözləyir' : uiLang === 'ru' ? 'Черновики' : 'Pending',
+                  count: pendingCount,
+                },
+                {
+                  key: 'sent',
+                  label: uiLang === 'az' ? 'Göndərilib' : uiLang === 'ru' ? 'Отправлено' : 'Sent',
+                  count: sentCount,
+                },
+              ];
+              return (
+                <div
+                  role="tablist"
+                  aria-label={copy.draftsTitle}
+                  className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md"
+                >
+                  {tabs.map((tab) => (
+                    <button
+                      key={tab.key}
+                      id={`outreach-draft-filter-${tab.key}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={draftFilter === tab.key}
+                      onClick={() => setDraftFilter(tab.key)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+                        draftFilter === tab.key
+                          ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="font-mono tabular-nums text-[11px] opacity-75">
+                        {tab.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
 
-          {drafts.length > 0 ? (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
-              {drafts.map((draft) => (
-                <div key={draft.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {draft.subject}
+          {(() => {
+            const visibleDrafts = drafts.filter((d) => {
+              if (draftFilter === 'pending') return d.status !== 'sent';
+              if (draftFilter === 'sent') return d.status === 'sent';
+              return true;
+            });
+
+            if (drafts.length === 0) {
+              return <p className="text-sm text-slate-500 dark:text-slate-400">{copy.noDrafts}</p>;
+            }
+
+            if (visibleDrafts.length === 0) {
+              return (
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
+                  {uiLang === 'az'
+                    ? 'Bu filtr üzrə qaralama yoxdur.'
+                    : uiLang === 'ru'
+                    ? 'Нет писем по выбранному фильтру.'
+                    : 'No drafts match this filter.'}
+                </p>
+              );
+            }
+
+            return (
+              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                {visibleDrafts.map((draft) => (
+                  <div key={draft.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {draft.subject}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {draft.to}
+                          {draft.company ? ` · ${draft.company}` : ''}
+                        </div>
                       </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {draft.to}
-                        {draft.company ? ` · ${draft.company}` : ''}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {draft.status === 'sent' ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-400 whitespace-nowrap">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {copy.sentLabel}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!gmailToken}
+                            onClick={() => onOpenConfirmModal(draft)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <Send className="w-3 h-3" />
+                            <span>{copy.reviewAndSend}</span>
+                          </button>
+                        )}
+                        {onDeleteDraft && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteDraft(draft.id)}
+                            aria-label={
+                              uiLang === 'az'
+                                ? 'Qaralamanı sil'
+                                : uiLang === 'ru'
+                                ? 'Удалить черновик'
+                                : 'Delete draft'
+                            }
+                            title={
+                              uiLang === 'az'
+                                ? 'Qaralamanı sil'
+                                : uiLang === 'ru'
+                                ? 'Удалить черновик'
+                                : 'Delete draft'
+                            }
+                            className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
-                    {draft.status === 'sent' ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-400 whitespace-nowrap shrink-0">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        {copy.sentLabel}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!gmailToken}
-                        onClick={() => onOpenConfirmModal(draft)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap shrink-0"
-                      >
-                        <Send className="w-3 h-3" />
-                        <span>{copy.reviewAndSend}</span>
-                      </button>
-                    )}
+                    <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">{draft.body}</p>
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">{draft.body}</p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-slate-500 dark:text-slate-400">{copy.noDrafts}</p>
-          )}
+                ))}
+              </div>
+            );
+          })()}
         </section>
         </div>
       )}

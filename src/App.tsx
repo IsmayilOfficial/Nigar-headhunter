@@ -2446,6 +2446,12 @@ export default function App() {
                   drafts: [draft, ...prev.drafts],
                 }));
               }}
+              onDeleteDraft={(draftId) => {
+                setWorkspace((prev) => ({
+                  ...prev,
+                  drafts: prev.drafts.filter((d) => d.id !== draftId),
+                }));
+              }}
               onPrepareFollowUpDraft={handlePrepareFollowUpDraft}
               onSnoozeFollowUp={handleSnoozeFollowUp}
               onMarkFollowUpReplied={handleMarkFollowUpReplied}
