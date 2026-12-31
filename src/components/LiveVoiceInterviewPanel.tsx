@@ -2,9 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Mic,
   MicOff,
+  Pause,
   Play,
   RefreshCw,
+  RotateCcw,
   Send,
+  Timer,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -43,6 +46,12 @@ const FILLER_WORDS: Record<DocLanguage, string[]> = {
   az: ['şey', 'yəni', 'deməli', 'belə', 'eee', 'hmm'],
 };
 
+const TIMER_PRESETS = [60, 90, 120, 180] as const;
+const WPM_MIN = 60;
+const WPM_MAX = 220;
+const WPM_IDEAL_LOW = 105;
+const WPM_IDEAL_HIGH = 165;
+
 const COPY: Record<
   UiLanguage,
   {
@@ -63,11 +72,28 @@ const COPY: Record<
     submitBtn: string;
     evaluatingBtn: string;
     elapsedLabel: string;
+    countdownLabel: string;
+    targetLabel: string;
+    timerStart: string;
+    timerPause: string;
+    timerReset: string;
+    timerWarning: string;
+    timerOvertime: string;
+    timerReady: string;
+    timerRunning: string;
+    timerPaused: string;
     paceLabel: string;
-    fillersLabel: string;
+    paceTargetHint: string;
+    paceIdle: string;
     paceIdeal: string;
     paceFast: string;
     paceSlow: string;
+    paceTipIdle: string;
+    paceTipIdeal: string;
+    paceTipFast: string;
+    paceTipSlow: string;
+    fillersLabel: string;
+    wordsUnit: string;
     clearBtn: string;
   }
 > = {
@@ -91,11 +117,28 @@ const COPY: Record<
     submitBtn: 'Cavabı bitir və AI rəy al',
     evaluatingBtn: 'Qiymətləndirilir…',
     elapsedLabel: 'Vaxt',
-    paceLabel: 'Temp',
-    fillersLabel: 'Parazit söz',
+    countdownLabel: 'Geri sayım',
+    targetLabel: 'Hədəf',
+    timerStart: 'Başlat',
+    timerPause: 'Dayandır',
+    timerReset: 'Sıfırla',
+    timerWarning: 'Yekunlaşdırın',
+    timerOvertime: 'Vaxt bitdi',
+    timerReady: 'Hazırdır',
+    timerRunning: 'Gedişdə',
+    timerPaused: 'Fasilə',
+    paceLabel: 'Nitq tempi',
+    paceTargetHint: 'Hədəf: 105–165 WPM',
+    paceIdle: 'Gözlənilir',
     paceIdeal: 'İdeal temp',
     paceFast: 'Çox sürətli',
-    paceSlow: 'Sakit / yavaş',
+    paceSlow: 'Bir qədər yavaş',
+    paceTipIdle: 'Temp 4 saniyə danışdıqdan sonra hesablanır.',
+    paceTipIdeal: 'Aydın və sakit temp — belə davam edin.',
+    paceTipFast: 'Bir az yavaşlayın və nəfəs fasiləsi verin.',
+    paceTipSlow: 'Fikrinizi bir qədər daha dinamik çatdırın.',
+    fillersLabel: 'Parazit söz',
+    wordsUnit: 'söz',
     clearBtn: 'Təmizlə',
   },
   ru: {
@@ -118,11 +161,28 @@ const COPY: Record<
     submitBtn: 'Завершить ответ и получить оценку AI',
     evaluatingBtn: 'Оцениваю…',
     elapsedLabel: 'Время',
-    paceLabel: 'Темп',
-    fillersLabel: 'Слова-паразиты',
+    countdownLabel: 'Таймер ответа',
+    targetLabel: 'Лимит',
+    timerStart: 'Старт',
+    timerPause: 'Пауза',
+    timerReset: 'Сброс',
+    timerWarning: 'Пора завершать',
+    timerOvertime: 'Сверх лимита',
+    timerReady: 'Готов',
+    timerRunning: 'Идёт отсчёт',
+    timerPaused: 'Пауза',
+    paceLabel: 'Темп речи',
+    paceTargetHint: 'Норма: 105–165 WPM',
+    paceIdle: 'Ожидание',
     paceIdeal: 'Идеальный темп',
     paceFast: 'Слишком быстро',
-    paceSlow: 'Спокойно / медленно',
+    paceSlow: 'Немного медленно',
+    paceTipIdle: 'Темп рассчитается после 4 секунд речи.',
+    paceTipIdeal: 'Уверенный и ровный ритм — продолжайте.',
+    paceTipFast: 'Слегка сбавьте темп для лучшей дикции.',
+    paceTipSlow: 'Чуть ускорьтесь, чтобы держать динамику.',
+    fillersLabel: 'Слова-паразиты',
+    wordsUnit: 'слов',
     clearBtn: 'Очистить',
   },
   en: {
@@ -144,12 +204,29 @@ const COPY: Record<
       'Click Start Speaking and talk naturally — your transcript appears here in real time…',
     submitBtn: 'Finish Answer & Get AI Feedback',
     evaluatingBtn: 'Evaluating…',
-    elapsedLabel: 'Timer',
-    paceLabel: 'Pace',
-    fillersLabel: 'Fillers',
+    elapsedLabel: 'Elapsed',
+    countdownLabel: 'Answer countdown',
+    targetLabel: 'Target',
+    timerStart: 'Start',
+    timerPause: 'Pause',
+    timerReset: 'Reset',
+    timerWarning: 'Wrap up soon',
+    timerOvertime: 'Overtime',
+    timerReady: 'Ready',
+    timerRunning: 'Running',
+    timerPaused: 'Paused',
+    paceLabel: 'Speech pace',
+    paceTargetHint: 'Target: 105–165 WPM',
+    paceIdle: 'Waiting',
     paceIdeal: 'Ideal pace',
-    paceFast: 'Slightly fast',
-    paceSlow: 'Measured / slow',
+    paceFast: 'Too fast',
+    paceSlow: 'Too slow',
+    paceTipIdle: 'Live pace activates after 4 seconds of speaking.',
+    paceTipIdeal: 'Steady, confident rhythm — keep going.',
+    paceTipFast: 'Slow down slightly and pause between points.',
+    paceTipSlow: 'Pick up the energy slightly to stay crisp.',
+    fillersLabel: 'Fillers',
+    wordsUnit: 'words',
     clearBtn: 'Clear',
   },
 };
@@ -171,7 +248,9 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
   const [muted, setMuted] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [speechRate, setSpeechRate] = useState<number>(1.0);
+  const [targetSeconds, setTargetSeconds] = useState<number>(120);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [timerRunning, setTimerRunning] = useState(false);
   const [micError, setMicError] = useState('');
   const [audioLevels, setAudioLevels] = useState<number[]>(() =>
     Array.from({ length: 12 }, () => 18)
@@ -182,6 +261,8 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastSpokenQuestionRef = useRef<string>('');
+  const warnedCueRef = useRef<boolean>(false);
+  const overtimeCueRef = useRef<boolean>(false);
 
   const speechSupported = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -255,14 +336,66 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentQuestion, autoSpeak, muted, language, speechRate]);
 
-  // Timer while listening
+  // Reset countdown whenever the active question changes
   useEffect(() => {
-    if (!isListening) return;
+    setElapsedSeconds(0);
+    setTimerRunning(false);
+    warnedCueRef.current = false;
+    overtimeCueRef.current = false;
+  }, [currentQuestion]);
+
+  const playCueTone = (frequency: number, durationMs = 160) => {
+    if (muted || typeof window === 'undefined') return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.06, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        ctx.currentTime + durationMs / 1000
+      );
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + durationMs / 1000);
+      window.setTimeout(() => {
+        ctx.close().catch(() => {});
+      }, durationMs + 80);
+    } catch {
+      // Ignore Web Audio errors when autoplay is blocked
+    }
+  };
+
+  // Timer tick when mic is listening or countdown is manually running
+  useEffect(() => {
+    if (!timerRunning && !isListening) return;
     const timer = window.setInterval(() => {
       setElapsedSeconds((s) => s + 1);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isListening]);
+  }, [timerRunning, isListening]);
+
+  // Subtle audio cues at 15s remaining and at 0s (if not muted)
+  useEffect(() => {
+    const remaining = targetSeconds - elapsedSeconds;
+    if (remaining === 15 && targetSeconds > 30 && !warnedCueRef.current && (timerRunning || isListening)) {
+      warnedCueRef.current = true;
+      playCueTone(660, 120);
+    }
+    if (remaining === 0 && !overtimeCueRef.current && (timerRunning || isListening)) {
+      overtimeCueRef.current = true;
+      playCueTone(520, 240);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [elapsedSeconds, targetSeconds, timerRunning, isListening, muted]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -318,6 +451,7 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
       // ignore
     }
     setIsListening(false);
+    setTimerRunning(false);
     setInterimTranscript('');
     stopAudioMeter();
   };
@@ -365,6 +499,7 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
 
     rec.onerror = (ev) => {
       setIsListening(false);
+      setTimerRunning(false);
       stopAudioMeter();
       if (ev?.error === 'not-allowed') {
         setMicError(
@@ -379,6 +514,7 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
 
     rec.onend = () => {
       setIsListening(false);
+      setTimerRunning(false);
       setInterimTranscript('');
       stopAudioMeter();
     };
@@ -387,6 +523,7 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
     try {
       rec.start();
       setIsListening(true);
+      setTimerRunning(true);
       void startAudioMeter();
     } catch {
       setMicError(c.noMicWarning);
@@ -421,10 +558,32 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
     return { words, effectiveSec, wpm, paceStatus, detectedFillers, totalFillers };
   }, [fullText, elapsedSeconds, language]);
 
+  const remainingSeconds = targetSeconds - elapsedSeconds;
+  const isOvertime = remainingSeconds < 0;
+  const isWarning = !isOvertime && remainingSeconds <= Math.min(20, Math.round(targetSeconds * 0.2));
+  const progressRatio = Math.max(0, Math.min(1, elapsedSeconds / targetSeconds));
+  const ringRadius = 26;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringDashOffset = ringCircumference * (1 - progressRatio);
+  const pacePercent = liveStats.wpm
+    ? Math.max(0, Math.min(100, ((liveStats.wpm - WPM_MIN) / (WPM_MAX - WPM_MIN)) * 100))
+    : 0;
+  const idealZoneLeft = ((WPM_IDEAL_LOW - WPM_MIN) / (WPM_MAX - WPM_MIN)) * 100;
+  const idealZoneWidth = ((WPM_IDEAL_HIGH - WPM_IDEAL_LOW) / (WPM_MAX - WPM_MIN)) * 100;
+
   const formatTimer = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
+    const abs = Math.abs(sec);
+    const m = Math.floor(abs / 60);
+    const s = abs % 60;
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  const handleResetTimer = (nextTarget = targetSeconds) => {
+    setTargetSeconds(nextTarget);
+    setElapsedSeconds(0);
+    setTimerRunning(false);
+    warnedCueRef.current = false;
+    overtimeCueRef.current = false;
   };
 
   const handleFinishAndSubmit = async () => {
@@ -432,10 +591,11 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
     const duration = liveStats.effectiveSec;
     stopListening();
     stopSpeaking();
+    setTimerRunning(false);
     await onSubmitTranscript(fullText.trim(), duration);
     setFinalTranscript('');
     setInterimTranscript('');
-    setElapsedSeconds(0);
+    handleResetTimer(targetSeconds);
   };
 
   return (
@@ -580,61 +740,302 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
         </p>
       )}
 
-      {/* Live Speech Coaching Metrics */}
-      <div className="grid grid-cols-3 gap-2.5 text-xs">
-        <div className="p-2.5 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-          <div className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {c.elapsedLabel}
-          </div>
-          <div className="font-mono tabular-nums text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-            {formatTimer(liveStats.effectiveSec)}
-          </div>
-        </div>
-
-        <div className="p-2.5 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-          <div className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {c.paceLabel}
-          </div>
-          <div
-            className={`font-mono tabular-nums text-sm font-bold mt-0.5 ${
-              liveStats.paceStatus === 'ideal'
-                ? 'text-teal-700 dark:text-teal-400'
-                : liveStats.paceStatus === 'fast'
-                ? 'text-amber-700 dark:text-amber-400'
-                : 'text-slate-900 dark:text-slate-100'
-            }`}
-          >
-            {liveStats.wpm > 0 ? `${liveStats.wpm} WPM` : '—'}
-          </div>
-          {liveStats.paceStatus !== 'idle' && (
-            <div className="text-[10px] text-slate-500 dark:text-slate-400">
-              {liveStats.paceStatus === 'ideal'
-                ? c.paceIdeal
-                : liveStats.paceStatus === 'fast'
-                ? c.paceFast
-                : c.paceSlow}
+      {/* Interactive Countdown Timer + Paced Speech Rate Meter */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        {/* Interactive Countdown Timer */}
+        <div
+          data-testid="voice-countdown-timer"
+          className={`lg:col-span-5 p-3.5 rounded-md bg-white dark:bg-slate-950 border transition-colors ${
+            isOvertime
+              ? 'border-red-300 dark:border-red-800'
+              : isWarning
+              ? 'border-amber-300 dark:border-amber-800'
+              : 'border-slate-200 dark:border-slate-800'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <Timer className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+              <span>{c.countdownLabel}</span>
             </div>
-          )}
+
+            {/* Duration Preset Selector */}
+            <div
+              className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-900 rounded-md"
+              role="group"
+              aria-label={c.targetLabel}
+            >
+              {TIMER_PRESETS.map((sec) => {
+                const active = targetSeconds === sec;
+                return (
+                  <button
+                    key={sec}
+                    id={`voice-timer-preset-${sec}`}
+                    type="button"
+                    onClick={() => handleResetTimer(sec)}
+                    className={`px-2 py-0.5 text-[11px] font-mono tabular-nums font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-white dark:bg-slate-950 text-teal-800 dark:text-teal-300 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3.5">
+            {/* Circular SVG Countdown Ring */}
+            <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
+              <svg
+                className="w-16 h-16 -rotate-90"
+                viewBox="0 0 64 64"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={ringRadius}
+                  fill="none"
+                  strokeWidth="4.5"
+                  className="stroke-slate-100 dark:stroke-slate-800"
+                />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={ringRadius}
+                  fill="none"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={isOvertime ? 0 : ringDashOffset}
+                  className={`transition-all duration-300 ${
+                    isOvertime
+                      ? 'stroke-red-500 dark:stroke-red-400'
+                      : isWarning
+                      ? 'stroke-amber-500 dark:stroke-amber-400'
+                      : 'stroke-teal-600 dark:stroke-teal-400'
+                  }`}
+                />
+              </svg>
+              <span
+                data-testid="voice-countdown-display"
+                className={`absolute font-mono tabular-nums text-[12px] font-bold tracking-tight ${
+                  isOvertime
+                    ? 'text-red-700 dark:text-red-400'
+                    : isWarning
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : 'text-slate-900 dark:text-slate-100'
+                }`}
+              >
+                {isOvertime ? `+${formatTimer(remainingSeconds)}` : formatTimer(remainingSeconds)}
+              </span>
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+                <span
+                  className={`font-semibold ${
+                    isOvertime
+                      ? 'text-red-700 dark:text-red-400'
+                      : isWarning
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : timerRunning || isListening
+                      ? 'text-teal-700 dark:text-teal-400'
+                      : 'text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  {isOvertime
+                    ? c.timerOvertime
+                    : isWarning && (timerRunning || isListening)
+                    ? c.timerWarning
+                    : timerRunning || isListening
+                    ? c.timerRunning
+                    : elapsedSeconds > 0
+                    ? c.timerPaused
+                    : c.timerReady}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  {c.elapsedLabel} {formatTimer(elapsedSeconds)}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  id="voice-timer-toggle-btn"
+                  type="button"
+                  onClick={() => {
+                    if (isListening) {
+                      stopListening();
+                    } else {
+                      setTimerRunning((running) => !running);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                >
+                  {timerRunning || isListening ? (
+                    <>
+                      <Pause className="w-3 h-3" />
+                      <span>{c.timerPause}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3" />
+                      <span>{c.timerStart}</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  id="voice-timer-reset-btn"
+                  type="button"
+                  onClick={() => handleResetTimer(targetSeconds)}
+                  disabled={elapsedSeconds === 0 && !timerRunning}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>{c.timerReset}</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="p-2.5 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-          <div className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {c.fillersLabel}
+        {/* Paced Speech Rate Gauge + Fillers & Words */}
+        <div
+          data-testid="voice-pace-indicator"
+          className="lg:col-span-7 p-3.5 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {c.paceLabel}
+              </span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                ·
+              </span>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                {c.paceTargetHint}
+              </span>
+            </div>
+
+            <div className="flex items-baseline gap-2">
+              <span
+                data-testid="voice-pace-wpm"
+                className={`font-mono tabular-nums text-sm font-bold ${
+                  liveStats.paceStatus === 'ideal'
+                    ? 'text-teal-700 dark:text-teal-400'
+                    : liveStats.paceStatus === 'fast'
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : liveStats.paceStatus === 'slow'
+                    ? 'text-sky-700 dark:text-sky-400'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                {liveStats.wpm > 0 ? `${liveStats.wpm} WPM` : '— WPM'}
+              </span>
+              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                {liveStats.paceStatus === 'ideal'
+                  ? c.paceIdeal
+                  : liveStats.paceStatus === 'fast'
+                  ? c.paceFast
+                  : liveStats.paceStatus === 'slow'
+                  ? c.paceSlow
+                  : c.paceIdle}
+              </span>
+            </div>
           </div>
-          <div
-            className={`font-mono tabular-nums text-sm font-bold mt-0.5 ${
-              liveStats.totalFillers >= 3
-                ? 'text-amber-700 dark:text-amber-400'
-                : 'text-slate-900 dark:text-slate-100'
-            }`}
-          >
-            {liveStats.totalFillers}
+
+          {/* Horizontal 3-Zone Pace Track */}
+          <div className="space-y-1">
+            <div
+              role="meter"
+              aria-label={c.paceLabel}
+              aria-valuemin={WPM_MIN}
+              aria-valuemax={WPM_MAX}
+              aria-valuenow={liveStats.wpm || 0}
+              className="relative h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
+            >
+              {/* Ideal Target Band (105–165 WPM) */}
+              <div
+                aria-hidden="true"
+                className="absolute top-0 bottom-0 bg-teal-200/80 dark:bg-teal-900/80 border-x border-teal-500/40 dark:border-teal-400/40"
+                style={{
+                  left: `${idealZoneLeft}%`,
+                  width: `${idealZoneWidth}%`,
+                }}
+              />
+              {/* Active WPM Indicator Marker */}
+              {liveStats.wpm > 0 && (
+                <div
+                  aria-hidden="true"
+                  className={`absolute top-0 bottom-0 w-1.5 -ml-[3px] rounded-full transition-all duration-300 ${
+                    liveStats.paceStatus === 'ideal'
+                      ? 'bg-teal-700 dark:bg-teal-300'
+                      : liveStats.paceStatus === 'fast'
+                      ? 'bg-amber-600 dark:bg-amber-400'
+                      : 'bg-sky-600 dark:bg-sky-400'
+                  }`}
+                  style={{ left: `${pacePercent}%` }}
+                />
+              )}
+            </div>
+
+            <div className="relative h-3.5 text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+              <span className="absolute left-0">{WPM_MIN}</span>
+              <span
+                className="absolute -translate-x-1/2 text-teal-700 dark:text-teal-400"
+                style={{ left: `${idealZoneLeft}%` }}
+              >
+                {WPM_IDEAL_LOW}
+              </span>
+              <span
+                className="absolute -translate-x-1/2 text-teal-700 dark:text-teal-400"
+                style={{ left: `${idealZoneLeft + idealZoneWidth}%` }}
+              >
+                {WPM_IDEAL_HIGH}
+              </span>
+              <span className="absolute right-0">{WPM_MAX}+</span>
+            </div>
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
+            <span className="truncate">
+              {liveStats.paceStatus === 'ideal'
+                ? c.paceTipIdeal
+                : liveStats.paceStatus === 'fast'
+                ? c.paceTipFast
+                : liveStats.paceStatus === 'slow'
+                ? c.paceTipSlow
+                : c.paceTipIdle}
+            </span>
+
+            <div className="flex items-center gap-2 font-mono tabular-nums shrink-0">
+              <span>
+                {liveStats.words} {c.wordsUnit}
+              </span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                ·
+              </span>
+              <span
+                className={
+                  liveStats.totalFillers >= 3
+                    ? 'font-semibold text-amber-700 dark:text-amber-400'
+                    : 'text-slate-700 dark:text-slate-300'
+                }
+              >
+                {c.fillersLabel}: {liveStats.totalFillers}
+              </span>
+            </div>
+          </div>
+
           {liveStats.detectedFillers.length > 0 && (
             <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
               {liveStats.detectedFillers
                 .map((f) => `${f.word}×${f.count}`)
-                .join(', ')}
+                .join(' · ')}
             </div>
           )}
         </div>
@@ -655,7 +1056,7 @@ export const LiveVoiceInterviewPanel: React.FC<LiveVoiceInterviewPanelProps> = (
               onClick={() => {
                 setFinalTranscript('');
                 setInterimTranscript('');
-                setElapsedSeconds(0);
+                handleResetTimer(targetSeconds);
               }}
               className="text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
             >
