@@ -23,6 +23,7 @@ import type {
   WorkspaceTab,
 } from '../types.ts';
 import type { DueFollowUpItem } from '../lib/followUpNotifications.ts';
+import { getJobStaleInfo } from '../lib/jobPipelineUtils.ts';
 
 interface TodayActionQueueCardProps {
   uiLang: UiLanguage;
@@ -45,6 +46,7 @@ interface TodayActionQueueCardProps {
 
 type QueueCategory =
   | 'follow_up'
+  | 'stale_job'
   | 'contact_bump'
   | 'interview'
   | 'draft'
@@ -326,6 +328,27 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
       });
     }
 
+    // 2b. Stale saved jobs going quiet (no activity update recently)
+    const staleJobs = savedJobs
+      .map((job) => ({ job, stale: getJobStaleInfo(job, uiLang) }))
+      .filter((entry) => entry.stale.isStale)
+      .sort((a, b) => b.stale.daysSinceUpdate - a.stale.daysSinceUpdate)
+      .slice(0, 3);
+    for (const { job, stale } of staleJobs) {
+      list.push({
+        id: `stale:${job.sourceUrl}`,
+        category: 'stale_job',
+        urgent: stale.severity === 'urgent',
+        title: `${job.company} · ${job.title}`,
+        meta: stale.label,
+        primaryLabel: c.actions.openOutreach,
+        onPrimary: onOpenOutreach,
+        secondaryLabel: c.actions.openJob,
+        onSecondary: () =>
+          onOpenSavedJobDrawer ? onOpenSavedJobDrawer(job) : onNavigate('jobs'),
+      });
+    }
+
     // 3. Upcoming scheduled calendar events (next 7 days)
     const upcomingEvents = scheduledCalendarEvents
       .filter((ev) => {
@@ -452,7 +475,7 @@ export const TodayActionQueueCard: React.FC<TodayActionQueueCardProps> = ({
   const visibleItems = expanded ? ordered : ordered.slice(0, 4);
 
   const renderIcon = (category: QueueCategory, urgent: boolean) => {
-    if (category === 'follow_up') {
+    if (category === 'follow_up' || category === 'stale_job') {
       return (
         <Clock
           className={`w-3.5 h-3.5 shrink-0 ${

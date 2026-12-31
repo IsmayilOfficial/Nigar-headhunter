@@ -272,6 +272,9 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [viewMode, setViewMode] = useState<'results' | 'saved'>('results');
   const [savedStatusFilter, setSavedStatusFilter] =
     useState<SavedStatusFilterValue>('all');
+  const [savedSearchQuery, setSavedSearchQuery] = useState('');
+  const [savedOnlyStale, setSavedOnlyStale] = useState(false);
+  const [savedHideRejected, setSavedHideRejected] = useState(false);
   const [compareJobId, setCompareJobId] = useState<string | null>(null);
   const [comparisonsByJob, setComparisonsByJob] = useState<
     Record<string, SalaryComparisonResult>
@@ -486,17 +489,35 @@ export const JobsView: React.FC<JobsViewProps> = ({
       onlyDisclosed: onlyDisclosedSalary,
     });
 
+  const normalizedSavedSearch = savedSearchQuery.trim().toLowerCase();
+  const jobPassesSavedFilters = (job: JobListing): boolean => {
+    if (savedHideRejected && job.applicationStatus === 'rejected') {
+      return false;
+    }
+    if (savedOnlyStale && !getJobStaleInfo(job, uiLang).isStale) {
+      return false;
+    }
+    if (normalizedSavedSearch) {
+      const hay = `${job.title} ${job.company} ${job.location} ${job.notes || ''}`.toLowerCase();
+      if (!hay.includes(normalizedSavedSearch)) return false;
+    }
+    return true;
+  };
+
   const baseJobs = viewMode === 'saved' ? savedJobs : jobs;
   const displayedJobs = baseJobs.filter((job) => {
-    if (viewMode === 'saved' && savedStatusFilter !== 'all') {
-      if ((job.applicationStatus || 'saved') !== savedStatusFilter) {
+    if (viewMode === 'saved') {
+      if (savedStatusFilter !== 'all' && (job.applicationStatus || 'saved') !== savedStatusFilter) {
         return false;
       }
+      if (!jobPassesSavedFilters(job)) return false;
     }
     return jobPassesSalaryFilter(job);
   });
 
-  const filteredKanbanJobs = savedJobs.filter(jobPassesSalaryFilter);
+  const filteredKanbanJobs = savedJobs.filter(
+    (job) => jobPassesSavedFilters(job) && jobPassesSalaryFilter(job)
+  );
 
   const totalSavedCount = savedJobs.length;
   const interviewStageCount = savedJobs.filter(
@@ -1009,6 +1030,85 @@ export const JobsView: React.FC<JobsViewProps> = ({
                 }}
               />
             )}
+
+          {viewMode === 'saved' && savedJobs.length > 0 && (
+            <div
+              id="saved-jobs-quick-filters"
+              data-testid="saved-jobs-quick-filters"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg"
+            >
+              <div className="relative flex-1 min-w-0 max-w-md">
+                <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="saved-jobs-search-input"
+                  type="text"
+                  value={savedSearchQuery}
+                  onChange={(e) => setSavedSearchQuery(e.target.value)}
+                  placeholder={
+                    uiLang === 'az'
+                      ? 'Saxlanmış vakansiyalarda axtar (vəzifə, şirkət, qeyd)...'
+                      : uiLang === 'ru'
+                      ? 'Поиск по сохранённым (роль, компания, заметки)...'
+                      : 'Filter saved jobs by title, company, or notes...'
+                  }
+                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                />
+                {savedSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSavedSearchQuery('')}
+                    aria-label="Clear filter"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  id="saved-filter-stale-btn"
+                  type="button"
+                  aria-pressed={savedOnlyStale}
+                  onClick={() => setSavedOnlyStale((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
+                    savedOnlyStale
+                      ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                      : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>
+                    {uiLang === 'az'
+                      ? 'Yalnız sakit qalanlar'
+                      : uiLang === 'ru'
+                      ? 'Только затихшие'
+                      : 'Stale only'}
+                  </span>
+                </button>
+
+                <button
+                  id="saved-filter-hide-rejected-btn"
+                  type="button"
+                  aria-pressed={savedHideRejected}
+                  onClick={() => setSavedHideRejected((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
+                    savedHideRejected
+                      ? 'bg-slate-900 dark:bg-slate-100 border-slate-900 dark:border-slate-100 text-white dark:text-slate-900'
+                      : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span>
+                    {uiLang === 'az'
+                      ? 'Rədd edilənləri gizlət'
+                      : uiLang === 'ru'
+                      ? 'Скрыть отказы'
+                      : 'Hide rejected'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {viewMode === 'saved' && savedViewLayout === 'board' ? (
             <div className="space-y-3">

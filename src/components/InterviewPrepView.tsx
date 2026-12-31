@@ -445,6 +445,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           defaultRole={role || profile.targetRole || ''}
           defaultLanguage={language}
           prefillJobId={negotiationJobId}
+          onAddSavedJobActivity={onAddSavedJobActivity}
         />
       )}
 

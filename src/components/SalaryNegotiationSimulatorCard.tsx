@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Briefcase,
   Check,
   Copy,
+  Download,
   Mic,
   MicOff,
   RefreshCw,
@@ -19,6 +21,7 @@ import type {
   NegotiationStance,
   SalaryNegotiationFeedback,
   SalaryNegotiationTurn,
+  SavedJobActivityEntry,
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
@@ -36,6 +39,10 @@ interface SalaryNegotiationSimulatorCardProps {
   defaultRole: string;
   defaultLanguage: DocLanguage;
   prefillJobId?: string;
+  onAddSavedJobActivity?: (
+    sourceUrl: string,
+    entry: Omit<SavedJobActivityEntry, 'id' | 'timestamp'>
+  ) => void;
 }
 
 type BrowserSpeechRecognition = {
@@ -135,7 +142,15 @@ function getStanceClass(stance: NegotiationStance): string {
 
 export const SalaryNegotiationSimulatorCard: React.FC<
   SalaryNegotiationSimulatorCardProps
-> = ({ uiLang, profile, savedJobs, defaultRole, defaultLanguage, prefillJobId }) => {
+> = ({
+  uiLang,
+  profile,
+  savedJobs,
+  defaultRole,
+  defaultLanguage,
+  prefillJobId,
+  onAddSavedJobActivity,
+}) => {
   const copy = UI_COPY[uiLang].interview.negotiation;
 
   const initialCurrency: SalaryCurrency = /usd|\$/i.test(
@@ -195,6 +210,102 @@ export const SalaryNegotiationSimulatorCard: React.FC<
   const [turns, setTurns] = useState<SalaryNegotiationTurn[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
+  const [logJobUrl, setLogJobUrl] = useState<string>('');
+  const [loggedStamp, setLoggedStamp] = useState<string | null>(null);
+  const [summaryCopied, setSummaryCopied] = useState(false);
+
+  useEffect(() => {
+    const matched = savedJobs.find((j) => j.id === selectedJobId);
+    if (matched) {
+      setLogJobUrl(matched.sourceUrl);
+    } else if (!logJobUrl && savedJobs[0]?.sourceUrl) {
+      setLogJobUrl(savedJobs[0].sourceUrl);
+    }
+  }, [selectedJobId, savedJobs, logJobUrl]);
+
+  const buildNegotiationSummaryMd = () => {
+    const delta = currentRecruiterOffer - initialOffer;
+    const deltaSign = delta >= 0 ? '+' : '';
+    const dateKey = new Date().toISOString().slice(0, 10);
+    const title =
+      uiLang === 'az'
+        ? 'Maaş Danışıqları Xülasəsi'
+        : uiLang === 'ru'
+        ? 'Итоги симуляции переговоров о зарплате'
+        : 'Salary Negotiation Summary';
+    const lines = [
+      `# ${title}`,
+      '',
+      `- **Date**: ${dateKey}`,
+      role.trim() ? `- **Role**: ${role.trim()}` : '',
+      company.trim() ? `- **Company**: ${company.trim()}` : '',
+      `- **Initial offer**: ${initialOffer.toLocaleString()} ${currency}`,
+      `- **Final / Current offer**: ${currentRecruiterOffer.toLocaleString()} ${currency} (${deltaSign}${delta.toLocaleString()} ${currency})`,
+      `- **Target salary**: ${targetSalary.toLocaleString()} ${currency}`,
+      `- **Walk-away floor**: ${walkAwaySalary.toLocaleString()} ${currency}`,
+      `- **Rounds completed**: ${turns.length}`,
+      '',
+      '## Rounds',
+      ...turns
+        .slice()
+        .reverse()
+        .map(
+          (t, i) =>
+            `\n### Round ${i + 1}\n- **Tactic**: ${t.feedback.tacticDetected}\n- **Offer move**: ${t.feedback.offerMovement >= 0 ? '+' : ''}${t.feedback.offerMovement.toLocaleString()} ${currency}\n- **Reply**: ${t.userReply}\n- **Recruiter**: ${t.feedback.recruiterResponse || ''}`
+        ),
+    ].filter(Boolean);
+    return lines.join('\n') + '\n';
+  };
+
+  const handleCopySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(buildNegotiationSummaryMd());
+      setSummaryCopied(true);
+      setTimeout(() => setSummaryCopied(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleDownloadSummaryMd = () => {
+    const md = buildNegotiationSummaryMd();
+    const safeRole = (role.trim() || 'negotiation')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gi, '_')
+      .slice(0, 32);
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `salary_negotiation_${safeRole}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleLogNegotiationToTimeline = () => {
+    if (!onAddSavedJobActivity || !logJobUrl) return;
+    const target = savedJobs.find((j) => j.sourceUrl === logJobUrl);
+    if (!target) return;
+    const delta = currentRecruiterOffer - initialOffer;
+    const deltaStr = `${delta >= 0 ? '+' : ''}${delta.toLocaleString()} ${currency}`;
+    const summary =
+      uiLang === 'az'
+        ? `Maaş danışıqları: ${initialOffer.toLocaleString()} → ${currentRecruiterOffer.toLocaleString()} ${currency} (${deltaStr})`
+        : uiLang === 'ru'
+        ? `Переговоры по офферу: ${initialOffer.toLocaleString()} → ${currentRecruiterOffer.toLocaleString()} ${currency} (${deltaStr})`
+        : `Negotiation sim: ${initialOffer.toLocaleString()} → ${currentRecruiterOffer.toLocaleString()} ${currency} (${deltaStr})`;
+    const detail = `${uiLang === 'ru' ? 'Цель' : uiLang === 'az' ? 'Hədəf' : 'Target'}: ${targetSalary.toLocaleString()} ${currency} · ${turns.length} ${uiLang === 'ru' ? 'раунд.' : uiLang === 'az' ? 'raund' : 'rounds'}`;
+    onAddSavedJobActivity(target.sourceUrl, {
+      kind: 'action',
+      summary,
+      detail,
+    });
+    const stamp = `${target.sourceUrl}:${currentRecruiterOffer}:${turns.length}`;
+    setLoggedStamp(stamp);
+    setTimeout(() => setLoggedStamp((curr) => (curr === stamp ? null : curr)), 3000);
+  };
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
@@ -1020,6 +1131,98 @@ export const SalaryNegotiationSimulatorCard: React.FC<
 
       {turns.length > 0 && (
         <div className="space-y-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <div
+            id="neg-outcome-sync-bar"
+            data-testid="neg-outcome-sync-bar"
+            className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 p-3 rounded-md bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800"
+          >
+            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+              {onAddSavedJobActivity && savedJobs.length > 0 && (
+                <>
+                  <Briefcase className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                  <select
+                    id="neg-log-job-select"
+                    value={logJobUrl}
+                    onChange={(e) => setLogJobUrl(e.target.value)}
+                    className="min-w-0 flex-1 sm:max-w-xs px-2.5 py-1 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                  >
+                    {savedJobs.map((job) => (
+                      <option key={job.sourceUrl} value={job.sourceUrl}>
+                        {job.title} — {job.company}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    id="neg-log-timeline-btn"
+                    type="button"
+                    disabled={!logJobUrl}
+                    onClick={handleLogNegotiationToTimeline}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 dark:bg-teal-600 rounded-md hover:bg-teal-800 dark:hover:bg-teal-500 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {loggedStamp ===
+                    `${logJobUrl}:${currentRecruiterOffer}:${turns.length}` ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>
+                          {uiLang === 'az'
+                            ? 'Tarixçəyə yazıldı'
+                            : uiLang === 'ru'
+                            ? 'В таймлайне'
+                            : 'Logged'}
+                        </span>
+                      </>
+                    ) : (
+                      <span>
+                        {uiLang === 'az'
+                          ? 'Nəticəni tarixçəyə yaz'
+                          : uiLang === 'ru'
+                          ? 'В таймлайн'
+                          : 'Log Outcome'}
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                id="neg-copy-summary-btn"
+                type="button"
+                onClick={() => void handleCopySummary()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                {summaryCopied ? (
+                  <Check className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {summaryCopied
+                    ? uiLang === 'az'
+                      ? 'Kopyalandı'
+                      : uiLang === 'ru'
+                      ? 'Скопировано'
+                      : 'Copied'
+                    : uiLang === 'az'
+                    ? 'Xülasəni kopyala'
+                    : uiLang === 'ru'
+                    ? 'Копировать итоги'
+                    : 'Copy Summary'}
+                </span>
+              </button>
+              <button
+                id="neg-download-md-btn"
+                type="button"
+                onClick={handleDownloadSummaryMd}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/50 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>.md</span>
+              </button>
+            </div>
+          </div>
+
           {turns.map((turn, idx) => {
             const fb = turn.feedback;
             const roundNum = turns.length - idx;

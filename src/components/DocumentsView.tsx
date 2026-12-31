@@ -985,6 +985,47 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     }
   };
 
+  const handleDuplicateDocument = (
+    doc: GeneratedDocument,
+    activeVersion?: DocumentVersion | null
+  ) => {
+    const nowIso = new Date().toISOString();
+    const newId = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const copySuffix =
+      uiLang === 'az' ? '(Nüsxə)' : uiLang === 'ru' ? '(Копия)' : '(Copy)';
+    const sourceContent = activeVersion?.content ?? doc.content;
+    const clonedVersion: DocumentVersion = {
+      id: `ver_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      versionNumber: 1,
+      label: copySuffix.replace(/[()]/g, ''),
+      content: sourceContent,
+      targetRole: activeVersion?.targetRole || doc.targetRole,
+      targetCompany: activeVersion?.targetCompany || doc.targetCompany,
+      language: activeVersion?.language || doc.language,
+      createdAt: nowIso,
+      source: 'manual',
+    };
+    const cloned: GeneratedDocument = {
+      ...doc,
+      id: newId,
+      title: `${doc.title} ${copySuffix}`.slice(0, 120),
+      content: sourceContent,
+      createdAt: nowIso,
+      versions: [clonedVersion],
+    };
+    onDocumentCreated(cloned);
+    onSelectDoc(newId);
+    recordDailyActivity('document');
+    setPdfSuccessNotice(
+      uiLang === 'az'
+        ? `Nüsxə yaradıldı: ${cloned.title}`
+        : uiLang === 'ru'
+        ? `Создана копия: ${cloned.title}`
+        : `Duplicated: ${cloned.title}`
+    );
+    setTimeout(() => setPdfSuccessNotice(''), 3000);
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6 print:max-w-none print:p-0 print:m-0 print:space-y-0">
       <div className="pb-4 border-b border-slate-200 dark:border-slate-800 space-y-4 no-print">
@@ -1564,6 +1605,24 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                       {downloadingDocx
                         ? '...'
                         : `DOCX (v${displayedVersionObj?.versionNumber || 1})`}
+                    </span>
+                  </button>
+
+                  <button
+                    id="duplicate-doc-btn"
+                    type="button"
+                    onClick={() =>
+                      handleDuplicateDocument(activeDoc, displayedVersionObj)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                    <span>
+                      {uiLang === 'az'
+                        ? 'Nüsxələ'
+                        : uiLang === 'ru'
+                        ? 'Дублировать'
+                        : 'Duplicate'}
                     </span>
                   </button>
 
