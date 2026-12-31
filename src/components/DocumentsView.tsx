@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Target,
   PenSquare,
+  Columns2,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -27,6 +28,7 @@ import { apiFetch, apiJson } from '../lib/apiClient.ts';
 import { computeLineDiff } from '../lib/textDiff.ts';
 import { recordDailyActivity } from '../lib/activityStreak.ts';
 import { computeAtsKeywordMatch, type AtsTemplateId } from '../lib/atsMatch.ts';
+import { downloadDocumentAsDocx } from '../lib/cvDocxExport.ts';
 import {
   applyDeterministicProfileAtsFix,
   findProfileEvidenceForMissingKeywords,
@@ -282,7 +284,9 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const [jobDescription, setJobDescription] = useState(prefillJobDesc || '');
   const [generating, setGenerating] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadingDocx, setDownloadingDocx] = useState(false);
   const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
+  const [splitLiveEditor, setSplitLiveEditor] = useState(true);
   const [pdfError, setPdfError] = useState('');
   const [pdfSuccessNotice, setPdfSuccessNotice] = useState('');
   const [previewMode, setPreviewMode] = useState<'formatted' | 'raw' | 'diff'>(
@@ -945,6 +949,42 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     }
   };
 
+  const handleDownloadDocx = async (
+    doc: GeneratedDocument,
+    version?: DocumentVersion
+  ) => {
+    const docVersions = getNormalizedVersions(doc);
+    const resolvedActiveId = doc.activeVersionId || docVersions[0]?.id;
+    const resolvedDocActiveVer =
+      docVersions.find((v) => v.id === resolvedActiveId) || docVersions[0];
+    const selectedVersion = version || resolvedDocActiveVer;
+    const exportContent = selectedVersion?.content || doc.content;
+    const exportRole = selectedVersion?.targetRole || doc.targetRole;
+    const exportVersionNum = selectedVersion?.versionNumber;
+
+    setDownloadingDocx(true);
+    setPdfError('');
+    setPdfSuccessNotice('');
+    try {
+      const filename = await downloadDocumentAsDocx({
+        content: exportContent,
+        title: exportVersionNum ? `${doc.title} (v${exportVersionNum})` : doc.title,
+        targetRole: exportRole,
+        versionNumber: exportVersionNum,
+        docType: doc.type,
+        template: pdfTemplate,
+      });
+      setPdfSuccessNotice(`DOCX: ${filename}`);
+      recordDailyActivity('document');
+    } catch (err) {
+      setPdfError(
+        err instanceof Error ? err.message : 'Failed to export DOCX'
+      );
+    } finally {
+      setDownloadingDocx(false);
+    }
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6 print:max-w-none print:p-0 print:m-0 print:space-y-0">
       <div className="pb-4 border-b border-slate-200 dark:border-slate-800 space-y-4 no-print">
@@ -1511,6 +1551,23 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                   </button>
 
                   <button
+                    id="download-docx-btn"
+                    type="button"
+                    disabled={downloadingDocx}
+                    onClick={() =>
+                      void handleDownloadDocx(activeDoc, displayedVersionObj)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 disabled:opacity-50 whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>
+                      {downloadingDocx
+                        ? '...'
+                        : `DOCX (v${displayedVersionObj?.versionNumber || 1})`}
+                    </span>
+                  </button>
+
+                  <button
                     type="button"
                     onClick={() => handleCopy(activeDoc)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
@@ -1706,22 +1763,63 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 </form>
               )}
 
-              {/* Inline Manual Editor / Save as New Version */}
+              {/* Inline Manual Editor with Side-by-Side Live Preview */}
               {editMode === 'manual' ? (
-                <div className="p-6 space-y-3 no-print">
-                  <input
-                    type="text"
-                    value={versionLabel}
-                    onChange={(e) => setVersionLabel(e.target.value)}
-                    placeholder={copy.versions.versionLabelInput}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
-                  />
-                  <textarea
-                    rows={15}
-                    value={draftContent}
-                    onChange={(e) => setDraftContent(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm font-mono leading-relaxed bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
-                  />
+                <div className="p-5 sm:p-6 space-y-3 no-print">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      value={versionLabel}
+                      onChange={(e) => setVersionLabel(e.target.value)}
+                      placeholder={copy.versions.versionLabelInput}
+                      className="flex-1 min-w-[200px] px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                    />
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {draftContent.trim() ? draftContent.trim().split(/\s+/).length : 0}{' '}
+                        {uiLang === 'ru' ? 'слов' : uiLang === 'az' ? 'söz' : 'words'}
+                      </span>
+                      <button
+                        id="toggle-split-live-editor-btn"
+                        type="button"
+                        onClick={() => setSplitLiveEditor((prev) => !prev)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
+                          splitLiveEditor
+                            ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-700'
+                            : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        <Columns2 className="w-3.5 h-3.5" />
+                        <span>
+                          {uiLang === 'ru'
+                            ? 'Рядом с предпросмотром'
+                            : uiLang === 'az'
+                            ? 'Canlı önizləmə ilə'
+                            : 'Live split preview'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                  <div
+                    className={`grid gap-4 ${
+                      splitLiveEditor ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
+                    }`}
+                  >
+                    <textarea
+                      rows={18}
+                      value={draftContent}
+                      onChange={(e) => setDraftContent(e.target.value)}
+                      className="w-full h-full min-h-[420px] px-3 py-2.5 text-sm font-mono leading-relaxed bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-teal-700 dark:focus:border-teal-500"
+                    />
+                    {splitLiveEditor && (
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-md bg-white dark:bg-slate-900 max-h-[540px] overflow-y-auto">
+                        <AtsFormattedDocument
+                          content={draftContent}
+                          template={pdfTemplate}
+                        />
+                      </div>
+                    )}
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"

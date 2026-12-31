@@ -858,6 +858,79 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       })}
                     </div>
                   )}
+
+                  {/* One-click follow-up actions after CV or job posting upload */}
+                  {index > 0 &&
+                    messages[index - 1]?.role === 'user' &&
+                    messages[index - 1]?.attachments &&
+                    (messages[index - 1].attachments?.length || 0) > 0 && (
+                      <div className="pt-1 flex flex-wrap items-center gap-2">
+                        {messages[index - 1].attachments?.some(
+                          (a) => a.kind === 'cv'
+                        ) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('profile')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 rounded-md transition-colors whitespace-nowrap"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                              <span>
+                                {uiLang === 'ru'
+                                  ? 'Импортировать CV в профиль'
+                                  : uiLang === 'az'
+                                  ? 'CV-ni profilə idxal et'
+                                  : 'Import CV to Profile'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('documents')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>
+                                {uiLang === 'ru'
+                                  ? 'Открыть студию CV'
+                                  : uiLang === 'az'
+                                  ? 'CV studiyasını aç'
+                                  : 'Open CV Studio'}
+                              </span>
+                            </button>
+                          </>
+                        )}
+                        {messages[index - 1].attachments?.some(
+                          (a) => a.kind === 'job_spec'
+                        ) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('jobs')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 rounded-md transition-colors whitespace-nowrap"
+                            >
+                              <Briefcase className="w-3.5 h-3.5" />
+                              <span>
+                                {uiLang === 'ru'
+                                  ? 'Сохранить в воронку'
+                                  : uiLang === 'az'
+                                  ? 'Vakansiyanı yadda saxla'
+                                  : 'Save to Job Pipeline'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('interview')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                            >
+                              <ListChecks className="w-3.5 h-3.5" />
+                              <span>
+                                {UI_COPY[uiLang].nav.interview}
+                              </span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
                 </div>
               </div>
             );

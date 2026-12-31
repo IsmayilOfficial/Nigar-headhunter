@@ -4,6 +4,7 @@ import {
   Briefcase,
   Building2,
   CalendarPlus,
+  Clock,
   ExternalLink,
   Eye,
   EyeOff,
@@ -23,6 +24,7 @@ import type {
   UiLanguage,
 } from '../types.ts';
 import { UI_COPY } from '../lib/i18n.ts';
+import { getJobStaleInfo } from '../lib/jobPipelineUtils.ts';
 
 export type KanbanCardDensity = 'compact' | 'comfortable' | 'detailed';
 
@@ -478,6 +480,25 @@ export const SavedJobsKanbanBoard: React.FC<SavedJobsKanbanBoardProps> = ({
                               </>
                             )}
                           </div>
+
+                          {/* Stale Follow-up Nudge */}
+                          {(() => {
+                            const stale = getJobStaleInfo(job, uiLang);
+                            if (!stale.isStale) return null;
+                            return (
+                              <div
+                                data-testid="kanban-stale-badge"
+                                className={`inline-flex items-center gap-1 self-start font-mono tabular-nums text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                                  stale.severity === 'urgent'
+                                    ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                                    : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                                }`}
+                              >
+                                <Clock className="w-2.5 h-2.5 shrink-0" />
+                                <span>{stale.label}</span>
+                              </div>
+                            );
+                          })()}
 
                           {/* Detailed mode: Fit summary & missing gaps */}
                           {isDetailed && job.whyItFits && (

@@ -26,6 +26,8 @@ import {
   List,
   Building2,
   Sparkles,
+  Download,
+  Clock,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -46,6 +48,7 @@ import type {
 import { UI_COPY } from '../lib/i18n.ts';
 import { apiJson } from '../lib/apiClient.ts';
 import { recordDailyActivity } from '../lib/activityStreak.ts';
+import { exportSavedJobsCsv, getJobStaleInfo } from '../lib/jobPipelineUtils.ts';
 import { MarketSalaryInsightsCard } from './MarketSalaryInsightsCard.tsx';
 import { UnifiedJobAlertsCard } from './UnifiedJobAlertsCard.tsx';
 import { JobSalaryComparePanel } from './JobSalaryComparePanel.tsx';
@@ -922,25 +925,44 @@ export const JobsView: React.FC<JobsViewProps> = ({
               </div>
             </div>
 
-            <button
-              id="jobs-toggle-analytics-btn"
-              type="button"
-              aria-expanded={showPipelineAnalytics}
-              onClick={() => setShowPipelineAnalytics((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-              <span>
-                {showPipelineAnalytics
-                  ? copy.analyticsToggle.hide
-                  : copy.analyticsToggle.show}
-              </span>
-              {showPipelineAnalytics ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
+            <div className="flex flex-wrap items-center gap-2">
+              {savedJobs.length > 0 && (
+                <button
+                  id="jobs-export-csv-btn"
+                  type="button"
+                  onClick={() => exportSavedJobsCsv(savedJobs, uiLang)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 transition-colors whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {uiLang === 'ru'
+                      ? 'Экспорт CSV'
+                      : uiLang === 'az'
+                      ? 'CSV ixrac'
+                      : 'Export CSV'}
+                  </span>
+                </button>
               )}
-            </button>
+              <button
+                id="jobs-toggle-analytics-btn"
+                type="button"
+                aria-expanded={showPipelineAnalytics}
+                onClick={() => setShowPipelineAnalytics((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                <span>
+                  {showPipelineAnalytics
+                    ? copy.analyticsToggle.hide
+                    : copy.analyticsToggle.show}
+                </span>
+                {showPipelineAnalytics ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
           </div>
 
           {showPipelineAnalytics && (
@@ -1117,6 +1139,28 @@ export const JobsView: React.FC<JobsViewProps> = ({
                               </span>
                             </>
                           )}
+                          {isSaved &&
+                            savedRecord &&
+                            (() => {
+                              const stale = getJobStaleInfo(savedRecord, uiLang);
+                              if (!stale.isStale) return null;
+                              return (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span
+                                    data-testid="job-stale-badge"
+                                    className={`inline-flex items-center gap-1 font-mono tabular-nums text-[11px] font-semibold px-1.5 py-0.5 rounded ${
+                                      stale.severity === 'urgent'
+                                        ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                                        : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                                    }`}
+                                  >
+                                    <Clock className="w-3 h-3 shrink-0" />
+                                    <span>{stale.label}</span>
+                                  </span>
+                                </>
+                              );
+                            })()}
                         </div>
                       </div>
 

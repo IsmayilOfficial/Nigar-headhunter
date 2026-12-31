@@ -31,6 +31,7 @@ import { UI_COPY } from '../lib/i18n.ts';
 import { ensureDocumentVersions } from '../lib/storage.ts';
 import { SavedJobContactsSection } from './SavedJobContactsSection.tsx';
 import { CompanyIntelPanel } from './CompanyIntelPanel.tsx';
+import { InterviewCheatSheetModal } from './InterviewCheatSheetModal.tsx';
 
 export type SavedJobDrawerTab = 'overview' | 'intel' | 'timeline';
 
@@ -128,6 +129,7 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
   const kanbanCopy = jobsCopy.kanban;
 
   const [activeTab, setActiveTab] = useState<SavedJobDrawerTab>(initialTab);
+  const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
   const [notesSavedFlash, setNotesSavedFlash] = useState(false);
   const [newEntryText, setNewEntryText] = useState('');
@@ -581,6 +583,21 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
                 <Building2 className="w-3.5 h-3.5" />
                 <span>{intelCopy.cardBtn}</span>
               </button>
+              <button
+                id="drawer-cheat-sheet-btn"
+                type="button"
+                onClick={() => setCheatSheetOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <FileText className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                <span>
+                  {uiLang === 'ru'
+                    ? 'STAR-шпаргалка'
+                    : uiLang === 'az'
+                    ? 'STAR vərəqi'
+                    : 'STAR Cheat Sheet'}
+                </span>
+              </button>
             </div>
           </div>
 
@@ -643,26 +660,45 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
           )}
 
           {activeTab === 'intel' && (
-            <CompanyIntelPanel
-              uiLang={uiLang}
-              job={job}
-              profile={profile}
-              onSaveIntel={(sourceUrl, intel: JobCompanyIntel) => {
-                onUpdateDetails(sourceUrl, { companyIntel: intel });
-                onAddActivityEntry(sourceUrl, {
-                  kind: 'action',
-                  summary: `${intelCopy.tabLabel}: ${job.company}`,
-                });
-              }}
-              onPracticeInterviewWithIntel={
-                onPrepInterviewForJob
-                  ? (targetJob) => {
-                      onClose();
-                      onPrepInterviewForJob(targetJob);
-                    }
-                  : undefined
-              }
-            />
+            <div className="space-y-4">
+              <div className="flex justify-end">
+                <button
+                  id="intel-tab-cheat-sheet-btn"
+                  type="button"
+                  onClick={() => setCheatSheetOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 rounded-md hover:bg-teal-100 dark:hover:bg-teal-900/60 whitespace-nowrap"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>
+                    {uiLang === 'ru'
+                      ? 'Собрать STAR-шпаргалку'
+                      : uiLang === 'az'
+                      ? 'STAR vərəqi hazırla'
+                      : 'Open STAR Cheat Sheet'}
+                  </span>
+                </button>
+              </div>
+              <CompanyIntelPanel
+                uiLang={uiLang}
+                job={job}
+                profile={profile}
+                onSaveIntel={(sourceUrl, intel: JobCompanyIntel) => {
+                  onUpdateDetails(sourceUrl, { companyIntel: intel });
+                  onAddActivityEntry(sourceUrl, {
+                    kind: 'action',
+                    summary: `${intelCopy.tabLabel}: ${job.company}`,
+                  });
+                }}
+                onPracticeInterviewWithIntel={
+                  onPrepInterviewForJob
+                    ? (targetJob) => {
+                        onClose();
+                        onPrepInterviewForJob(targetJob);
+                      }
+                    : undefined
+                }
+              />
+            </div>
           )}
 
           {activeTab === 'timeline' && (
@@ -789,6 +825,13 @@ export const SavedJobDrawer: React.FC<SavedJobDrawerProps> = ({
           )}
         </div>
       </aside>
+      <InterviewCheatSheetModal
+        open={cheatSheetOpen}
+        uiLang={uiLang}
+        job={job}
+        profile={profile}
+        onClose={() => setCheatSheetOpen(false)}
+      />
     </div>
   );
 };
